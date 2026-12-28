@@ -65,6 +65,8 @@ export interface PhaseContext {
   recordCorrectionTurn?: (record: unknown) => Promise<void>;
   // A pull request review (`--review-pr`, ADR 0019): the prompt, the turns and the result differ.
   prReview?: boolean;
+  // Set with `prReview` when the pull request is the factory's own and its text still is, so the fix turn may correct it.
+  describable?: boolean;
   // The review's list of findings, handed over to be saved before the fix turn runs.
   recordReviewList?: (list: unknown) => Promise<void>;
   // What the review's first three turns left behind and the runner discarded: commits, changed or untracked files.

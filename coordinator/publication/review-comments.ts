@@ -11,6 +11,7 @@ import {
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import type { ReportTarget } from "../report.ts";
 import { repairedBody } from "./pull-request-body.ts";
+import { isFactoryText, withTextHash } from "./text-hash.ts";
 import {
   existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
@@ -215,9 +216,10 @@ function reportLocation(
   return `The run report target is ${target}.`;
 }
 
-// A pull request review never rewrites the text (ADR 0019), so only an implement run's text is repaired.
-const repairedUnlessReview = (body: string, state: ReviewState) =>
-  state.pullRequestReview ? body : repairedBody(body, state);
+// What a review says of the description it was asked to correct (ADR 0019, 0021).
+const CORRECTED_NOTE = "The review corrected the pull request description.";
+const NOT_APPLIED_NOTE =
+  "The review's corrected pull request description was not applied, and the old text stays: ";
 
 // Update the reviewed branch under its lease before editing, commenting or marking ready.
 export async function completeReview({
@@ -287,7 +289,7 @@ export async function completeReview({
   );
   // A review that published nothing still reads the body: an earlier block stays, its caption saying the head moved.
   const images = Array.isArray(shots) ? shots : [];
-  const blockFailed = factoryOwned
+  const written = factoryOwned
     ? await writeReviewBody({
         publication,
         task,
@@ -299,7 +301,8 @@ export async function completeReview({
         beforeNote,
         publishFailed: shots === "failed",
       })
-    : false;
+    : { blockFailed: false };
+  const { blockFailed } = written;
   // Before the comment, so the comment's "stays a draft" is true when it is posted.
   const heldPullRequest = convertToDraft
     ? await tracker.markDraft!({ pullRequest: published.pullRequest })
@@ -322,7 +325,14 @@ export async function completeReview({
     ),
   });
   const body =
-    buildReviewCommentBody({ marker, state, published, task, unmetNote }) +
+    buildReviewCommentBody({
+      marker,
+      state,
+      published,
+      task,
+      unmetNote,
+      descriptionNote: written.descriptionNote,
+    }) +
     screenshotText +
     inlineFailureLine(inline);
   const comment = await tracker.postReviewComment({
@@ -348,8 +358,11 @@ export async function completeReview({
 }
 
 // Writes the pull request body of a factory-owned review: the footer when `editRequired`, and the Review screenshots
-// block. Resolves to whether the block could not be written; that alone never fails the review, while a failed footer
-// edit still throws.
+// block. Resolves to whether the block could not be written, which alone never fails the review (a failed footer edit
+// still throws), and what to say of a corrected description. An implement run writes its own text. A pull request
+// review keeps the text (ADR 0019), unless it gave a correction and the live text is still the factory's own, as its
+// footer's hash says; the live body is read again just before the write, so an edit made during the review is never
+// overwritten. Whenever the text is written, or the old text still has its hash, the footer's hash is of the text as posted.
 async function writeReviewBody({
   publication,
   task,
@@ -371,9 +384,9 @@ async function writeReviewBody({
   beforeNote: string | undefined;
   // The screenshots could not be published: the body is left as it is, unless the footer needs its edit anyway.
   publishFailed: boolean;
-}) {
+}): Promise<{ blockFailed: boolean; descriptionNote?: string }> {
   const { tracker } = publication;
-  if (publishFailed && !editRequired) return false;
+  if (publishFailed && !editRequired) return { blockFailed: false };
   // Read again immediately before writing, so a human's edit during the review is not overwritten.
   let live: string | undefined;
   try {
@@ -385,29 +398,32 @@ async function writeReviewBody({
     live = undefined;
   }
   const blockLost = images.length > 0;
-  if (!editRequired && live === undefined) return blockLost;
+  if (!editRequired && live === undefined) return { blockFailed: blockLost };
+  const review = Boolean(state.pullRequestReview);
+  const correcting =
+    review && state.prEditRequired === true && typeof state.prBody === "string";
+  const own = live !== undefined && isFactoryText(live);
+  const corrects = correcting && own;
+  const writesText = editRequired && (!review || corrects);
   const footerBody = editRequired
-    ? repairedUnlessReview(
-        reviewedPullRequestBody({
-          // A pull request review never rewrites the text (ADR 0019): only the footer's `Head` is updated.
-          prBody:
-            typeof state.prBody === "string"
-              ? state.prBody
-              : bodyText(published.pullRequest.body),
-          pullRequest:
-            live === undefined
-              ? published.pullRequest
-              : { ...published.pullRequest, body: live },
-          task,
-          closes: publication.closes,
-          startingCommit: state.startingCommit as string,
-          commit: published.commit,
-          keepText: Boolean(state.pullRequestReview),
-        }),
-        state,
-      )
+    ? reviewedPullRequestBody({
+        prBody:
+          typeof state.prBody === "string"
+            ? state.prBody
+            : bodyText(published.pullRequest.body),
+        pullRequest:
+          live === undefined
+            ? published.pullRequest
+            : { ...published.pullRequest, body: live },
+        task,
+        closes: publication.closes,
+        startingCommit: state.startingCommit as string,
+        commit: published.commit,
+        keepText: review && !corrects,
+      })
     : (live as string);
-  const body = withReviewScreenshotsBlock(footerBody, {
+  const repaired = writesText ? repairedBody(footerBody, state) : footerBody;
+  const placed = withReviewScreenshotsBlock(repaired, {
     runId: task.id,
     codeCommit: screenshotCommit,
     head: published.commit,
@@ -418,19 +434,25 @@ async function writeReviewBody({
       ? {}
       : { previousBlock: existingReviewScreenshotsBlock(live) }),
   });
+  const body = writesText || own ? withTextHash(placed) : placed;
   const write = () =>
     tracker.updatePullRequest!({ pullRequest: published.pullRequest, body });
+  const descriptionNote = correcting
+    ? corrects
+      ? CORRECTED_NOTE
+      : `${NOT_APPLIED_NOTE}${live === undefined ? "the pull request could not be read again just before the write." : "its text changed while the review ran, or its footer no longer carries the factory's hash of it."}`
+    : undefined;
   if (editRequired) {
     await write();
-    return false;
+    return { blockFailed: false, descriptionNote };
   }
-  if (body === live) return false;
+  if (body === live) return { blockFailed: false };
   try {
-    if (!tracker.updatePullRequest) return blockLost;
+    if (!tracker.updatePullRequest) return { blockFailed: blockLost };
     await write();
-    return false;
+    return { blockFailed: false };
   } catch {
-    return blockLost;
+    return { blockFailed: blockLost };
   }
 }
 

@@ -43,6 +43,7 @@ export function buildReviewCommentBody({
   published,
   task,
   unmetNote,
+  descriptionNote,
 }: {
   marker: string;
   state: HandoffRun &
@@ -65,6 +66,8 @@ export function buildReviewCommentBody({
   task: { id: string };
   // The coordinator's own line, above everything the reviewer wrote.
   unmetNote?: string;
+  // What became of the description the review corrected (ADR 0019): the coordinator's own line, set by `completeReview`.
+  descriptionNote?: string;
 }) {
   const review = [];
   const saved = readReview(state);
@@ -109,6 +112,7 @@ export function buildReviewCommentBody({
         ].join("\n"),
       );
   }
+  if (descriptionNote) review.push(descriptionNote);
   if (state.reviewFixChecksNote)
     review.push(inertProse(state.reviewFixChecksNote));
   // The result carried a corrected body that the factory could not apply to a pull request it does not own.

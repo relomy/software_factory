@@ -162,6 +162,7 @@ export async function prReviewFollowUp(
     | "pr-review-list"
     | "pr-review-settle"
     | "pr-review-fix"
+    | "pr-review-fix-description"
     | "pr-review-repair"
     | "pr-review-retake"
     | "implement-review-check"
@@ -180,7 +181,8 @@ export async function prReviewFollowUp(
     // The failing checks' output, for the repair turn.
     findings?: string;
     // The other arguments the implement run's follow-ups name: `baseCommit`, `currentPrTitle`, `currentPrBody`,
-    // `browserValidation`, `prTemplate` and `standardsReview`.
+    // `browserValidation`, `prTemplate` and `standardsReview`; the pull request review's fix prompt that offers the
+    // description takes `prTemplate` too.
     values?: Record<string, string | null | undefined>;
   } = {},
 ) {

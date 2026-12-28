@@ -23,6 +23,7 @@ export {
   resolveFactoryPullRequest,
   runMarker,
 };
+export { isFactoryText, withTextHash } from "./publication/text-hash.ts";
 export {
   existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
