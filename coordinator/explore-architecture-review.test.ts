@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
+import { stable } from "./explore-architecture-review-fixture.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.ts";
 import { buildPhasePrompt } from "./prompts-fixture.ts";
@@ -45,14 +46,6 @@ async function requestFixture(t: TestContext, body: string) {
   return { ...f, prompt };
 }
 
-// The published report with what differs from run to run removed.
-const stable = (comment: string) =>
-  comment
-    .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
-    .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD")
-    .replaceAll(/Run time: \d+s/gu, "Run time: N")
-    .replaceAll(/"(runSeconds|seconds)": \d+/gu, '"$1": N');
-
 // An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
 const unled = (comment: string) =>
   comment
@@ -72,6 +65,23 @@ async function publishedFor(t: TestContext, body: string) {
   assert.equal(f.published.length, 1);
   return { prompt: await f.prompt(), comment: stable(f.published[0]!) };
 }
+
+test("reports are compared without their elapsed times, and with everything else", () => {
+  const comment = (run: string, runSeconds: number, seconds: number) =>
+    `Run time: ${run}\n"runSeconds": ${runSeconds},\n"seconds": ${seconds}\nTokens: 5`;
+  const base = comment("0s", 0, 0);
+  assert.equal(stable(comment("1s", 0, 0)), stable(base));
+  assert.equal(stable(comment("0s", 1, 0)), stable(base));
+  assert.equal(stable(comment("0s", 0, 1)), stable(base));
+  for (const other of [
+    base.replace("Tokens: 5", "Tokens: 6"),
+    base.replace("Run time: 0s\n", ""),
+    base.replace("0s", "not recorded"),
+    base.replace('"runSeconds": 0,\n', ""),
+    base.replace('"seconds": 0', '"seconds": null'),
+  ])
+    assert.notEqual(stable(other), stable(base), other);
+});
 
 test("a review footer runs the architecture-review prompt and publishes the ordinary report", async (t) => {
   const review = await publishedFor(t, `Review.\n\n${REVIEW_FOOTER}`);
