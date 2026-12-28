@@ -2,9 +2,11 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { GNU_SED_DIRECTORY } from "./gnu-sed.ts";
 import {
   CHROMIUM_RENDEZVOUS_PREFIX,
   machServiceGrant,
@@ -80,12 +82,13 @@ test("an opted-in review runs the reviewer in a review-only sandbox with the gra
     assert.ok(!review!.options.mounts.some((m) => m.hostPath === "/tmp"));
     // The reviewer commits with the same toolchain PATH as in the model sandbox.
     assert.equal(review!.hostPath, model!.hostPath);
-    // The dotnet shim's directory comes first, then the Git tool's.
-    assert.ok(
-      review!.hostPath!.startsWith(
-        `${join(harness.root, "cache", "dotnet", "bin")}:${join(harness.root, "git-tool")}:`,
-      ),
-    );
+    // GNU sed comes first when it is installed, then the dotnet shim's directory, then the Git tool's.
+    const leading = [
+      ...(existsSync(GNU_SED_DIRECTORY) ? [GNU_SED_DIRECTORY] : []),
+      join(harness.root, "cache", "dotnet", "bin"),
+      join(harness.root, "git-tool"),
+    ];
+    assert.ok(review!.hostPath!.startsWith(`${leading.join(":")}:`));
     assert.notEqual(
       process.env.PATH,
       review!.hostPath,
