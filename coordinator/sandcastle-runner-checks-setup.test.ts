@@ -8,13 +8,11 @@ import test from "node:test";
 import {
   nativeFixture,
   checksSetupSandbox,
+  runPhase,
   setupRunner,
 } from "./sandcastle-runner-native-fixtures.ts";
 import { runnerWith, task } from "./sandcastle-runner-fixtures.ts";
-import {
-  noModelTurnScripted,
-  type PhaseContext,
-} from "./sandcastle-runner-fakes.ts";
+import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
 import { isRecord } from "../scripts/test-support/json-reader.ts";
 
 interface SetupChecksResult {
@@ -31,17 +29,11 @@ interface SetupChecksResult {
 const isSetupChecksResult = (value: unknown): value is SetupChecksResult =>
   isRecord(value) && typeof value.result === "string";
 
-type ChecksContext = Omit<PhaseContext, "observation" | "recordSourceGitNotes">;
-
 async function runChecks(
-  runner: { run(phase: string, context: PhaseContext): Promise<unknown> },
-  context: ChecksContext,
+  runner: Parameters<typeof runPhase>[0],
+  context: Parameters<typeof runPhase>[2],
 ) {
-  const result = await runner.run("checks", {
-    ...context,
-    observation: undefined,
-    recordSourceGitNotes: () => {},
-  });
+  const result = await runPhase(runner, "checks", context);
   assert.ok(isSetupChecksResult(result));
   return result;
 }

@@ -11,6 +11,7 @@ import type { SetupFailureError } from "./task-sandboxes-fixtures.ts";
 import {
   nativeFixture,
   nativeRunner,
+  runPhase,
   setupSandbox,
 } from "./sandcastle-runner-native-fixtures.ts";
 
@@ -134,16 +135,12 @@ test("native execution retains temporary directories and permits repeated succes
     requiresTerminationConfirmation: () => true,
   });
   try {
-    await runner.run("implementation", {
+    await runPhase(runner, "implementation", {
       currentHead: fixture.head,
       phaseAttempt: 1,
-      observation: undefined,
-      recordSourceGitNotes: () => {},
     });
-    await runner.run("checks", {
+    await runPhase(runner, "checks", {
       currentHead: fixture.head,
-      observation: undefined,
-      recordSourceGitNotes: () => {},
     });
     const checkCommand = sandbox.commands.find((command) =>
       /TMPDIR=.* true$/.test(command),
@@ -164,10 +161,8 @@ test("fixture execution removes check temporary directories and closes", async (
   const runner = nativeRunner(fixture, async () => sandbox);
   try {
     await mkdir(join(fixture.root, "runtime", "tmp"), { recursive: true });
-    await runner.run("checks", {
+    await runPhase(runner, "checks", {
       currentHead: fixture.head,
-      observation: undefined,
-      recordSourceGitNotes: () => {},
     });
     const command = sandbox.commands.find((value) =>
       /TMPDIR=.* true$/.test(value),
@@ -270,10 +265,7 @@ test("fixture: a failing setup command leaves no open sandbox", async () => {
       setup: ["npm ci"],
     });
     await assert.rejects(
-      runner.run("implementation", {
-        observation: undefined,
-        recordSourceGitNotes: () => {},
-      }),
+      runPhase(runner, "implementation", {}),
       (error: SetupFailureError) => {
         assert.equal(error.setupFailure.command, "npm ci");
         assert.equal(error.setupFailure.exitCode, 9);
