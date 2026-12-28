@@ -35,11 +35,14 @@ function bodyFileArgument(argv: string[]) {
 const readBodyFile = (path: string) =>
   readFileSync(path === "-" ? 0 : path, "utf8");
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 // The GitHub REST client for `env`: `get("issues/5")` requests that path of
 // `GITHUB_REPOSITORY`. The hook (`pr-reference-hook.ts`) builds its own.
 export function createApi(
   env: NodeJS.ProcessEnv,
   fetchJson: typeof fetch = fetch,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ) {
   const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
   return (path: string) => {
@@ -56,9 +59,23 @@ export function createApi(
           ? { authorization: `Bearer ${env.GITHUB_TOKEN}` }
           : {}),
       },
+      signal: AbortSignal.timeout(timeoutMs),
+    }).catch((failure: Error) => {
+      throw new Error(`GitHub request for ${path} failed: ${failure.message}`);
     });
   };
 }
+
+// A primary limit answers 403 or 429 with no quota left; a secondary one may
+// send `retry-after` instead.
+const isRateLimited = ({ status, headers }: Response) =>
+  status === 429 ||
+  (status === 403 &&
+    (headers.get("x-ratelimit-remaining") === "0" ||
+      headers.has("retry-after")));
+
+const answered = (response: Response) =>
+  `GitHub returned ${response.status}${isRateLimited(response) ? " (rate limit: wait, then re-run)" : ""}`;
 
 // Whether `#number` is a pull request. Throws when the API cannot say. Without
 // a token, a private repository answers 404 (or 401/403) for its own issues, so
@@ -70,14 +87,23 @@ export function createIsPullRequest(
 ) {
   return async (number: number) => {
     const response = await get(`issues/${number}`);
-    if (!response.ok && !tokenSet && [401, 403, 404].includes(response.status))
+    if (!response.ok) {
+      const hint =
+        response.status === 404
+          ? ` If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`
+          : "";
+      if (
+        !tokenSet &&
+        !isRateLimited(response) &&
+        [401, 403, 404].includes(response.status)
+      )
+        throw new Error(
+          `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.ts --body-file <path>.${hint}`,
+        );
       throw new Error(
-        `Could not resolve #${number}: GitHub returned ${response.status}, and GITHUB_TOKEN is unset. A private repository hides issues from unauthenticated requests, so #${number} may exist. Re-run with a token: GITHUB_TOKEN="$(gh auth token)" node scripts/pr-issue-references.ts --body-file <path>. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
+        `Could not resolve #${number}: ${answered(response)}.${hint}`,
       );
-    if (!response.ok)
-      throw new Error(
-        `Could not resolve #${number}: GitHub returned ${response.status}. If #${number} is not an issue reference, such as a hex colour, wrap it in backticks.`,
-      );
+    }
     return Boolean(
       ((await response.json()) as { pull_request?: unknown }).pull_request,
     );
@@ -90,14 +116,16 @@ export async function main({
   fetchJson = fetch,
   readFile = readBodyFile,
   error = console.error,
+  timeoutMs,
 }: {
   argv?: string[];
   env?: NodeJS.ProcessEnv;
   fetchJson?: typeof fetch;
   readFile?: (path: string) => string;
   error?: (message: string) => void;
+  timeoutMs?: number;
 } = {}) {
-  const get = createApi(env, fetchJson);
+  const get = createApi(env, fetchJson, timeoutMs);
   try {
     const bodyFile = bodyFileArgument(argv);
     let body;
@@ -108,7 +136,7 @@ export async function main({
       const pullResponse = await get(`pulls/${env.PR_NUMBER}`);
       if (!pullResponse.ok)
         throw new Error(
-          `Could not read pull request #${env.PR_NUMBER}: GitHub returned ${pullResponse.status}.`,
+          `Could not read pull request #${env.PR_NUMBER}: ${answered(pullResponse)}.`,
         );
       body =
         ((await pullResponse.json()) as { body?: string | null }).body ?? "";

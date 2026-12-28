@@ -38,6 +38,8 @@ When a check fails, edit the title or description: that starts a new run, with n
 
 ### PR issue references
 
+This check is hygiene, not a gate: it runs the script from the pull request's own head, so a pull request can change what it checks.
+
 The body check is `scripts/pr-issue-references.ts`; the `GH-N` form is not checked. It needs only Node. It reads the current body from the REST API, so re-running the job also checks edited text. Check a draft body before `gh pr create` with the command in [WORKFLOW.md](WORKFLOW.md).
 
 The rule lives in `coordinator/issue-references.ts`, shared with the coordinator: before it opens or updates a pull request, publication repairs a body that breaks the rule in every served repository, and reports each repair as a warning in the run report ([run-lifecycle.md](coordinator/run-lifecycle.md)). The `pr-text` check stays for pull requests opened by hand. Only an unmarked `#N` needs the API (to tell a pull request from an issue), so `GITHUB_REPOSITORY` and `GITHUB_TOKEN` matter only then; without a token, a private repository answers 404 and the error says the token is unset. `--body-file -` reads stdin.

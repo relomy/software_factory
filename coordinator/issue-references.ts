@@ -124,10 +124,16 @@ export async function checkIssueReferences(
   body: string,
   isPullRequest: (number: number) => Promise<boolean>,
 ) {
+  const lookups = new Map<number, Promise<boolean>>();
+  const lookUp = (number: number) => {
+    const lookup = lookups.get(number) ?? isPullRequest(number);
+    lookups.set(number, lookup);
+    return lookup;
+  };
   const checks = await Promise.all(
     parseIssueReferences(body).map(async (reference) => ({
       number: reference.number,
-      invalid: !reference.marked && !(await isPullRequest(reference.number)),
+      invalid: !reference.marked && !(await lookUp(reference.number)),
     })),
   );
   return checks.filter(({ invalid }) => invalid).map(({ number }) => number);
