@@ -104,3 +104,14 @@ test("an edit git is told to ignore keeps the checkout", async () => {
       assert.match(result.text, /checkout kept: .*a\.txt/u);
     });
 });
+
+test("a worktree outside the checkout keeps it, so the worktree is not left without its git directory", async () => {
+  await withPruneState(async (state) => {
+    const run = await oldRun(state, "t");
+    const outside = join(run.runDirectory, "other-worktree");
+    git(run.repository, "worktree", "add", "-q", "--detach", outside, run.head);
+    const result = await withFlag(state);
+    assert.equal(await exists(run.repository), true, result.text);
+    assert.match(result.text, /checkout kept: .*is outside the checkout/u);
+  });
+});

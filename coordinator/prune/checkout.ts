@@ -12,6 +12,7 @@ import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
+import { contains } from "../prune-storage.ts";
 import {
   DEPENDENCY_NAMES,
   git,
@@ -268,6 +269,10 @@ export async function checkoutHold(
     if (!stats.isDirectory() || stats.isSymbolicLink())
       return `${repository} is not a plain directory`;
     const roots = await worktreeRoots(runDirectory, repository);
+    // A worktree outside the checkout would be left without its git directory.
+    const outside = roots.find((root) => !contains(repository, root));
+    if (outside !== undefined)
+      return `worktree ${outside} is outside the checkout`;
     const rootSet = new Set(roots);
     const inside = await repositoryInside(repository, rootSet);
     if (inside !== undefined) return inside;
