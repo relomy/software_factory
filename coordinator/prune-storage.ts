@@ -1,6 +1,14 @@
-// The filesystem side of `prune`: measuring a tree, removing one without following links, checking a path stays inside
-// the directory it belongs to, and the keep list of paths in a run directory that no removal reaches.
-import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
+// The filesystem side of `prune`: measuring a tree, removing one without following links (and giving the owner access to
+// a read-only directory it is about to empty), checking a path stays inside the directory it belongs to, and the keep
+// list of paths in a run directory that no removal reaches.
+import {
+  chmod,
+  lstat,
+  readdir,
+  realpath,
+  rmdir,
+  unlink,
+} from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 
 export const contains = (parent: string, path: string) =>
@@ -22,16 +30,26 @@ export async function allocatedBytes(path: string, seen: Set<string>) {
   return bytes;
 }
 
-// Removes a tree without following links and without leaving the filesystem it started on.
+const OWNER_ACCESS = 0o700;
+
+// Removes a tree without following links or leaving its filesystem. A read-only directory is opened up to be emptied.
 async function removeTree(path: string, device: number): Promise<void> {
   const stats = await lstat(path);
   if (stats.dev !== device)
     throw new Error("crosses a filesystem boundary; left in place");
   if (!stats.isDirectory()) return unlink(path);
-  for (const name of await readdir(path))
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.
-    await removeTree(join(path, name), device);
-  await rmdir(path);
+  const opened = (stats.mode & OWNER_ACCESS) !== OWNER_ACCESS;
+  if (opened) await chmod(path, stats.mode | OWNER_ACCESS);
+  try {
+    for (const name of await readdir(path))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.
+      await removeTree(join(path, name), device);
+    await rmdir(path);
+  } catch (error) {
+    // A directory that stays is left with the mode it had.
+    if (opened) await chmod(path, stats.mode).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function removeEntry(path: string) {

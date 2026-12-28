@@ -372,7 +372,7 @@ async function selectRun(
     // The dependency directories and the task's cache go together, so one that stays keeps them all.
     if (held.length > 0) {
       plan.paths = [];
-      return `${held.join(", ")} holds a git repository`;
+      return held.join(", ");
     }
   } catch (error) {
     plan.paths = [];
