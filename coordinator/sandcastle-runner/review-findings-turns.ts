@@ -15,10 +15,25 @@ import {
   runFixTurn,
   runSettleTurn,
   type CaptureRead,
+  type FixPrompt,
   type ReviewTurnName,
   type WorktreeRunner,
 } from "./pr-review-turns.ts";
 import { recheckFix } from "../visual-recheck-turns.ts";
+
+function fixPromptOf(
+  context: Pick<PhaseContext, "prReview" | "descriptionCorrectable">,
+  followUp: Parameters<typeof fixArguments>[0],
+): FixPrompt {
+  if (context.prReview && !context.descriptionCorrectable)
+    return { name: "pr-review-fix" };
+  return {
+    name: context.prReview
+      ? "pr-review-fix-description"
+      : "implement-review-fix",
+    values: fixArguments(followUp),
+  };
+}
 
 type ResumedTurn = { stdout: string; resume?: unknown };
 
@@ -65,10 +80,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
   },
 ) {
   let session = latest;
-  const fixValues = fixArguments(followUp);
-  const implement = context.prReview ? undefined : fixValues;
-  const describable =
-    context.prReview && context.descriptionCorrectable ? fixValues : undefined;
+  const fixPrompt = fixPromptOf(context, followUp);
   const common = {
     beforeHead,
     signal,
@@ -85,14 +97,14 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       prReviewResult({ prose, findings: found, screenshotEvidence }),
     );
   if (suspicionsOf(asked).length) await save(asked);
-  const { findings } = implement
-    ? { findings: asked }
-    : await runSettleTurn(runner, {
+  const { findings } = context.prReview
+    ? await runSettleTurn(runner, {
         ...common,
         from: latest,
         findings: asked,
         deadlineAt: context.deadlineAt,
-      });
+      })
+    : { findings: asked };
   const confirmed = confirmedOf(findings);
   if (confirmed.length === 0)
     return prReviewResult({ prose, findings, screenshotEvidence });
@@ -100,9 +112,9 @@ export async function settleAndFix<Turn extends ResumedTurn>(
   const fixing = {
     ...common,
     checks: runner.checks,
-    ...(implement
-      ? { implement }
-      : { checking: context, ...(describable ? { describable } : {}) }),
+    prompt: fixPrompt,
+    // The implement run's fix commits go through the coordinator's final checks instead.
+    ...(context.prReview ? { checking: context } : {}),
   };
   await context.visualRecheck?.beforeFix();
   let fix = await runFixTurn(runner, {
