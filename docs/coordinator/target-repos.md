@@ -53,6 +53,8 @@ The built-in sensitive paths are `.github/workflows/**`, `coordinator/prompts/**
 
 Patterns are globs matched against the whole repository path (`path.matchesGlob` syntax), and `*` and `**` also match dot files. Name a folder's contents as `folder/**`; `folder/` matches nothing. An unknown field in `handoff` is refused like any other invalid `.factory.json`. A run records the rules in `executionConfig.handoff`.
 
+A run that published nothing has no changed files, so it is `full-review`. When the reviewer committed, the reason names the files and line counts if each such commit builds on the head it reviewed with no merge in between and its diff can be read, and adds a compare link when those commits form one chain on a published pull request; otherwise it is "the reviewer committed a change". The wording of the reason never changes the tier.
+
 ## Setup semantics
 
 `setup` runs in every sandbox a run opens: model, checks, baseline and, for a browser review, review (see [sandbox-boundaries.md](sandbox-boundaries.md)). Explore runs it in its model sandbox only and never opens a checks or baseline sandbox ([explore.md](explore.md#setup)).

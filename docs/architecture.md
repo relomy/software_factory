@@ -23,14 +23,13 @@ end status + ended-run report + JSON summary + exit code
 ```
 
 - The engine in `coordinator/engine.ts` owns policy: phase order, the shared correction budget (`MAX_CORRECTION_CYCLES`, defined in `coordinator/check-correction.ts` with the correction decision), attribution, the hook gate, the per-repository lease, state persistence and the end status. [ADR 0002](adr/0002-sandcastle-is-the-execution-layer.md) records why Sandcastle executes and the factory decides.
-- `runTask` keeps the lease, the state load and the cleanup. It calls `coordinator/run-task-preparation.ts` (the run modes it refuses to combine, and the execution config the run records), `coordinator/saved-run-resume.ts` (`resumeOrStartRun`: the saved run, resumed or started, with the retry archive in place), `coordinator/run-start.ts` (the facts of this invocation seeded into the loaded saved run), `coordinator/drive-run.ts` (the closures of one run, built where `runTask` used to define them, and the flow over them), `coordinator/run-flow.ts` (the main flow and the error finalization: implement, check, correct, publish, review, and how a failure ends the run) and `coordinator/phase-execution.ts` (one phase end to end: the history entry, the runner call, the saved result and the observation), `coordinator/check-correction.ts` (attribution, the correction cycle, the hook gate and the final checks), `coordinator/invalid-result-ending.ts` (the end of a run whose model result report was unusable: `failed`, a factory fault), `coordinator/transient-fault.ts` (the closed list of transient causes; `phase-execution.ts` retries a phase once for one) and `coordinator/review-publication.ts` (the draft pull request and the final review) where it used to define those steps.
+- `runTask` in `coordinator/engine.ts` keeps the lease, the state load and the cleanup. The run's flow is in `coordinator/run-flow.ts`, one phase end to end in `coordinator/phase-execution.ts`, correction, the hook gate and the final checks in `coordinator/check-correction.ts`, and the draft pull request and final review in `coordinator/review-publication.ts`.
 - A new Sandcastle run first creates a run repository pinned to the starting commit. Every later phase, guard and sandbox uses it; the source repository gets no sandbox write grant ([sandbox-boundaries.md](coordinator/sandbox-boundaries.md#repositories-and-sandboxes); [ADR 0006](adr/0006-independent-run-repository-no-source-fallback.md)).
 - Managed executions in the canonical state directory add and remove an `agent:in-progress` label on their [activity target](coordinator/issue-activity.md#entry-paths-and-the-activity-target) (the source issue, or for a Review the reviewed pull request), refuse admission while another record of the same repository there is unresolved, and can be abandoned locally ([issue-activity.md](coordinator/issue-activity.md); [ADR 0007](adr/0007-canonical-only-activity-admission-refusal-and-local-abandonment.md)).
 - `run --task` and `run --issue` start at implementation. `--review-pr` starts at checks on the pull request head. Without a `publication` option the engine runs review locally and ends without a pull request.
 - Checks run `.factory.json` commands and attribute each failure against a baseline run on the starting commit. Only `introduced` failures and hook-gate rejections reach correction ([run-lifecycle.md](coordinator/run-lifecycle.md#check-attribution)).
-- `docs/coordinator/run-ends.md` before adding or changing how a run ends: a status, reason kind, stop category, exit code or label.
 - Statuses and reason kinds: `human-review`, `needs-human`, `checks-failed`, `failed` and the rest are in the glossary; the run outcome (`coordinator/run-outcome-read.ts`) maps them to exit codes, to the `failed`, `needsOperatorAction` and `awaitsHuman` facts and to retry eligibility.
-- An implement run that ends `human-review` also saves a handoff tier (`handoff` in run state: tier, reasons, head), which the ended-run report shows and the review comment opens with. Publication saves the changed files and their head (`publishedChanges`), and `finish` (`coordinator/run-outcome.ts`) applies the rules in `coordinator/handoff-tier.ts`, with the repository's additions from `.factory.json` as saved in `executionConfig.handoff` ([target-repos.md](coordinator/target-repos.md#handoff-tier-rules)). The review comment is posted before `finish`, so it applies the same function to the same saved facts. A run that published nothing has no changed files, so it is `full-review`. When the reviewer committed, the final review also saves the diff of each such commit (`reviewerChanges`: the reviewed head, the head it left and the changed files), and `coordinator/reviewer-change.ts` turns them into the reason's files, lines, paths and compare link. The diff is saved only when the reviewer's commit builds on the head it reviewed without a merge in between, and an unreadable diff is left unsaved, so the reason stays "the reviewer committed a change". The reason never changes the tier.
+- An implement run that ends `human-review` also saves a handoff tier, which the ended-run report shows and the review comment opens with ([target-repos.md](coordinator/target-repos.md#handoff-tier-rules)).
 
 ## Seams
 
@@ -51,13 +50,11 @@ Writer identity (the GitHub App for every factory run, through the `factory_ops`
 
 The coordinator injects `{ git, tracker, base?, closes? }`. The base defaults to `main`. A closing reference such as `#8` or `owner/repo#8` links the source issue for closure on merge.
 
-Before any model phase, a new implement run with writers also reserves its task branch: `reserveBranch` pushes the starting commit to `factory/<task id>` without force, lease or hook, and a failure of that push does not end GitHub access ([Branch reservation](coordinator/run-lifecycle.md#branch-reservation)). Publication recovery accepts a remote branch at the starting commit.
+A new implement run with writers reserves its task branch before any model phase ([Branch reservation](coordinator/run-lifecycle.md#branch-reservation)).
 
 Publication reads the remote ref before pushing and verifies afterward that it points to the intended commit. Independent publication leases against the expected remote SHA or expected absence, and a review update requires an existing branch and refuses an unexpected remote head.
 
-The tracker deduplicates review comments by marker, and confirms `bodyPresent` only when it posts the requested body or finds that exact body already present; an ID alone gives no body confirmation.
-
-The Git adapter awaits the idempotent `onPush` callback after preflight and hook validation and immediately before transport, so the coordinator persists that the outcome may be uncertain even if the command later fails; the coordinator also calls it when the remote already has the intended commit. A separate `beforePush` check runs only when there is a push to make, just before that callback, and throws to stop it: a run stopped during validation pushes nothing, and one with nothing to push goes on.
+The coordinator records that a push's outcome may be uncertain before it starts the transport, and also when the remote already has the commit.
 
 ## Sandboxes
 
@@ -77,7 +74,7 @@ Every sandbox mounts the task-owned runtime directory, uv cache and Codex home (
 ## Guards
 
 - Source-git guard (`coordinator/source-git-guard.ts`): read-only mounts of `HEAD`, `packed-refs` and `description`, plus before-and-after ref snapshots around every model phase and checks phase. Any change beyond the task branch fails the run ([ADR 0005](adr/0005-source-git-guard-prevents-with-mounts-and-detects-with-snapshots.md)).
-- Standards review ([ADR 0020](adr/0020-the-implement-reviews-standards-check-is-a-session-of-its-own.md)): the implement run's `review` phase first runs `coordinator/sandcastle-runner/standards-review-turn.ts`, a read-only prose session on the same sandbox with no result schema. Its final message goes to the review's findings prompt as `{{standardsReview}}` and to the review comment as one collapsed section (`coordinator/standards-review-comment.ts`). Its commands stay out of the audit's command record (`reviewSessionCommands`); its usage counts with the phase. `--review-pr` starts none. The review that follows is short turns of one session on the pull request review's turn code ([ADR 0021](adr/0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md)): list the issue's points, check the change against them, findings, fix. Its commits go through the final checks and correction.
+- Standards review: the implement run's review starts with a read-only session of its own ([ADR 0020](adr/0020-the-implement-reviews-standards-check-is-a-session-of-its-own.md); [Review gate](coordinator/run-lifecycle.md#review-gate)).
 - Hook gate (`coordinator/hook-gate.ts`): re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every model commit before a head is pushed or reviewed. A rejection is corrected within the shared budget ([run-lifecycle.md](coordinator/run-lifecycle.md#hook-gate)).
 - Writer boundary: publication setup and the target pre-push hook run in a disposable Seatbelt validation repository. The host pushes the approved commit with the writer credential after validation succeeds ([ADR 0001](adr/0001-publication-setup-and-hook-run-host-side.md)).
 - Trusted text (`coordinator/trusted-text.ts`, #883): a trusted author is one whose `author_association` is `OWNER` or `COLLABORATOR`, or the factory's own App. An issue or pull request written by anyone else is refused; comments by anyone else are dropped, and the run's error output reports their count, never their text. Every path that hands issue or pull request text to a model calls `coordinator/trusted-text.ts`.
@@ -86,13 +83,14 @@ Every sandbox mounts the task-owned runtime directory, uv cache and Codex home (
 
 ## Where to read next
 
-| To change or learn                    | Read                                                                   |
-| ------------------------------------- | ---------------------------------------------------------------------- |
-| Running and recovering                | [coordinator/README.md](../coordinator/README.md)                      |
-| Setup and check commands              | [coordinator/target-repos.md](coordinator/target-repos.md)             |
-| Phases, correction, ends, publication | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)           |
-| Mounts, guards, evidence              | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md) |
-| Browser validation in review          | [coordinator/browser-validation.md](coordinator/browser-validation.md) |
-| Explore                               | [coordinator/explore.md](coordinator/explore.md)                       |
-| Writer identity                       | [coordinator/writer-identity.md](coordinator/writer-identity.md)       |
-| A recorded decision                   | [docs/adr/](adr/)                                                      |
+| To change or learn                                                                          | Read                                                                   |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Running and recovering                                                                      | [coordinator/README.md](../coordinator/README.md)                      |
+| Setup and check commands                                                                    | [coordinator/target-repos.md](coordinator/target-repos.md)             |
+| Phases, correction, ends, publication                                                       | [coordinator/run-lifecycle.md](coordinator/run-lifecycle.md)           |
+| Adding or changing how a run ends: a status, reason kind, stop category, exit code or label | [coordinator/run-ends.md](coordinator/run-ends.md)                     |
+| Mounts, guards, evidence                                                                    | [coordinator/sandbox-boundaries.md](coordinator/sandbox-boundaries.md) |
+| Browser validation in review                                                                | [coordinator/browser-validation.md](coordinator/browser-validation.md) |
+| Explore                                                                                     | [coordinator/explore.md](coordinator/explore.md)                       |
+| Writer identity                                                                             | [coordinator/writer-identity.md](coordinator/writer-identity.md)       |
+| A recorded decision                                                                         | [docs/adr/](adr/)                                                      |
