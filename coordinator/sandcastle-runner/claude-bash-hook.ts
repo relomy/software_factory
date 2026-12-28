@@ -6,6 +6,7 @@
 // so it imports nothing from the repository. `agent-phase-preflight.ts` copies it into each Claude task's directory,
 // and the `PreToolUse` hook that `claude-agent.ts` configures runs the copy.
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 
 const REASON =
   "Blocked: this command writes to /tmp, which the sandbox denies. Write to $TMPDIR instead (for example `$TMPDIR/name`); nothing in the command ran.";
@@ -22,6 +23,8 @@ interface Word {
 interface Simple {
   words: Word[];
   targets: string[];
+  // How many `(` enclose it, so a `cd` in a subshell does not outlast it.
+  depth: number;
 }
 
 // `word` with `text` added to it; `quoted` when `word` was already quoted or this part is.
@@ -32,8 +35,14 @@ function append(word: Word | undefined, text: string, quoted: boolean): Word {
   };
 }
 
-function isTemporaryPath(path: string) {
-  return /^(?:\/private)?\/tmp(?:\/|$)/u.test(path);
+// Whether `path` is under `/tmp` or `/private/tmp`, after `//`, `.` and `..` are resolved. A relative path counts when
+// the command runs in a directory under `/tmp` (`inTemporary`) and the path stays below it; `~` and `$VAR` paths are
+// unknown and do not.
+function isTemporaryPath(path: string, inTemporary = false) {
+  if (path.startsWith("/"))
+    return /^(?:\/private)?\/tmp(?:\/|$)/u.test(posix.normalize(path));
+  if (!inTemporary || path === "" || /^[~$]/u.test(path)) return false;
+  return !posix.normalize(path).startsWith("..");
 }
 
 // Skip a heredoc body that starts after the newline at `from`; returns the index after its terminator line.
@@ -54,6 +63,7 @@ function parse(command: string): Simple[] | undefined {
   let words: Word[] = [];
   let targets: string[] = [];
   let current: Word | undefined;
+  let depth = 0;
   let redirect = false;
   // Whether the open redirect reads (`<`, `<<<`): its word is no destination.
   let reading = false;
@@ -76,7 +86,7 @@ function parse(command: string): Simple[] | undefined {
   };
   const endSimple = () => {
     endWord();
-    simples.push({ words, targets });
+    simples.push({ words, targets, depth });
     words = [];
     targets = [];
     redirect = false;
@@ -105,10 +115,12 @@ function parse(command: string): Simple[] | undefined {
       for (const delimiter of pendingHeredocs.splice(0))
         index = skipHeredoc(command, index, delimiter);
     } else if (
-      ";|()".includes(char) ||
+      ";|()`".includes(char) ||
       (char === "&" && endsCommand(command, index))
     ) {
       endSimple();
+      if (char === "(") depth += 1;
+      else if (char === ")") depth -= 1;
       index += 1;
     } else if (opensHeredoc(command, index)) {
       endWord();
@@ -284,13 +296,30 @@ const WRAPPERS = new Set([
   "until",
 ]);
 
+// A wrapper's options that take the next word as their value (`sudo -u root`), which is not the command.
+const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, RegExp>> = {
+  sudo: /^-[A-Za-z]*[ughpCDRrtTU]$/u,
+  env: /^-[A-Za-z]*[uCS]$/u,
+  nice: /^-n$/u,
+};
+
 // The index of the command's own name: past `VAR=value` words, and past a wrapper and its options.
 function commandIndex(texts: string[]) {
-  let wrapped = false;
+  let wrapper: string | undefined;
+  let valueNext = false;
   return texts.findIndex((text) => {
-    if (/^\w+=/u.test(text) || (wrapped && text.startsWith("-"))) return false;
-    if (WRAPPERS.has(text.slice(text.lastIndexOf("/") + 1))) {
-      wrapped = true;
+    if (valueNext) {
+      valueNext = false;
+      return false;
+    }
+    if (/^\w+=/u.test(text)) return false;
+    if (wrapper !== undefined && text.startsWith("-")) {
+      valueNext = WRAPPER_VALUE_OPTIONS[wrapper]?.test(text) === true;
+      return false;
+    }
+    const name = text.slice(text.lastIndexOf("/") + 1);
+    if (WRAPPERS.has(name)) {
+      wrapper = name;
       return false;
     }
     return true;
@@ -314,15 +343,16 @@ function optionUses(
 }
 
 // Whether a simple command writes to a temporary path.
-function writesTemporary({ words, targets }: Simple) {
-  if (targets.some(isTemporaryPath)) return true;
+function writesTemporary({ words, targets }: Simple, inTemporary: boolean) {
+  const temporary = (path: string) => isTemporaryPath(path, inTemporary);
+  if (targets.some(temporary)) return true;
   const texts = words.map((word) => word.text);
   const first = commandIndex(texts);
   const name = texts[first]?.split("/").at(-1);
   if (name === undefined || !WRITERS.has(name)) return false;
   const args = texts.slice(first + 1);
   const directories = optionUses(DIRECTORY_OPTIONS[name], args);
-  if (directories.some(({ value }) => isTemporaryPath(value))) return true;
+  if (directories.some(({ value }) => temporary(value))) return true;
   const valued = new Set(
     [...directories, ...optionUses(READ_OPTIONS[name], args)].map(
       ({ word }) => word,
@@ -334,17 +364,45 @@ function writesTemporary({ words, targets }: Simple) {
   const last = operands.at(-1);
   // `cp -t DIR a b` has no destination among its operands.
   if (DESTINATION_ONLY.has(name))
-    return (
-      directories.length === 0 && last !== undefined && isTemporaryPath(last)
-    );
-  return operands.some(isTemporaryPath);
+    return directories.length === 0 && last !== undefined && temporary(last);
+  return operands.some(temporary);
+}
+
+// Whether the simple command is a `cd` or `pushd` that leaves the shell in a directory under `/tmp` (`true`) or not
+// (`false`), and `undefined` when it is neither.
+function entersTemporary({ words }: Simple, inTemporary: boolean) {
+  const texts = words.map((word) => word.text);
+  const first = commandIndex(texts);
+  const name = texts[first]?.split("/").at(-1);
+  if (name !== "cd" && name !== "pushd" && name !== "popd") return undefined;
+  const target = texts.slice(first + 1).find((text) => !text.startsWith("-"));
+  return (
+    name !== "popd" &&
+    target !== undefined &&
+    isTemporaryPath(target, inTemporary)
+  );
+}
+
+// Whether any simple command writes to a temporary path, following the directory a `cd` into `/tmp` leaves the shell in
+// until the subshell it was in closes.
+function writesAny(simples: Simple[]) {
+  let temporaryFrom: number | undefined;
+  return simples.some((simple) => {
+    if (temporaryFrom !== undefined && simple.depth < temporaryFrom)
+      temporaryFrom = undefined;
+    if (writesTemporary(simple, temporaryFrom !== undefined)) return true;
+    const entered = entersTemporary(simple, temporaryFrom !== undefined);
+    if (entered === true) temporaryFrom ??= simple.depth;
+    else if (entered === false) temporaryFrom = undefined;
+    return false;
+  });
 }
 
 // The reason to block `command`, or `undefined` to allow it.
 function blockReason(command: string) {
   try {
     const simples = parse(command);
-    return simples?.some(writesTemporary) ? REASON : undefined;
+    return simples !== undefined && writesAny(simples) ? REASON : undefined;
   } catch {
     return undefined;
   }

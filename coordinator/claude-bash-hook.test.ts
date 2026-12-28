@@ -63,6 +63,26 @@ const BLOCKED = [
   "echo a >(tee /tmp/x)",
   "# note\ncp a /tmp/b",
   "echo a #x\ncp a /tmp/b",
+  // A wrapper's option value is not the command.
+  "sudo -u root tee /tmp/x",
+  "sudo -u root -- cp a /tmp/b",
+  "env -u FOO cp a /tmp/b",
+  "nice -n 5 cp a /tmp/b",
+  // A path that only reaches /tmp after `//`, `.` or `..`.
+  "echo hi > //tmp/y",
+  "cp a /var/../tmp/b",
+  "cp a /private//tmp/b",
+  "cp a /Users/x/../../tmp/b",
+  // A relative write after a `cd` into /tmp.
+  "cd /tmp && touch x",
+  "cd /tmp; echo x > y",
+  "cd /private/tmp && cp a b",
+  "pushd /tmp && mkdir d",
+  "cd /tmp\ncp a b",
+  "(cd /tmp; touch x)",
+  "cd /tmp && cd sub && touch x",
+  // A backtick substitution runs its command.
+  "echo `cp a /tmp/x`",
 ];
 const ALLOWED = [
   'rg "/tmp" docs',
@@ -108,6 +128,15 @@ const ALLOWED = [
   "touch x <&/tmp/y",
   "cat <",
   "echo hi >",
+  "cp a /tmp/../Users/x/b",
+  "cd sub && touch x",
+  "cd /Users/x && touch y",
+  "cd /tmp && ls",
+  "cd /tmp && cp a ../Users/b",
+  "(cd /tmp && ls); touch x",
+  "cd /tmp; cd /Users/x; touch y",
+  "cd /tmp; cd; touch y",
+  "echo `date` > $TMPDIR/x",
   "echo 'unterminated",
   "echo a > ''",
   "",
