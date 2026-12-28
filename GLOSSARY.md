@@ -136,6 +136,9 @@ _Avoid_: allowed user, collaborator (for the whole set)
 **Setup input**:
 A resource a target repository needs to run setup, such as a private Git dependency. The repository selects the resource and the operator grants the factory access to prepare it for setup in sandboxes and during publication.
 
+**Configured checks**:
+All the commands in the target repository's `.factory.json` `checks` list. The coordinator runs them as the checks phase; a model phase is told to run them too.
+
 **Phase**:
 One stage of a run, executed through the phase runner: implementation, checks, review or correction. Checks are deterministic commands from `.factory.json`; the other phases are model calls.
 
