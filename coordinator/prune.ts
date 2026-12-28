@@ -1,7 +1,7 @@
 import { lstat, realpath, statfs } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./state-directory.ts";
-import { errorMessageText } from "./error-output.ts";
+import { errorMessageText, oneLine } from "./error-output.ts";
 import {
   acquireLease,
   LEASE_POLL_MS,
@@ -437,8 +437,8 @@ async function removePlanPaths(
  * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by `prune`'s rules:
  * the same selection (`planRecordedRuns`, `pairCaches`) and removal (`removePlanPaths`), from the task's own saved state
  * and archive, with no directory scan. A run `prune` would skip, or whose cache it would hold back, removes nothing; only
- * this run's paths go. A failed removal is logged to `stderr` and never thrown. A run kept for such a directory (its own
- * or its task's) is logged there as `Kept run output of ...`.
+ * this run's paths go. A failed removal is logged to `stderr` and never thrown. A run kept for such a directory
+ * (its own or its task's) logs `Kept run output of ...`.
  */
 export async function pruneFinishedRun({
   stateDirectory,
@@ -453,6 +453,7 @@ export async function pruneFinishedRun({
   remove?: (path: string) => Promise<void>;
   stderr?: (line: string) => void;
 }) {
+  const log = oneLine(stderr);
   try {
     const directory = resolve(stateDirectory);
     const path = state.runRepository?.repositoryPath;
@@ -467,7 +468,7 @@ export async function pruneFinishedRun({
     if (!plan.skipped) await pairCaches(join(directory, "cache"), byRecord);
     if (plan.skipped) {
       if (plan.holdReasons)
-        stderr(
+        log(
           `Kept run output of ${run}: ${holdReasonText(plan.holdReasons)}. To release it: ${holdRemedies(plan.holdReasons)} (see the coordinator README, "What is removed").`,
         );
       return;
@@ -482,11 +483,9 @@ export async function pruneFinishedRun({
     for (const failure of failures.filter(
       (item) => !item.includes(": kept, a dependency removal"),
     ))
-      stderr(`Could not remove ${failure.replace(/\n/gu, " ")}`);
+      log(`Could not remove ${failure}`);
   } catch (error) {
-    stderr(
-      `Could not remove run output of ${taskId}: ${errorMessageText(error)}`,
-    );
+    log(`Could not remove run output of ${taskId}: ${errorMessageText(error)}`);
   }
 }
 
@@ -577,6 +576,8 @@ export async function runPruneCommand(
   args: string[],
   dependencies: PruneDependencies = {},
 ) {
+  const stderr = oneLine(dependencies.stderr ?? console.error);
+  const stdout = oneLine(dependencies.stdout ?? console.log);
   const options: PruneDependencies = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -596,16 +597,14 @@ export async function runPruneCommand(
     )
       options.stateDirectory = args[++i];
     else {
-      (dependencies.stderr ?? console.error)(PRUNE_USAGE);
+      stderr(PRUNE_USAGE);
       return 2;
     }
   }
   try {
-    return await pruneRuns({ ...dependencies, ...options });
+    return await pruneRuns({ ...dependencies, ...options, stdout, stderr });
   } catch (error) {
-    (dependencies.stderr ?? console.error)(
-      `Prune failed: ${errorMessageText(error)}`,
-    );
+    stderr(`Prune failed: ${errorMessageText(error)}`);
     return 1;
   }
 }
