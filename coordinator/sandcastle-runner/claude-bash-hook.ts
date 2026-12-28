@@ -57,9 +57,14 @@ function parse(command: string): Simple[] | undefined {
   const pendingHeredocs: string[] = [];
   const endWord = () => {
     if (current === undefined) return;
+    if (redirect && !current.quoted && current.text === "&") {
+      // `>& file`: the file is the next word, so the redirect stays open.
+      current = undefined;
+      return;
+    }
     if (redirect && !current.quoted && /^&?\d*-?$/u.test(current.text)) {
       // `>&2`, `2>&1`: a descriptor, not a file.
-    } else if (redirect) targets.push(current.text);
+    } else if (redirect) targets.push(current.text.replace(/^&/u, ""));
     else words.push(current);
     redirect = false;
     current = undefined;
@@ -78,6 +83,9 @@ function parse(command: string): Simple[] | undefined {
       if (quoted === undefined) return undefined;
       current = append(current, quoted.text, true);
       index = quoted.next;
+    } else if (char === "\\" && command.charAt(index + 1) === "\n") {
+      // A line continuation joins the lines; it is not part of a word.
+      index += 2;
     } else if (char === "\\" && index + 1 < command.length) {
       current = append(current, command.charAt(index + 1), false);
       index += 2;

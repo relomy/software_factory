@@ -34,6 +34,10 @@ const BLOCKED = [
   "cp a.ts /tmp/a.ts; sed -i s/a/b/ a.ts",
   "git status\ncp a /tmp/a",
   "FOO=1 cp a /tmp/a",
+  "echo hi >&/tmp/x",
+  "echo hi >& /private/tmp/x",
+  "cp a \\\n/tmp/b",
+  "cp a /tm\\\np/b",
 ];
 const ALLOWED = [
   'rg "/tmp" docs',
@@ -45,6 +49,8 @@ const ALLOWED = [
   "cp a /Users/x/runtime/tmp/agent-1/a.bak",
   "echo hi > /Users/x/runtime/tmp/agent-1/out",
   "echo hi > $TMPDIR/out 2>&1",
+  "echo hi >&2",
+  "cp a \\\n$TMPDIR/b",
   "ls /tmp",
   "echo 'unterminated",
   "echo a > ''",
