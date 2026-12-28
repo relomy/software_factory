@@ -1765,9 +1765,6 @@
   "scripts/claude-failure-acceptance/scenario.ts": {
     "eslint(max-lines-per-function)": 1
   },
-  "scripts/claude-task-acceptance.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/combine-spawn-counts.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },

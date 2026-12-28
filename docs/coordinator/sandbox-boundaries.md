@@ -145,7 +145,7 @@ Tests: `coordinator/check-temp-seatbelt.test.ts` (real Seatbelt) covers the chec
 
 For baseline checks, the host creates the baseline worktree and branch before the guard snapshots refs. The guarded region includes sandbox opening, repository setup, checks and sandbox close; host worktree disposal follows it. Native execution retains the baseline worktree and branch under the cleanup policy above. The baseline ref has no exemption: setup, checks and later model phases still cannot change it without detection.
 
-Tests: `coordinator/source-git-guard.test.ts` (throwaway repositories), `coordinator/source-git-seatbelt.test.ts` (real Seatbelt), and `scripts/claude-task-acceptance.test.mjs` (production task orchestration with fake native CLI, including baseline setup/check ref tampering).
+Tests: `coordinator/source-git-guard.test.ts` (throwaway repositories), `coordinator/source-git-seatbelt.test.ts` (real Seatbelt), and `scripts/claude-task-acceptance.test.ts` (production task orchestration with fake native CLI, including baseline setup/check ref tampering).
 
 ## Git hooks in the model sandbox
 
