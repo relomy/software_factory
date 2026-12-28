@@ -12,6 +12,7 @@ import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import type { ReportTarget } from "../report.ts";
 import { repairedBody } from "./pull-request-body.ts";
 import { isFactoryText, withTextHash } from "./text-hash.ts";
+import type { ReviewGate } from "../review-gate.ts";
 import {
   existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
@@ -71,6 +72,7 @@ type ReviewState = PublishState &
     prEditRequired?: boolean;
     pullRequestReview?: { factoryOwned?: boolean } | null;
     reviewFixedPaths?: string[];
+    reviewGate?: ReviewGate | null;
   };
 
 interface ReviewedPublication {
@@ -255,6 +257,20 @@ function leaveUnresolved(state: ReviewState, notApplied: string) {
         }
       : finding,
   );
+  // The saved gate counted that finding as fixed when the review was recorded.
+  if (state.reviewGate) {
+    const fixed = (state.reviewFindings ?? []).filter(
+      (finding) => finding.disposition === "fixed",
+    );
+    state.reviewGate = {
+      ...state.reviewGate,
+      fixed: fixed.length,
+      fixes: fixed.map((finding) => ({
+        severity: finding.severity,
+        mistakeType: finding.mistakeType ?? null,
+      })),
+    };
+  }
 }
 
 // Update the reviewed branch under its lease before editing, commenting or marking ready.

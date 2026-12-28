@@ -19,6 +19,7 @@ import {
 } from "./publication-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import type { ReviewFinding } from "./review-findings.ts";
+import { reviewGateOf } from "./review-gate.ts";
 
 const OLD = "## Summary\nOld claim.\n\n## Evidence\nE\n\n## Merge Danger\nD";
 const NEW =
@@ -96,7 +97,13 @@ async function corrected({
     ...state,
     prBody: NEW,
     prEditRequired: !keep,
-    ...(findings ? { reviewPrReview: true, reviewFindings: findings } : {}),
+    ...(findings
+      ? {
+          reviewPrReview: true,
+          reviewFindings: findings,
+          reviewGate: reviewGateOf({ findings, prReview: true }),
+        }
+      : {}),
     publication: { branch: "factory/issue-8", commit: first, pullRequest },
     pullRequestReview: {
       factoryOwned,
@@ -240,6 +247,11 @@ const notApplied = (
     assert.match(described?.reason ?? "", reason);
     assert.equal(described?.severity, "optional");
     assert.equal(committed?.disposition, "fixed");
+    // The saved gate counts what the findings now say: only the finding with a commit is fixed.
+    assert.equal(saved.reviewGate?.fixed, 1);
+    assert.deepEqual(saved.reviewGate?.fixes, [
+      { severity: "optional", mistakeType: null },
+    ]);
     assert.doesNotMatch(comment, /Fixed by the review:\*\*\n- Wrong claim/u);
     assert.match(
       comment,
@@ -264,4 +276,5 @@ test("a correction that is applied leaves the finding it fixed fixed", () =>
       findings: [byDescription],
     });
     assert.equal(saved.reviewFindings?.[0]?.disposition, "fixed");
+    assert.equal(saved.reviewGate?.fixed, 1);
   }));
