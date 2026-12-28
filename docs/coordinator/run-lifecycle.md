@@ -4,12 +4,12 @@ How a run moves through its phases, ends, publishes and recovers. End statuses, 
 
 - `runTask` in `coordinator/engine.ts` depends on `phaseRunner.run(phase, context)`. The phases are implementation, checks, review and correction.
 - `FixturePhaseRunner` (`coordinator/fixture-runner.ts`) answers phases from scripted outcomes. It needs no model, repository, GitHub or Sandcastle access.
-- `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.ts`) is the production seam. It uses Sandcastle's `createSandbox()` on a reusable worktree, explicit Codex calls, abort signals, logging and returned commit identities.
+- `SandcastlePhaseRunner` (`coordinator/sandcastle-runner.ts`) is the production seam. It uses Sandcastle's `createSandbox()` on a reusable worktree, Claude or Codex agent calls, abort signals, logging and returned commit identities.
 - Deterministic checks and the factory policy gates stay in the coordinator.
 
 Model phases:
 
-- Each implementation, review or correction invocation is a fresh Codex call.
+- Each implementation or correction invocation is a fresh agent session. A first turn with no usable result is resumed once ([below](#continuation-after-a-missing-result)). A review is several turns of one session; the implement run's review first runs a standards review in a session of its own.
 - Implementations and corrections commit. The coordinator records the resulting Git head.
 - Implementers may run the configured check commands before committing. The coordinator then runs those exact commands as the authoritative gate after implementation and after every correction.
 - The reviewer may edit, add tests and commit, and never pushes. The runner rejects a dirty worktree after review. The coordinator re-checks and publishes the reviewer's commit.
@@ -239,10 +239,10 @@ Missing and invalid turns are continued; a valid turn is not.
 
 ### Resume mechanism
 
-- The runner calls Sandcastle's `RunResult.resume()` on the first turn's result, exactly once, with the prompt texts in [prompts/README.md](../../coordinator/prompts/README.md) ("Continuation prompts").
-- Resume continues the model's own Codex session, so the model keeps its context.
+- The Continuation calls Sandcastle's `RunResult.resume()` on the first turn's result once, with the prompt texts in [prompts/README.md](../../coordinator/prompts/README.md) ("Continuation prompts").
+- Resume continues the model's own session, so the model keeps its context.
 - A second Sandcastle iteration (`maxIterations`) would start a fresh run, so the runner does not use it. Codex cannot fork a session, and the runner does not fork.
-- Resume needs the session file on the host. `captureSessions` is `true`, and `sessionStorage` points both ends at `<codex-home>/sessions`, because the agent's `CODEX_HOME` is mounted at the same path in the sandbox.
+- Resume needs the session file on the host, so `captureSessions` is `true`. A Codex run keeps it under `<codex-home>/sessions`, mounted at the same path in the sandbox; a Claude run's is captured under the task diagnostics directory's `claude-sessions/`.
 - `coordinator/continuation-seatbelt.test.ts` exercises this under real Seatbelt with a stand-in `codex` executable.
 - The resumed turn runs inside the same source-git guard and sandbox as the first (so the provisioned git hooks apply), with the same agent options.
 - It writes its own log file, `<task>-<phase>-<n>-continuation.log`.
@@ -253,7 +253,7 @@ Missing and invalid turns are continued; a valid turn is not.
 
 The Continuation is not the only in-session turn. After it (or after the first turn, when it was not needed), the runner asks whether the turn just read has a failure the coordinator cannot normalize: pull request text that breaks a rule (`pr-text`, `coordinator/pull-request-text.ts`), or a result that is still **invalid** after the Continuation (`invalid-result`), or an implementation or correction phase that would complete but left the worktree dirty (`uncommitted`). If so, the same session is resumed once more, with the validation error or the list of paths as the prompt (`coordinator/sandcastle-runner/correction-turn.ts`), before the run ends and before any GitHub write.
 
-- The budgets are separate: a phase may spend the Continuation and then the correction turn, so at most two in-session turns per run, neither counted against the task's 3-run cap.
+- The budgets are separate: a phase may spend the Continuation and then the correction turn, so these two add at most two turns to a phase, and neither counts against the task's 3-run cap.
 - `uncommitted` is asked only when nothing but the dirty worktree stands between the phase and completion: a usable result that is not a question or a blocker, on a head that moved to a commit the turns recorded, with the task branch checked out and `git status` listing paths. No commit, a failed or unusable first turn and a pull request text problem get none for it, and a phase that already spent the turn on another cause gets no second one. The prompt lists the `git status` lines as quoted ASCII strings, at most 20 lines of 200 characters each, and asks the model to commit what belongs and remove what it created by mistake; the coordinator itself deletes, commits and ignores nothing. A reply with no usable result or a pull request text problem does not replace the earlier result; a question or a blocker replaces it only if the worktree is clean. Either way the phase outcome then checks the head and worktree the turn left, so a worktree still dirty fails with `left uncommitted changes in the Sandcastle worktree`, as does a moved-back head with its own error. A turn that fails or times out fails the phase. A Review is not covered: its own check of the worktree fails it, and its fix commits are discarded on leftovers (ADR 0019).
 - When none of those applies, a phase's caller may claim the same single turn for a usable result through the context's `extraCorrection` hook (`extra`). The hook is asked only when the turn can be resumed, and may answer asynchronously. The runner sends its prompt as opaque text. A reply that cannot be used (no valid result, or a pull request text problem) does not replace the result the hook was asked about: that one stands, and the hook's `onUnusableReply` is called ([#1008](https://github.com/relomy/software_factory/issues/1008)). So does a follow-up turn whose model process exited with a failure: the earlier result stands, the recorded correction has `resumed: false` and a fixed reason with nothing from the raw error. The phase still fails when the turn timed out (its process may still be writing), when the run's signal is aborted (the abort error is rethrown), when the branch head or working tree changed during the failed turn or cannot be read, and for a `pr-text`, `invalid-result` or `uncommitted` correction ([#1229](https://github.com/relomy/software_factory/issues/1229)).
 - A **missing** result is not corrected; it stays a failure as above. The phase evidence (`resultRead`) is kept for each turn.
@@ -329,7 +329,7 @@ When the run has a pull request, it posts one comment through `postUnparsedRevie
 
 ### Session privacy
 
-After every agent phase, the captured sessions tree (`<codex-home>/sessions`, which holds the prompt and the model's output) is made owner-only: directories `0700`, files `0600`.
+After every agent phase, the captured sessions tree (`<codex-home>/sessions` or `claude-sessions/`, which holds the prompt and the model's output) is made owner-only: directories `0700`, files `0600`.
 
 ## Writer identity
 
@@ -360,7 +360,7 @@ Review is the final step.
 - The reviewer's resulting commit gets final checks. Failures allow corrections within the shared budget and deadline, then another check run.
 - On success the coordinator pushes with `--force-with-lease` against the last published SHA, posts the review comment (`tracker.postReviewComment`) and marks the pull request ready (`tracker.markReady`).
 - Just before the verdict comment, `completeReview` posts one inline review (`tracker.postInlineReview`, `POST /pulls/{n}/reviews`, type `COMMENT`, at the reviewed head). It holds one comment (`side: "RIGHT"`) per `unresolved` or `declined` finding whose line is on the right side of a hunk of the diff, read through `tracker.readPullRequestDiffLines` (`GET /pulls/{n}/files`, each file's `patch`; added and context lines count, deleted lines and a file with no `patch` do not). A `fixed` finding, a finding with no line, and one outside the diff are not posted inline and stay in the verdict. With none to post, no review is created. The review's body carries `<!-- software-factory-inline-review:<run id>:<head sha> -->` and the review is skipped when a review by the factory already holds it, so a resumed run posts once while another run, or a new head, posts its own. Every inline comment starts with `<!-- software-factory-inline-finding:<run id> -->`, so the discussion reader drops it. A failed or refused post never changes the run's end: it is recorded in `review.inline` and the verdict gains one line, `Inline comments not posted: <reason>`, with host paths and tokens removed.
-- When the review gate holds (an unresolved required finding or an unmet criterion), the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). A factory-owned pull request that was already ready is converted back to a draft first (`tracker.markDraft`, `gh pr ready --undo`); one the factory does not own is left as it was, and the comment says so.
+- When the review gate holds (a confirmed `required` finding left unresolved, [Review gate](#review-gate)), the pull request is not marked ready and the run ends `needs-human` (`unresolved-findings`). A factory-owned pull request that was already ready is converted back to a draft first (`tracker.markDraft`, `gh pr ready --undo`); one the factory does not own is left as it was, and the comment says so.
 - A moved remote head refuses the push; the run fails with the pull request still draft.
 - Persistent final-check failure ends `checks-failed` with the pull request still draft. It posts one best-effort pull request comment with fixed text pointing to the run report, deduplicated by a per-run marker.
 - A failed write of that comment is recorded as a `final-checks-notice-failed` event and does not change the outcome.
