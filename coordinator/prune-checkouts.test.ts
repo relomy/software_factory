@@ -324,26 +324,42 @@ test("a stash keeps the checkout", async () => {
   });
 });
 
-test("a merge, a rebase and a cherry-pick in progress each keep the checkout", async () => {
-  for (const marker of ["MERGE_HEAD", "rebase-merge", "CHERRY_PICK_HEAD"])
-    await withPruneState(async (state) => {
-      const run = await oldRun(state, "t");
-      const path = join(run.repository, ".git", marker);
-      if (marker === "rebase-merge") await mkdir(path);
-      else await writeFile(path, `${run.head}\n`);
-      await assertKept(state, run, /shows an operation in progress/u);
-    });
+test("every operation in progress keeps the checkout, in the repository and in a worktree", async () => {
+  const files = [
+    "MERGE_HEAD",
+    "REBASE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_LOG",
+    "BISECT_START",
+  ];
+  const directories = ["rebase-merge", "rebase-apply", "sequencer"];
+  for (const inWorktree of [false, true])
+    for (const marker of [...files, ...directories])
+      await withPruneState(async (state) => {
+        const run = await oldRun(state, "t", { worktree: inWorktree });
+        const gitDirectory = inWorktree
+          ? join(run.repository, ".git", "worktrees", "t")
+          : join(run.repository, ".git");
+        const path = join(gitDirectory, marker);
+        if (directories.includes(marker)) await mkdir(path);
+        else await writeFile(path, `${run.head}\n`);
+        await assertKept(state, run, /shows an operation in progress/u);
+      });
 });
 
-test("a lock file keeps the checkout", async () => {
-  await withPruneState(async (state) => {
-    const run = await oldRun(state, "t");
-    await writeFile(
-      join(run.repository, ".git", "refs", "heads", "x.lock"),
-      "",
-    );
-    await assertKept(state, run, /is a lock file/u);
-  });
+test("a lock file keeps the checkout, in the repository and in a worktree", async () => {
+  for (const [directory, name] of [
+    [["refs", "heads"], "x.lock"],
+    [[], "gc.pid"],
+    [[], "index.lock"],
+    [["worktrees", "t"], "index.lock"],
+  ] as const)
+    await withPruneState(async (state) => {
+      const run = await oldRun(state, "t", { worktree: true });
+      await writeFile(join(run.repository, ".git", ...directory, name), "");
+      await assertKept(state, run, /is a lock file/u);
+    });
 });
 
 test("an extra worktree with work in it keeps the checkout; a clean one at a published commit does not", async () => {
