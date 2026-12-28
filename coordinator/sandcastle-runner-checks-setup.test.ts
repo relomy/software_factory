@@ -13,28 +13,39 @@ import {
 } from "./sandcastle-runner-native-fixtures.ts";
 import { runnerWith, task } from "./sandcastle-runner-fixtures.ts";
 import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
+import type { SetupFailure } from "./sandbox-setup.ts";
 import { isRecord } from "../scripts/test-support/json-reader.ts";
 
-interface SetupChecksResult {
+// A checks result as `runChecks` (sandcastle-runner/check-execution.ts) returns it: a failed setup adds `findings`
+// (one `setupFinding` text) and `setupFailure` (the `SetupFailure` it was built from).
+interface ChecksResult {
   result: string;
-  findings: [string, ...string[]];
-  setupFailure: {
-    command: string;
-    exitCode: number;
-    timedOut: boolean;
-    timeoutMs: number;
-  };
+  findings?: string[];
+  setupFailure?: SetupFailure;
 }
 
-const isSetupChecksResult = (value: unknown): value is SetupChecksResult =>
-  isRecord(value) && typeof value.result === "string";
+const isSetupFailure = (value: unknown): value is SetupFailure =>
+  isRecord(value) &&
+  typeof value.command === "string" &&
+  typeof value.output === "string" &&
+  (value.exitCode === null || typeof value.exitCode === "number") &&
+  (value.timedOut === undefined || typeof value.timedOut === "boolean") &&
+  (value.timeoutMs === undefined || typeof value.timeoutMs === "number");
+
+const isChecksResult = (value: unknown): value is ChecksResult =>
+  isRecord(value) &&
+  typeof value.result === "string" &&
+  (value.findings === undefined ||
+    (Array.isArray(value.findings) &&
+      value.findings.every((finding) => typeof finding === "string"))) &&
+  (value.setupFailure === undefined || isSetupFailure(value.setupFailure));
 
 async function runChecks(
   runner: Parameters<typeof runPhase>[0],
   context: Parameters<typeof runPhase>[2],
 ) {
   const result = await runPhase(runner, "checks", context);
-  assert.ok(isSetupChecksResult(result));
+  assert.ok(isChecksResult(result));
   return result;
 }
 
@@ -162,8 +173,10 @@ test("fixture: a setup that times out in the checks sandbox is a `setup` finding
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
+    const [finding] = result.findings ?? [];
+    assert.ok(finding && result.setupFailure);
     assert.match(
-      result.findings[0],
+      finding,
       /^setup timed out after 5ms: npm ci\nfetching packages$/,
     );
     assert.equal(result.setupFailure.timedOut, true);
@@ -211,7 +224,9 @@ test("fixture: a failing setup in the baseline sandbox is a `setup` finding too"
       checkAttempt: 1,
     });
     assert.equal(result.result, "failed");
-    assert.match(result.findings[0], /^setup exited with code 1: npm ci/);
+    const [finding] = result.findings ?? [];
+    assert.ok(finding && result.setupFailure);
+    assert.match(finding, /^setup exited with code 1: npm ci/);
     assert.equal(result.setupFailure.command, "npm ci");
     assert.equal(result.setupFailure.exitCode, 1);
     assert.equal(result.setupFailure.timedOut, false);
