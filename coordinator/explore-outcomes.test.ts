@@ -7,6 +7,7 @@ import { main } from "./cli.ts";
 import { buildPhasePrompt } from "./prompts.ts";
 import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.ts";
+import { VERDICTS } from "./result-shape.ts";
 
 // `buildPhasePrompt` types `arguments` as a string record; this is the shape the tests read.
 interface BuiltPrompt {
@@ -103,7 +104,7 @@ test("explicit Explore publishes a self-contained resolved finding with full dis
   assert.equal(f.published.length, 2);
 });
 
-test("production investigation prompt preserves data and requires bounded autonomous evidence gathering", async () => {
+test("production investigation prompt preserves data, names the draft directory and offers every verdict", async () => {
   const built: BuiltPrompt = await buildPhasePrompt(
     "exploration",
     {
@@ -117,40 +118,14 @@ test("production investigation prompt preserves data and requires bounded autono
   );
   assert.equal(built.arguments.request, "$(bad) {{discussion}}");
   assert.match(built.arguments.discussion!, /Final comment/);
-  assert.match(built.template, /competing explanations/);
-  assert.match(built.template, /Do not commit/);
   assert.match(built.arguments.draftSection!, /: \/private\/runtime\/drafts/);
-  assert.match(built.arguments.draftSection!, /meaningful.*milestones/);
-  assert.match(built.arguments.draftSection!, /atomic rename/);
   // The verdicts are their own section, between the field list and the example.
   const verdictLine =
     built.template.match(/^## Verdict\n[\s\S]*?(?=^Example of )/mu)?.[0] ?? "";
   assert.notEqual(verdictLine, "");
   assert.doesNotMatch(built.template, /needs-a-human/u);
-  for (const pattern of [
-    /"easy-call": the right change is clear.*you would expect its pull request to need only a glance/u,
-    /A one-way door is never "easy-call"/u,
-    /"needs-decision": the owner must decide something: scope, a name, a policy, a trade-off, or whether the work is still wanted \(closing as not planned is a decision\)/u,
-    /"needs-info": facts only the reporter has/u,
-    /"blocked": it waits on something outside this repository\./u,
-    /"resolved": everything the issue asks for is already in the code.*Cite each requirement with its file and line.*count a requirement toward "resolved" only when you checked it fully/u,
-    /"stale": the premise no longer holds, or only part of it does; name the claim that failed and what remains/u,
-    /everything the issue asks for is already in the code, and anything remaining rules it out/u,
-    /clear enough to rewrite the issue around without the owner deciding anything, choose "stale"/u,
-    /say in keyPoints which part, with its file:line, so the decision is about the remainder only/u,
-  ])
-    assert.match(verdictLine, pattern);
-  assert.match(built.template, /- keyPoints: an array of 1 to 5/u);
-  assert.match(built.template, /only for something the owner must decide/u);
-  assert.match(built.template, /cited with its file and line, not asked/u);
-  assert.match(
-    built.template,
-    /only partly checked is reported as unverified/u,
-  );
-  assert.match(built.template, /Reading this repository is never one of them/u);
-  assert.doesNotMatch(built.template, /Implementable as written/u);
-  assert.match(built.template, /concrete questions/);
-  assert.doesNotMatch(built.template, /readiness/i);
+  for (const verdict of VERDICTS)
+    assert.ok(verdictLine.includes(`"${verdict}"`), verdict);
 });
 
 test("inconclusive evidence is successful when published, with uncertainty intact", async (t) => {

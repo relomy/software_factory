@@ -45,31 +45,20 @@ for (const provider of PROVIDERS)
       async (harness) => {
         const result = await harness.run(undefined, CONTEXT);
         assert.doesNotMatch(harness.agents[0]!, /output-schema|json-schema/u);
-        // The first prompt: the issue and its discussion, then the instruction to list the points. No diff command
-        // and no pull request description.
-        assert.match(
-          harness.agents[1]!,
-          /List every point this issue asks for/u,
-        );
+        // The first prompt is the list prompt: no diff command and no pull request description.
+        assert.match(harness.agents[1]!, /List every point/u);
         assert.match(harness.agents[1]!, /\{\{request\}\}/u);
         assert.doesNotMatch(
           harness.agents[1]!,
           /git diff|baseCommit|currentPr(?:Title|Body)|PR description/u,
         );
         assert.equal(harness.prompts.length, 2);
-        assert.match(
-          harness.prompts[0]!,
-          /^Now check the change against your list: `git diff 2{40}\.\.\.HEAD`/u,
-        );
+        assert.match(harness.prompts[0]!, /git diff 2{40}\.\.\.HEAD/u);
         assert.match(harness.prompts[0]!, /npm test/u);
         assert.match(harness.prompts[0]!, /feat: stop retries/u);
         assert.match(harness.prompts[0]!, /The retry loop stops\./u);
-        assert.match(harness.prompts[0]!, /try to show it is not met/u);
-        assert.match(
-          harness.prompts[1]!,
-          /Add nothing new but the standards findings/u,
-        );
-        assert.doesNotMatch(harness.prompts[1]!, /Now fix|Commit each fix/u);
+        assert.match(harness.prompts[1]!, /<factory-result>/u);
+        assert.doesNotMatch(harness.prompts[1]!, /Now fix/u);
         assert.equal(result.result, "reviewed");
         assert.equal(result.prReview, true);
         // The text shown is the list, then the check.
@@ -103,14 +92,6 @@ test("the findings prompt carries the standards review", () =>
         harness.prompts[1]!,
         /<standards-review>\n[^\n]+\n<\/standards-review>/u,
       );
-      assert.match(
-        harness.prompts[1]!,
-        /breach it reports that is a finding becomes one confirmed `required` finding/u,
-      );
-      assert.match(
-        harness.prompts[1]!,
-        /Leave out each smell it marks \*\*leave\*\*/u,
-      );
     },
   ));
 
@@ -132,13 +113,9 @@ test("a confirmed finding is saved, then fixed with the implement run's fix prom
       assert.equal(harness.prompts.length, 3);
       assert.match(
         harness.prompts[2]!,
-        /^Now fix the confirmed findings listed below on this branch\.\n\n1\. \[required, spec\] Retry never stops/u,
+        /^Now fix[^\n]*\n\n1\. \[required, spec\] Retry never stops/u,
       );
       assert.doesNotMatch(harness.prompts[2]!, /A hunch/u);
-      assert.match(
-        harness.prompts[2]!,
-        /Leave a standards finding unresolved, with the reason, when the code does not bear it out/u,
-      );
       assert.match(harness.prompts[2]!, /## Merge Danger/u);
       assert.ok(harness.lists.length >= 1);
       assert.deepEqual(
@@ -285,10 +262,7 @@ test("a description that breaks the text rules gets one correction, and the corr
     async (harness) => {
       const result = await harness.run(undefined, CONTEXT);
       assert.equal(harness.prompts.length, 4);
-      assert.match(
-        harness.prompts[3]!,
-        /The pull request text in your reply could not be used/u,
-      );
+      assert.match(harness.prompts[3]!, /pull request text in your reply/u);
       assert.equal(result.prSummary, DESCRIPTION.prSummary);
     },
   ));

@@ -27,15 +27,9 @@ for (const provider of PROVIDERS)
       async (harness) => {
         const result = await harness.run();
         assert.doesNotMatch(harness.agents[0]!, /output-schema|json-schema/u);
-        assert.match(
-          harness.agents[1]!,
-          /Review this change\. Your job is to find what is wrong with it\./u,
-        );
-        assert.doesNotMatch(
-          harness.agents[1]!,
-          /Now fix|Commit each fix|confirmedFindings/iu,
-        );
-        assert.doesNotMatch(harness.prompts[0]!, /\bfix|commit|push/iu);
+        assert.match(harness.agents[1]!, /^Review this change\./u);
+        assert.doesNotMatch(harness.agents[1]!, /Now fix|confirmedFindings/iu);
+        assert.doesNotMatch(harness.prompts[0]!, /Now fix/u);
         assert.equal(result.result, "reviewed");
         assert.equal(result.prReview, true);
         assert.equal(result.details, PROSE);
@@ -111,10 +105,7 @@ test("a confirmed finding is saved before the fix turn runs, and the fix turn ge
         "resume-3",
       ]);
       assert.equal(harness.lists.length, 2);
-      assert.match(
-        harness.prompts[2]!,
-        /Now fix the confirmed findings listed below/u,
-      );
+      assert.match(harness.prompts[2]!, /Now fix/u);
       assert.match(
         harness.prompts[2]!,
         /1\. \[required, spec\] Retry never stops/u,

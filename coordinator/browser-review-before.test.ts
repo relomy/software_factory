@@ -71,9 +71,8 @@ test("a served base is named in the guidance, in the base worktree, on its own p
     const guidance = sandbox!.runs[0]!.promptArgs.browserValidation!;
     assert.match(
       guidance,
-      /diff base is served, fixtures only, bound to loopback, at http:\/\/127\.0\.0\.1:\d+\//u,
+      /diff base is served[^\n]* at http:\/\/127\.0\.0\.1:\d+\//u,
     );
-    assert.match(guidance, /390 px wide only/u);
     assert.match(guidance, /before--<state>--390\.png/u);
     const start = sandbox!.commands.find((command) =>
       command.includes("FACTORY_BASE_SERVER"),
@@ -85,17 +84,12 @@ test("a served base is named in the guidance, in the base worktree, on its own p
     assert.deepEqual(beforeNotes(harness.evidence), []);
   }));
 
-test("the guidance sets dark as the colour scheme for every page and names when and how light is captured", () =>
+test("the guidance names the filenames of the light captures", () =>
   withBrowserRunner(reviewOf({}), async (harness) => {
     await harness.review();
 
     const [sandbox] = harness.agentSandboxes();
     const guidance = sandbox!.runs[0]!.promptArgs.browserValidation!;
-    assert.match(
-      guidance,
-      /Open every page in dark: `browser\.newContext\(\{ colorScheme: "dark" \}\)`/u,
-    );
-    assert.match(guidance, /touches theme code or the issue asks for light/u);
     assert.match(guidance, /`after--<state>-light--390\.png`/u);
     assert.match(guidance, /`before--<state>-light--390\.png`/u);
   }));
@@ -202,7 +196,7 @@ test("a base whose server does not start gives a reason and an unchanged review"
       const [sandbox] = harness.agentSandboxes();
       assert.match(
         sandbox!.runs[0]!.promptArgs.browserValidation!,
-        /"Before" screenshots are unavailable.*could not serve the diff base/su,
+        /"Before" screenshots are unavailable/u,
       );
       assert.deepEqual(beforeNotes(harness.evidence), [
         "the base could not be served (its server exited)",

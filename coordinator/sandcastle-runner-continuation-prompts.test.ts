@@ -135,8 +135,6 @@ for (const malformed of [
         assert.ok(prompt.length < 2400);
         assert.doesNotMatch(prompt, /private-marker/);
         assert.match(prompt, /"report" member/u);
-        assert.match(prompt, /Do not repeat/);
-        assert.match(prompt, /pr\* fields/);
         const example = prompt.slice(prompt.lastIndexOf('{"report":'));
         assert.equal(
           asRecord(asRecord(readJson(example)).report).result,

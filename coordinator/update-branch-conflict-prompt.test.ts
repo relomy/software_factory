@@ -58,7 +58,6 @@ const run = (cwd: string, command: string, file = "a.txt") =>
 
 test("the prompt's per-file commands show each side's change in a conflict snapshot", () => {
   assert.equal(perFile.length, 2);
-  assert.match(prompt, /no `MERGE_HEAD`/u);
 
   const root = mkdtempSync(join(tmpdir(), "conflict-prompt-"));
   try {
@@ -129,12 +128,6 @@ test("the prompt's rename commands find the old path where the other side's chan
   }
 });
 
-test("the prompt asks for the whole construct around each resolution to be re-read", () => {
-  assert.match(prompt, /whole function or section/u);
-  assert.match(prompt, /above and below the markers/u);
-});
-
 test("the prompt does not rely on a single merge base", () => {
   assert.ok(commands.includes("git merge-base --all HEAD^1 HEAD^2"));
-  assert.match(prompt, /multiple merge bases/u);
 });

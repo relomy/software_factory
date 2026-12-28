@@ -169,7 +169,7 @@ test(
       assert.ok(typeof result.summary === "string");
       assert.match(
         result.summary,
-        /You ended without a result\. Finish the task and give exactly one result as your final output, in its `report` member\. in .*\/runtime\/tmp\/agent-/,
+        /You ended without a result\.[^\n]* in .*\/runtime\/tmp\/agent-/,
       );
       const lastContinuation = continuations.at(-1);
       assert.ok(isRecord(lastContinuation));

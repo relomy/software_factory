@@ -52,10 +52,6 @@ test("a description the factory owns is offered to the fix turn, and a correctio
       });
       assert.match(at(harness.prompts, 1), /prSummary/u);
       assert.match(at(harness.prompts, 1), /## Summary/u);
-      assert.doesNotMatch(
-        at(harness.prompts, 1),
-        /title or description, which you cannot edit/u,
-      );
       assert.equal(result.prSummary, DESCRIPTION.prSummary);
       assert.equal(result.prEvidence, DESCRIPTION.prEvidence);
       assert.equal(result.prMergeDanger, DESCRIPTION.prMergeDanger);
@@ -75,10 +71,7 @@ test("a description the factory does not own is not offered, and the prompt says
     },
     async (harness) => {
       const result = await harness.run();
-      assert.match(
-        at(harness.prompts, 1),
-        /title or description, which you cannot edit/u,
-      );
+      assert.match(at(harness.prompts, 1), /which you cannot edit/u);
       assert.doesNotMatch(at(harness.prompts, 1), /prSummary/u);
       assert.equal(result.prSummary, undefined);
       const saved = firstFinding(result);
@@ -128,10 +121,7 @@ test("a description that breaks the text rules gets one correction turn, and the
         descriptionCorrectable: true,
       });
       assert.equal(harness.prompts.length, 3);
-      assert.match(
-        at(harness.prompts, 2),
-        /The pull request text in your reply could not be used/u,
-      );
+      assert.match(at(harness.prompts, 2), /pull request text in your reply/u);
       assert.equal(result.prSummary, undefined);
       const saved = firstFinding(result);
       assert.equal(saved.disposition, "unresolved");

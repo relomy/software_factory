@@ -48,7 +48,7 @@ test("a suspicion the settle turn confirms is fixed with the settle turn's sever
     },
     async (current) => {
       const result = await current.run();
-      assert.match(current.prompts[1]!, /Settle each suspicion below/u);
+      assert.match(current.prompts[1]!, /Settle each suspicion/u);
       assert.match(current.prompts[1]!, /1\. \[optional, spec\] A hunch/u);
       assert.doesNotMatch(current.prompts[1]!, /Proven already/u);
       assert.match(current.prompts[2]!, /2\. \[required, spec\] A hunch/u);

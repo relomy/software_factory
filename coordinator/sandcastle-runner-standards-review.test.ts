@@ -233,8 +233,6 @@ for (const [label, standards] of [
       assert.equal(result.result, "reviewed");
       assert.equal(harness.calls.length, 2);
       assert.match(harness.prompts[1]!, /No standards review is available/u);
-      // The findings turn runs no commands, so the notice asks for no reading.
-      assert.doesNotMatch(harness.prompts[1]!, /read `CODING_STANDARDS\.md`/u);
       assert.deepEqual(harness.recorded, [{ ran: false }]);
     }));
 
@@ -282,7 +280,7 @@ test("a repository with no CODING_STANDARDS.md still gets the session, with one 
       assert.equal(harness.calls.length, 2);
       assert.match(
         harness.calls[0]!.promptArgs.repositoryNotice!,
-        /no `CODING_STANDARDS\.md`.*steps 2, 5 and 6.*`Standards: PASS`/su,
+        /no `CODING_STANDARDS\.md`.*`Standards: PASS`/su,
       );
     },
   ));

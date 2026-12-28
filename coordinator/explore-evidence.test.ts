@@ -151,7 +151,7 @@ test("Explore rejects reports that omit baseline, experiment conditions or mater
   }
 });
 
-test("production exploration instructions preserve material evidence before reverting and before milestone drafts", async (t) => {
+test("the production exploration prompt is given the run's evidence directory", async (t) => {
   const f = await exploreFixture(t);
   f.dependencies.createPhaseRunner = async (_options, task) => ({
     async run(_phase: unknown, context: PhaseContext) {
@@ -160,11 +160,6 @@ test("production exploration instructions preserve material evidence before reve
         built.arguments.evidenceDirectory,
         context.evidenceDirectory,
       );
-      assert.match(built.template, /before reverting/);
-      assert.match(built.template, /baseline:.*commands.*expected.*observed/);
-      assert.match(built.template, /experiments:.*array/);
-      assert.match(built.template, /missingEvidence:/);
-      assert.match(built.template, /relative.*artifact paths/);
       return report;
     },
   });

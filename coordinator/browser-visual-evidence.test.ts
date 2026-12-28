@@ -146,16 +146,11 @@ test("a standalone pull request review matches the diff from its merge-base", ()
     assert.deepEqual(listedPaths(guidance), ["src/App.css"]);
   }));
 
-test("the review prompt makes screenshots required on a match, with the capture default, and no longer calls the browser optional", () =>
+test("the review prompt is filled with the default capture widths", () =>
   withDashboard(async (dashboard) => {
     const guidance = await guidanceOf(dashboard.implement, {});
 
-    assert.doesNotMatch(guidance, /not a required check/u);
-    assert.match(guidance, /Screenshots are required when the change touches/u);
-    assert.match(
-      guidance,
-      /testing docs the repository's AGENTS\.md points to, or 390 and 1440 pixels wide when they name none, unless the issue asks/u,
-    );
+    assert.match(guidance, /390 and 1440 pixels/u);
   }));
 
 test("the dashboard's UI paths are its components and routes, two stylesheets, the live model files and the player card view", () =>

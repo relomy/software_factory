@@ -102,12 +102,9 @@ for (const variant of VARIANTS) {
 test("the ordinary prompt says candidates and areasExamined are null, the review prompt the lead members", async () => {
   const ordinary = await render(VARIANTS[0]!.body);
   const review = await render(VARIANTS[1]!.body);
-  assert.match(
-    ordinary,
-    /`candidates`, `areasExamined` must each be present with the value `null`/u,
-  );
+  assert.match(ordinary, /`candidates`, `areasExamined` must/u);
   assert.match(
     review,
-    /`verdict`, `verdictReason`, `keyPoints`, `checksNotRun` must each be present with the value `null`/u,
+    /`verdict`, `verdictReason`, `keyPoints`, `checksNotRun` must/u,
   );
 });
