@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { withoutBaseVariables } from "./test-support/ratchet-rule-fixture.ts";
 import { createScratchRepo } from "./test-support/scratch-git-repo.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -94,7 +95,7 @@ function fixture(t: TestContext) {
       cwd,
       encoding: "utf8",
       env: {
-        ...process.env,
+        ...withoutBaseVariables(),
         PATH: `${join(cwd, "node_modules/.bin")}:${process.env.PATH}`,
       },
     });
