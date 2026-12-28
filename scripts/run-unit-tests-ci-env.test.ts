@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { childEnv } from "./test-support/child-env.ts";
 
-const runner = fileURLToPath(new URL("./run-unit-tests.mjs", import.meta.url));
+const runner = fileURLToPath(new URL("./run-unit-tests.ts", import.meta.url));
 
 test("tests see CI=true whatever the caller's CI is", (t) => {
   const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));

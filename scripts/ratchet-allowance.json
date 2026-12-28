@@ -1869,12 +1869,6 @@
   "scripts/run-tests.ts": {
     "typescript(no-non-null-assertion)": 1
   },
-  "scripts/run-unit-tests.mjs": {
-    "typescript-only": 1
-  },
-  "scripts/run-unit-tests.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/shell-words.ts": {
     "eslint(complexity)": 1,
     "typescript(consistent-type-assertions)": 1

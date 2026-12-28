@@ -85,6 +85,17 @@ test("a pin that cannot be met stops the run before any sandbox opens", async (t
 test("GNU sed is first on PATH for the model and review sandboxes only, and its absence is logged once", async (t) => {
   const fixture = await nativeFixture();
   t.after(() => rm(fixture.root, { recursive: true, force: true }));
+  // The caller's PATH must not already hold GNU sed, whatever the developer's shell does; the original is restored
+  // even if the test fails, so later tests see the PATH they started with.
+  const originalPath = process.env.PATH;
+  process.env.PATH = (originalPath ?? "")
+    .split(":")
+    .filter((directory) => directory !== GNU_SED_DIRECTORY)
+    .join(":");
+  t.after(() => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+  });
   const installed = existsSync(GNU_SED_DIRECTORY);
   const paths: Record<string, string> = {};
   let scope = "model";
@@ -110,14 +121,27 @@ test("GNU sed is first on PATH for the model and review sandboxes only, and its 
       (options) => options,
       async () => {},
     );
-    const has = (name: string) =>
-      (paths[name] ?? "").includes(GNU_SED_DIRECTORY);
-    assert.deepEqual(["model", "review", "checks", "baseline"].map(has), [
-      installed,
-      installed,
-      false,
-      false,
-    ]);
+    const entries = (name: string) => (paths[name] ?? "").split(":");
+    // Where GNU sed is installed, the model and review sandboxes have it as the first entry; where it is not, absent.
+    for (const name of ["model", "review"]) {
+      if (installed)
+        assert.equal(
+          entries(name)[0],
+          GNU_SED_DIRECTORY,
+          `${name} sandbox: GNU sed is first on PATH`,
+        );
+      else
+        assert.ok(
+          !entries(name).includes(GNU_SED_DIRECTORY),
+          `${name} sandbox: GNU sed is absent`,
+        );
+    }
+    // The checks and baseline sandboxes never get it.
+    for (const name of ["checks", "baseline"])
+      assert.ok(
+        !entries(name).includes(GNU_SED_DIRECTORY),
+        `${name} sandbox: GNU sed is absent`,
+      );
     assert.equal(
       lines.filter((line) => line.includes("GNU sed is not installed")).length,
       installed ? 0 : 1,

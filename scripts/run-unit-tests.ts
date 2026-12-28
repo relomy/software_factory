@@ -1,10 +1,11 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { errorMessageText } from "../coordinator/error-output.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { directGitEnv, resolveTestGit } from "./run-unit-tests/direct-git.ts";
 import {
@@ -85,8 +86,20 @@ export function spawnPartFromEnv(env = process.env) {
   return value;
 }
 
+interface RunUnitTestsOptions {
+  testTimeoutMs?: number;
+  suiteTimeoutMs?: number;
+  testConcurrency?: number;
+  listProcesses?: () => string;
+  listEnvironmentTable?: () => string;
+  countSpawns?: boolean;
+  spawnCountsPath?: string;
+  spawnLogDir?: string;
+  spawnPart?: string;
+}
+
 export async function runUnitTests(
-  files,
+  files: string[],
   {
     testTimeoutMs = 90_000,
     suiteTimeoutMs = suiteTimeoutFromEnv() ?? hostLimits().suiteTimeoutMs,
@@ -104,7 +117,7 @@ export async function runUnitTests(
     // "1 of 2" when the run is one half of a split suite: the total line then
     // reads `spawns (part 1 of 2): ...` (docs/TESTING.md#spawn-counts).
     spawnPart = spawnPartFromEnv(),
-  } = {},
+  }: RunUnitTestsOptions = {},
 ) {
   const testGit = resolveTestGit();
   const parent = isolatedRootParent();
@@ -113,7 +126,7 @@ export async function runUnitTests(
   removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable });
   // The handlers stay from before the root exists until it has been removed, so
   // a repeated signal cannot end the process with the root still on disk.
-  let runner;
+  let runner: ChildProcess;
   let stopped = false;
   function stop() {
     if (stopped) return;
@@ -121,12 +134,12 @@ export async function runUnitTests(
     try {
       killTestTree(runner.pid, listProcesses);
     } catch (error) {
-      console.error(`Unit suite cleanup failed: ${error.message}`);
+      console.error(`Unit suite cleanup failed: ${errorMessageText(error)}`);
     }
   }
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  let root;
+  let root: string;
   try {
     root = mkdtempSync(join(parent, ROOT_PREFIX));
   } catch (error) {
@@ -137,7 +150,7 @@ export async function runUnitTests(
   const temporary = join(root, "tmp");
   const home = join(root, "home");
   const spawnCounts = join(root, "spawn-counts");
-  let deadline;
+  let deadline: NodeJS.Timeout | undefined;
   try {
     mkdirSync(temporary);
     mkdirSync(home);
@@ -197,7 +210,7 @@ export async function runUnitTests(
           ...directGitEnv(root, {
             path: childEnv.PATH,
             resolveGit: () => {
-              if (testGit.error !== undefined) throw testGit.error;
+              if (testGit.git === undefined) throw testGit.error;
               return testGit.git;
             },
           }),
@@ -206,17 +219,17 @@ export async function runUnitTests(
         stdio: ["inherit", "inherit", "inherit", "ipc"],
       },
     );
-    const startedAt = new Map();
-    const fileDurations = [];
-    runner.on("message", ({ file, active }) => {
+    const startedAt = new Map<string, number>();
+    const fileDurations: FileDuration[] = [];
+    runner.on("message", ({ file, active }: FileActivity) => {
       if (active) {
         startedAt.set(file, performance.now());
-      } else if (startedAt.has(file)) {
-        fileDurations.push({
-          file,
-          ms: performance.now() - startedAt.get(file),
-        });
-        startedAt.delete(file);
+      } else {
+        const start = startedAt.get(file);
+        if (start !== undefined) {
+          fileDurations.push({ file, ms: performance.now() - start });
+          startedAt.delete(file);
+        }
       }
     });
 
@@ -240,7 +253,8 @@ export async function runUnitTests(
       stop();
     }, suiteTimeoutMs);
 
-    const [status] = await once(runner, "close");
+    const closed: unknown[] = await once(runner, "close");
+    const [status] = closed;
     // The one sweep, after every end: a normal finish, the deadline and both
     // signals all kill the runner, which closes here. A detached fixture
     // child outlives its test: it left the test's process group and, once
@@ -266,7 +280,7 @@ export async function runUnitTests(
                 return [owningTestFileName(resolve(file))];
               } catch (error) {
                 console.error(
-                  `spawn report: cannot resolve ${file}: ${error.message}; left out of the report`,
+                  `spawn report: cannot resolve ${file}: ${errorMessageText(error)}; left out of the report`,
                 );
                 return [];
               }
@@ -276,17 +290,18 @@ export async function runUnitTests(
           }).trimEnd(),
         );
       } catch (error) {
-        console.error(`spawn report skipped: ${error.message}`);
+        console.error(`spawn report skipped: ${errorMessageText(error)}`);
       }
     }
     if (spawnLogDir !== undefined) {
       try {
         cpSync(spawnCounts, spawnLogDir, { recursive: true });
       } catch (error) {
-        console.error(`spawn records not copied: ${error.message}`);
+        console.error(`spawn records not copied: ${errorMessageText(error)}`);
       }
     }
-    return stopped ? 1 : (status ?? 1);
+    if (stopped) return 1;
+    return typeof status === "number" ? status : 1;
   } finally {
     clearTimeout(deadline);
     try {
@@ -303,15 +318,26 @@ export async function runUnitTests(
 // slow file shows up apart from a loaded host.
 const SLOWEST_SHOWN = 5;
 
-function slowestFirst(fileDurations) {
+// What the reporter sends the runner as a test file starts and ends.
+interface FileActivity {
+  file: string;
+  active: boolean;
+}
+
+interface FileDuration {
+  file: string;
+  ms: number;
+}
+
+function slowestFirst(fileDurations: FileDuration[]) {
   return [...fileDurations].sort((a, b) => b.ms - a.ms);
 }
 
-function seconds(ms) {
+function seconds(ms: number) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-function displayPath(file) {
+function displayPath(file: string) {
   return relative(process.cwd(), file);
 }
 
@@ -319,7 +345,7 @@ const KNOWN_FLAGS = new Set(["--no-spawn-count"]);
 
 // Only the flags above are accepted: any other `--*` argument would otherwise be
 // dropped silently, where it used to reach node --test as a missing file.
-export function parseArguments(argv) {
+export function parseArguments(argv: string[]) {
   const unknown = argv.find(
     (argument) => argument.startsWith("--") && !KNOWN_FLAGS.has(argument),
   );
@@ -331,18 +357,20 @@ export function parseArguments(argv) {
 }
 
 if (import.meta.main) {
-  let parsed;
+  let parsed: ReturnType<typeof parseArguments>;
   try {
     parsed = parseArguments(process.argv.slice(2));
   } catch (error) {
-    console.error(`${error.message} (known: ${[...KNOWN_FLAGS].join(", ")})`);
+    console.error(
+      `${errorMessageText(error)} (known: ${[...KNOWN_FLAGS].join(", ")})`,
+    );
     process.exit(2);
   }
   try {
     suiteTimeoutFromEnv();
     spawnPartFromEnv();
   } catch (error) {
-    console.error(error.message);
+    console.error(errorMessageText(error));
     process.exit(2);
   }
   process.exitCode = await runUnitTests(parsed.files, {

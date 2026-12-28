@@ -45,7 +45,7 @@ Split along a concept, not by size, and name each new file for its responsibilit
 
 A failing check blocks the commit or CI, so reviewers skip these.
 
-- Commit and PR-title subjects, `type(scope): lowercase imperative summary` with an optional ` (#N)` suffix: `ts-standard-commit-subject` (from `ts-standard`; its README holds the rule), run by `.husky/commit-msg` on commit subjects and by `.github/workflows/ci.yml` on PR titles. Formatting: `npm run format:check`. Moved paths in docs: `npm run docs:paths`.
+- Commit and PR-title subjects, `type(scope): lowercase imperative summary` with an optional ` (#N)` suffix: `ts-standard-commit-subject` (from `ts-standard`; its README holds the rule), run by `.husky/commit-msg` on commit subjects and by `.github/workflows/pr-text.yml` on PR titles. Formatting: `npm run format:check`. Moved paths in docs: `npm run docs:paths`.
 - Test portability, Node APIs for platform-dependent test commands: `scripts/test-portability.ts`.
 - Grab-bag filenames (`utils`, `helpers`) and tests that read `.env` or `.husky/_`, or use `GITHUB_HEAD_REF`, so they fail in a clean `pnpm install --frozen-lockfile --ignore-scripts` checkout: `scripts/standards-rules.ts`. <!-- docs-paths: ignore-next-line -->
 - A split folder's modules are private to its parent file, and tests import the parent (#504, #1057); no `coordinator/` import of `scripts/` outside `scripts/test-support/`, and no production import of a test-only file (#625): `npm run boundaries`, `scripts/dependency-cruiser.config.ts`.

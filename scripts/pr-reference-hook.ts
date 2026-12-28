@@ -5,7 +5,7 @@
 // Contract: the hook JSON arrives on stdin. Exit 2 blocks the command and
 // shows stderr to the model; any other exit allows it. Every failure to check
 // (no auth, API error, unreadable file, a body the shell expands) allows with a
-// stderr warning, because the CI step still checks the body on each push.
+// stderr warning, because CI still checks the body on each push and edit.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -217,7 +217,7 @@ export async function runHook(
   const decision = await decide(command, cwd, dependencies);
   for (const warning of decision.warnings)
     error(
-      `pr-reference-hook: ${warning}; allowing, CI checks the body on each push.`,
+      `pr-reference-hook: ${warning}; allowing, CI checks the body on each push and edit.`,
     );
   for (const message of decision.blocked) error(message);
   return decision.blocked.length ? 2 : 0;

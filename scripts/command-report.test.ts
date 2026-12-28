@@ -132,12 +132,12 @@ test("groups repeats of a command across paths, test files and output filters", 
     calls: [
       {
         command:
-          "cd /srv/x/repository && node scripts/run-unit-tests.mjs a.test.ts 2>&1 | tail -20",
+          "cd /srv/x/repository && node scripts/run-unit-tests.ts a.test.ts 2>&1 | tail -20",
         seconds: 10,
       },
       {
         command:
-          "node /srv/x/repository/scripts/run-unit-tests.mjs coordinator/b.test.ts c.test.ts",
+          "node /srv/x/repository/scripts/run-unit-tests.ts coordinator/b.test.ts c.test.ts",
         seconds: 30,
         isError: true,
         output: "Exit code 1\nboom",
@@ -145,7 +145,7 @@ test("groups repeats of a command across paths, test files and output filters", 
     ],
   });
   const { built } = await report(root);
-  const row = commandNamed(built, "node scripts/run-unit-tests.mjs <test>");
+  const row = commandNamed(built, "node scripts/run-unit-tests.ts <test>");
   assert.equal(row?.times, 2);
   assert.equal(row?.totalSeconds, 40);
   assert.equal(row?.medianSeconds, 20);
@@ -378,14 +378,14 @@ test("names a wait as a wait, and a loop variable as a name", async () => {
     calls: [
       { command: "sleep 100; tail -5 full.log", seconds: 101 },
       { command: 'for s in lint typecheck; do npm run "$s"; done' },
-      { command: "node scripts/run-unit-tests.mjs $(cat list.txt)" },
+      { command: "node scripts/run-unit-tests.ts $(cat list.txt)" },
     ],
   });
   const { built } = await report(root);
   assert.equal(commandNamed(built, "sleep + tail <file>")?.times, 1);
   assert.equal(commandNamed(built, "npm run <name>")?.times, 1);
   assert.equal(
-    commandNamed(built, "node scripts/run-unit-tests.mjs <computed>")?.times,
+    commandNamed(built, "node scripts/run-unit-tests.ts <computed>")?.times,
     1,
   );
 });

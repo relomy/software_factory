@@ -3,7 +3,10 @@
 import { lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join, sep } from "node:path";
-import { errorMessageText } from "../../coordinator/error-output.ts";
+import {
+  errorMessageText,
+  firstErrorLine,
+} from "../../coordinator/error-output.ts";
 import { RUN_MARKER_ENV } from "./process-cleanup.ts";
 
 // Fixtures put their repositories under TMPDIR and their writer App keys under HOME.
@@ -82,7 +85,7 @@ export function removeDeadRoots(
       table = listEnvironmentTable();
     } catch (error) {
       console.error(
-        `Unit suite stale root cleanup skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
+        `Unit suite stale root cleanup skipped: ${firstErrorLine(error)}`,
       );
       return;
     }

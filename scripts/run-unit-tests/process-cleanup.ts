@@ -1,7 +1,10 @@
 // Finds and kills the processes a unit run starts: the tree under the test
 // runner at a deadline or signal, and the leftovers that name the run's root.
 import { execFileSync } from "node:child_process";
-import { errorMessageText } from "../../coordinator/error-output.ts";
+import {
+  errorMessageText,
+  firstErrorLine,
+} from "../../coordinator/error-output.ts";
 
 export function listProcessTable() {
   return execFileSync("/bin/ps", ["-axo", "pid=,ppid=,pgid="], {
@@ -45,8 +48,12 @@ export function sweepMarked(root: string, listEnvironmentTable: () => string) {
   try {
     output = listEnvironmentTable();
   } catch (error) {
+    // A Seatbelt sandbox refuses /bin/ps, which is setuid. That is expected
+    // there, so the line must not read as a failed test run.
     console.error(
-      `Unit suite leftover sweep skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
+      error instanceof Error && "code" in error && error.code === "EPERM"
+        ? "Leftover-process sweep unavailable in this sandbox; test results are unaffected."
+        : `Unit suite leftover sweep skipped: ${firstErrorLine(error)}`,
     );
     return;
   }
@@ -61,11 +68,7 @@ export function sweepMarked(root: string, listEnvironmentTable: () => string) {
       if (pgid === pid) killGroup(pid);
       else process.kill(pid, "SIGKILL");
     } catch (error) {
-      if (!(
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "ESRCH"
-      )) {
+      if (!isNoSuchProcess(error)) {
         console.error(
           `Unit suite leftover ${pid} not killed: ${errorMessageText(error)}`,
         );
@@ -86,7 +89,7 @@ export function killTestTree(
       output = listProcesses();
     } catch (error) {
       console.error(
-        `Unit suite process tree walk skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
+        `Unit suite process tree walk skipped: ${firstErrorLine(error)}`,
       );
       return;
     }
@@ -113,11 +116,15 @@ export function killTestTree(
   }
 }
 
+// The process or group to signal has already gone.
+function isNoSuchProcess(error: unknown) {
+  return error instanceof Error && "code" in error && error.code === "ESRCH";
+}
+
 function killGroup(group: number) {
   try {
     process.kill(-group, "SIGKILL");
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
-      throw error;
+    if (!isNoSuchProcess(error)) throw error;
   }
 }

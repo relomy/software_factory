@@ -6,6 +6,10 @@ export function errorMessageText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function firstErrorLine(error: unknown): string | undefined {
+  return errorMessageText(error).trim().split("\n")[0];
+}
+
 // The end of the text: the cause of a failure is usually printed last.
 export function errorExcerpt(value: unknown): string {
   return String(value).slice(-ERROR_EXCERPT_LIMIT);
