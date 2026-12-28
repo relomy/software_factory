@@ -32,10 +32,12 @@ const FILESYSTEM_READS = new Set([
 const PATH_BUILDERS = new Set(["join", "resolve"]);
 
 type Node = { type: string; [key: string]: unknown };
-type Context = {
+// What both of the repository's plugins read of a rule context; oxlint exports no type for it.
+export interface RuleContext<Reported> {
   filename: string;
-  report(descriptor: { node: Node; message: string }): void;
-};
+  report(descriptor: { node: Reported; message: string }): void;
+}
+type Context = RuleContext<Node>;
 
 function stringValue(node: Node): string | undefined {
   if (node.type === "Literal" && typeof node["value"] === "string") {
