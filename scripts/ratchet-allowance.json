@@ -719,9 +719,6 @@
   "coordinator/invalid-result-error.ts": {
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/invalid-result.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/issue-blockers.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -791,9 +788,6 @@
   },
   "coordinator/model-failure-output.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/model-failure-surfaces.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/model-selection.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -1000,9 +994,6 @@
   "coordinator/readiness-retirement.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/reason-kind.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/recovery-classification.ts": {
     "typescript(consistent-type-assertions)": 1
   },
@@ -1101,9 +1092,6 @@
   "coordinator/retry-association-recovery.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/retry-guards.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/retry-reason-kinds.test.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -1694,9 +1682,6 @@
   "coordinator/writer-failure.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/writer-identity.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/writer-session-github-app.test.ts": {
     "typescript(no-non-null-assertion)": 1
