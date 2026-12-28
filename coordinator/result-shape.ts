@@ -34,7 +34,8 @@ export const EXPLORATION_FIELDS = [
   "missingEvidence",
 ] as const;
 // The verdict of an ordinary Explore: a judgement about the issue (not how the run ended; see GLOSSARY.md). It is
-// advisory and applies no label. An architecture review gives none.
+// advisory; a published `needs-decision`, `resolved` or `stale` one adds the `needs-decision` label (`activity.ts`).
+// An architecture review gives none.
 export const VERDICTS = [
   "easy-call",
   "needs-decision",

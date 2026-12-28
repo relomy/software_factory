@@ -203,7 +203,7 @@ The one extra model turn, resumed in the same session, that a phase gets when it
 The one further model turn, resumed in the same session after the Continuation (a separate budget), that a phase gets when something in its result or its work still needs the model, such as pull request text that breaks a rule, uncommitted work or owed screenshots that are missing. It runs before any GitHub write, is recorded in the run state and does not count against the task's runs. Distinct from the **Correction** phase, which fixes check failures.
 
 **Rendered pull request body**:
-The pull request body the coordinator writes from the model's three strings: it supplies the three template headings, in order, and normalizes a leftover closing directive, so the model cannot supply, omit or reorder a heading.
+The pull request body the coordinator writes from the model's summary, evidence and merge-danger strings: it supplies the three template headings, in order, and normalizes a leftover closing directive, so the model cannot supply, omit or reorder a heading.
 
 **Review screenshots block**:
 The coordinator-owned part of a pull request body that shows the latest review's screenshots, with the commit they were taken at. The coordinator rewrites it after each review that publishes screenshots. The model writes the rest of the body; the coordinator writes only the footer and this block.
@@ -243,7 +243,7 @@ The coordinator-written line at the top of the review comment, above the **Revie
 The reviewer's full unverified account behind the review summary, covering its findings, their evidence and what was checked.
 
 **Review finding**:
-One structured problem a reviewer returns in its `reviewed` result: its axis (`standards` or `spec`), **Required finding** or **Optional finding** severity, a **Mistake type** and **Disposition**. The coordinator validates it and decides the gate from it. "Finding" stays off **Architecture candidate**.
+One structured problem a reviewer returns in its `reviewed` result, with an axis (`standards` or `spec`), a severity (**Required finding** or **Optional finding**), a **Mistake type** and a **Disposition**. The coordinator validates it and decides the gate from it. "Finding" stays off **Architecture candidate**.
 
 **Suspicion**:
 A **Review finding** of a pull request review that the reviewer neither reproduced nor fully traced (not `confirmed`). It is never fixed unless the **Settle turn** confirms it, and it never holds the pull request.
