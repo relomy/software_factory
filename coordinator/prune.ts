@@ -238,6 +238,7 @@ async function planRecordedRuns(
   runtime: string,
   records: Records,
   now?: number,
+  removeCheckouts = false,
 ) {
   const byDirectory = new Map<
     string,
@@ -267,8 +268,9 @@ async function planRecordedRuns(
       cacheRuns: new Map(),
     };
     byRecord.push(plan);
+    // Only `--remove-checkouts` treats a missing checkout as removed; without it the run is judged as before.
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-    plan.skipped = await missingCheckout(run, saved, now);
+    if (removeCheckouts) plan.skipped = await missingCheckout(run, saved, now);
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
     plan.skipped ??= await selectRun(runtimeReal, run, saved, plan, now);
     if (now !== undefined) {
@@ -314,10 +316,20 @@ async function planTemporary(
   }
 }
 
-async function planRuns(directory: string, records: Records, now: number) {
+async function planRuns(
+  directory: string,
+  records: Records,
+  now: number,
+  removeCheckouts: boolean,
+) {
   const runtime = join(directory, "runtime");
   const cacheRoot = join(directory, "cache");
-  const { byRecord, named } = await planRecordedRuns(runtime, records, now);
+  const { byRecord, named } = await planRecordedRuns(
+    runtime,
+    records,
+    now,
+    removeCheckouts,
+  );
   const found = await Promise.all(
     (await listNames(runtime)).map(async (name) => ({
       name,
@@ -465,7 +477,12 @@ async function pruneLocked(
   removeCheckouts: boolean,
 ) {
   const records = await loadRecords(directory);
-  const { plans, prunedTasks } = await planRuns(directory, records, now);
+  const { plans, prunedTasks } = await planRuns(
+    directory,
+    records,
+    now,
+    removeCheckouts,
+  );
   if (removeCheckouts)
     await planCheckouts(plans, join(directory, "runtime"), now);
   const seen = new Set<string>();

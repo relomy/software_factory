@@ -18,7 +18,13 @@ import { join } from "node:path";
 import test from "node:test";
 import { isRecord } from "../scripts/test-support/json-reader.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
-import { addRun, exists, prune, withPruneState } from "./prune-fixture.ts";
+import {
+  addCache,
+  addRun,
+  exists,
+  prune,
+  withPruneState,
+} from "./prune-fixture.ts";
 import type { PruneState, RunFixture } from "./prune-fixture.ts";
 import { removeEntry } from "./prune-storage.ts";
 
@@ -488,12 +494,34 @@ test("an interrupted removal is reported, is not taken for work or a usable chec
 
 test("a removed checkout does not hold its task's other runs or cache back", async () => {
   await withPruneState(async (state) => {
-    const first = await oldRun(state, "t", { directory: "run-1" });
-    await withFlag(state);
-    assert.equal(await exists(first.repository), false);
-    const result = await prune(state, [], clock);
-    assert.doesNotMatch(result.text, /error:/u);
+    const first = await oldRun(state, "t", {
+      directory: "run-1",
+      archivedAs: "first",
+    });
+    const second = await oldRun(state, "t", { directory: "run-2" });
+    const cache = await addCache(state, "t");
+    await rm(first.repository, { recursive: true });
+    const result = await prune(state, FLAG, clock);
     assert.match(result.text, /run-1 skipped: checkout removed/u);
+    assert.doesNotMatch(result.text, /error:/u);
+    assert.equal(await exists(join(second.repository, "node_modules")), false);
+    assert.equal(await exists(cache), false);
+  });
+});
+
+test("without the flag a run whose checkout is missing still holds its task's other runs and cache", async () => {
+  await withPruneState(async (state) => {
+    const first = await oldRun(state, "t", {
+      directory: "run-1",
+      archivedAs: "first",
+    });
+    const second = await oldRun(state, "t", { directory: "run-2" });
+    const cache = await addCache(state, "t");
+    await rm(first.repository, { recursive: true });
+    const result = await prune(state, [], clock);
+    assert.match(result.text, /run-1 skipped: error:/u);
+    assert.equal(await exists(join(second.repository, "node_modules")), true);
+    assert.equal(await exists(cache), true);
   });
 });
 
