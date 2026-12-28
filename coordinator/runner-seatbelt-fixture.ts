@@ -6,6 +6,7 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import { assertOutsideReached } from "./msbuild-control-report.ts";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import {
   createScratchRepo,
@@ -278,14 +279,12 @@ export const assertControlReachesOutside = async (
     20,
     `MSBUILDDISABLENODEREUSE= '${realDotnet}' build s.slnx --no-incremental -nodeReuse:true`,
   );
-  assert.ok(
-    outside.sockets.some(
-      (socket) =>
-        listening.includes(socket) &&
-        without.trace.includes(`Successfully connected to pipe ${socket}...!`),
-    ),
-    `without the shim the build must reach an outside node or server: ${without.trace}`,
-  );
+  assertOutsideReached({
+    recorded: outside.sockets,
+    before: listening,
+    after: msbuildSockets(outside.pids),
+    trace: without.trace,
+  });
 };
 
 // A shimmed build has no reason to name any MSBuild socket, this test's or another build's.
