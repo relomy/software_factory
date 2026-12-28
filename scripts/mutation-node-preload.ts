@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -10,9 +11,10 @@ interface StrykerGlobal {
 // workers record coverage; spawned application processes are not test files.
 (globalThis as typeof globalThis & StrykerGlobal)["__stryker__"] = {};
 if (process.env.MUTATION_COVERAGE_DIRECTORY && process.env.NODE_TEST_CONTEXT) {
+  // Not the process ID alone: a full run starts enough processes to reuse one.
   const destination = join(
     process.env.MUTATION_COVERAGE_DIRECTORY,
-    `${process.pid}.json`,
+    `${process.pid}-${randomUUID()}.json`,
   );
   process.once("exit", () => {
     writeFileSync(
