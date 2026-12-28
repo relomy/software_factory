@@ -125,9 +125,10 @@ function checkedOutput(
   return output;
 }
 
-// Closes the run's execution before publication. A signal that arrived during the confirmed close ends the run before
-// publication began: the stage stays, so the failure is not read as a publication whose termination is unconfirmed, and
-// the close's outcome alone decides the lease.
+// Closes the run's execution before publication. A signal or the deadline that arrived during the confirmed close ends
+// the run before publication began: the stage stays, so the failure is not read as a publication whose termination is
+// unconfirmed, and the close's outcome alone decides the lease. The failure handler still publishes the finished report
+// after the deadline.
 async function closeBeforePublication(
   runner: Parameters<typeof closeExecution>[0],
   state: Pick<ExploreRun["state"], "runRepository">,

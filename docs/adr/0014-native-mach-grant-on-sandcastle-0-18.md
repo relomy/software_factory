@@ -1,6 +1,6 @@
 # 0014: Native Mach grant on Sandcastle 0.18.0
 
-Status: accepted 2026-12-04 (operator decisions on [#707](https://github.com/relomy/software_factory/issues/707), [#709](https://github.com/relomy/software_factory/issues/709) and [#710](https://github.com/relomy/software_factory/issues/710)). Supersedes [ADR 0012](0012-patch-sandcastle-for-a-review-only-browser-grant.md).
+Status: accepted 2026-12-04 (operator decisions on [#707](https://github.com/relomy/software_factory/issues/707), [#709](https://github.com/relomy/software_factory/issues/709) and [#710](https://github.com/relomy/software_factory/issues/710)). Supersedes [ADR 0012](0012-patch-sandcastle-for-a-review-only-browser-grant.md). Amended 2026-12-28 ([#1448](https://github.com/relomy/software_factory/issues/1448)): this repository carries a patch to Sandcastle again, for its signal handler.
 
 ## Context
 
@@ -23,9 +23,13 @@ ADR 0012 patched `@ai-hero/sandcastle` 0.14.0 locally because `seatbelt()` had n
 
 ## Consequences
 
-- No local patch to carry forward. _Note, 2026-12-28: this is no longer so. Sandcastle 0.18.0 carries a patch for its signal handler, `coordinator/patches/@ai-hero__sandcastle@0.18.0.patch`, which is unrelated to the grant ([run-ends.md](../coordinator/run-ends.md#a-cancelled-run))._ An upgrade that changes `machServices` shows in the real-Seatbelt tests and the support probe.
+- No local patch to carry forward. An upgrade that changes `machServices` shows in the real-Seatbelt tests and the support probe.
 - The grant still holds sandbox-wide for every matching name, as under ADR 0012. Isolation between runs through these names is untested.
 - Sandcastle 0.18.0 builds the Claude print command as `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model '<model>'` with the prompt on stdin; 0.14.0 ended in `-p -`. A test pins the shape. That the installed `claude` CLI reads stdin without `-p -` is settled only by a live run.
 - Provider env is still serialized into the launcher command line on 0.18.0 and is visible in `ps` (see `docs/coordinator/claude.md`).
 - [ADR 0008](0008-native-cleanup.md) is unchanged in effect: 0.14.1 also deletes the private directories on shutdown, and the kill path is unchanged.
 - Reverting the change that adopted this ADR restores the 0.14.0 pin and the patch.
+
+## Amending note 2026-12-28 ([#1448](https://github.com/relomy/software_factory/issues/1448))
+
+"No local patch to carry forward" no longer holds. This repository carries a patch to Sandcastle 0.18.0's signal handler, `coordinator/patches/@ai-hero__sandcastle@0.18.0.patch`, so that a cancelled run can finish its own cleanup ([run-ends.md](../coordinator/run-ends.md#a-cancelled-run)). It is unrelated to the grant, which stays Sandcastle's native `machServices`.
