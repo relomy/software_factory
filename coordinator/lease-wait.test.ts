@@ -3,6 +3,7 @@
 // lease. A lease retained with a cleanup error is never waited for. Fixture state directories only.
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
+import { rmSync } from "node:fs";
 import { rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
@@ -15,6 +16,9 @@ import {
 import { exists, prune, withPruneState } from "./prune-fixture.ts";
 
 const SHORT = { limitMs: 2000, pollMs: 10, holder: PRUNE_LEASE_OWNER };
+// A poll long enough that one sleep cannot be taken for load: ending well inside it shows nothing was waited for.
+const LONG_POLL_MS = 60_000;
+const NOT_WAITED_MS = 30_000;
 
 test("a run that starts while prune holds the lease proceeds after prune releases it", () =>
   withPruneState(async ({ stateDirectory }) => {
@@ -41,12 +45,14 @@ test("a run is refused as before once the bound passes, and at once for a lease 
     );
     await releaseLease(pruneLease, "prune");
     const other = await acquireLease(stateDirectory, "other", "o/n");
-    const started = Date.now();
+    // A wait would end with this signal's reason, not with the refusal.
     await assert.rejects(
-      acquireLease(stateDirectory, "task", "o/n", { ...SHORT, pollMs: 500 }),
+      acquireLease(stateDirectory, "task", "o/n", {
+        ...SHORT,
+        signal: AbortSignal.abort(new Error("waited")),
+      }),
       /task other/u,
     );
-    assert.ok(Date.now() - started < 400);
     await releaseLease(other, "other");
     assert.equal(WAIT_FOR_PRUNE.holder, PRUNE_LEASE_OWNER);
   }));
@@ -72,13 +78,14 @@ test("prune --wait exits non-zero naming the holder when the bound passes, and w
       pollMs: 10,
     });
     const started = Date.now();
-    const none = await prune(state, [], { waitPollMs: 10 });
+    const none = await prune(state, [], { waitPollMs: LONG_POLL_MS });
     assert.notEqual(none.exitCode, 0);
-    assert.ok(Date.now() - started < 500);
+    assert.ok(Date.now() - started < NOT_WAITED_MS);
+    const waitStarted = Date.now();
     const waited = await prune(state, ["--wait", "1"], { waitPollMs: 100 });
     assert.notEqual(waited.exitCode, 0);
     assert.match(waited.errorText, /busy-task/u);
-    assert.ok(Date.now() - started >= 900);
+    assert.ok(Date.now() - waitStarted >= 900);
     await releaseLease(live, "busy-task");
   }));
 
@@ -95,10 +102,12 @@ test("prune --wait does not wait for a lease retained with a cleanup error", () 
       }),
     );
     const started = Date.now();
-    const result = await prune(state, ["--wait", "30"], { waitPollMs: 1000 });
+    const result = await prune(state, ["--wait", "300"], {
+      waitPollMs: LONG_POLL_MS,
+    });
     assert.notEqual(result.exitCode, 0);
     assert.match(result.errorText, /stuck.*children not confirmed stopped/u);
-    assert.ok(Date.now() - started < 900);
+    assert.ok(Date.now() - started < NOT_WAITED_MS);
     assert.equal(
       await exists(join(state.stateDirectory, "active-task.lock")),
       true,
@@ -155,7 +164,7 @@ test("a wait for prune's lease ends at once when the run is stopped, with the st
     await delay(50);
     stop.abort(new Error("Received SIGINT"));
     await assert.rejects(waiting, /Received SIGINT/u);
-    assert.ok(Date.now() - started < 2000);
+    assert.ok(Date.now() - started < NOT_WAITED_MS);
     await assert.rejects(
       acquireLease(stateDirectory, "task", "o/n", {
         ...WAIT_FOR_PRUNE,
@@ -171,7 +180,8 @@ test("a lease file that is gone when it is read is taken again, with no wait all
     // `open(..., "wx")` refuses a dangling link as existing, and reading it finds nothing: the holder just released it.
     const path = join(stateDirectory, "active-task.lock");
     await symlink(join(stateDirectory, "missing"), path);
-    const gone = delay(30).then(() => rm(path));
+    // Removed inside the timer callback: it runs before any later-expiring retry, however loaded the host is.
+    const gone = delay(30).then(() => rmSync(path));
     const lease = await acquireLease(stateDirectory, "task", undefined, {
       limitMs: 0,
       pollMs: 1000,
