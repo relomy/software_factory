@@ -23,7 +23,7 @@ ADR 0012 patched `@ai-hero/sandcastle` 0.14.0 locally because `seatbelt()` had n
 
 ## Consequences
 
-- No local patch to carry forward. An upgrade that changes `machServices` shows in the real-Seatbelt tests and the support probe.
+- No local patch to carry forward. _Note, 2026-12-28: this is no longer so. Sandcastle 0.18.0 carries a patch for its signal handler, `coordinator/patches/@ai-hero__sandcastle@0.18.0.patch`, which is unrelated to the grant ([run-ends.md](../coordinator/run-ends.md#a-cancelled-run))._ An upgrade that changes `machServices` shows in the real-Seatbelt tests and the support probe.
 - The grant still holds sandbox-wide for every matching name, as under ADR 0012. Isolation between runs through these names is untested.
 - Sandcastle 0.18.0 builds the Claude print command as `claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model '<model>'` with the prompt on stdin; 0.14.0 ended in `-p -`. A test pins the shape. That the installed `claude` CLI reads stdin without `-p -` is settled only by a live run.
 - Provider env is still serialized into the launcher command line on 0.18.0 and is visible in `ps` (see `docs/coordinator/claude.md`).

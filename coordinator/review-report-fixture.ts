@@ -58,6 +58,9 @@ interface ReviewFixtureOptions {
   reviewerMergesIn?: boolean;
   // The execution config both the first run and a resume record; a resume must match the saved one.
   executionConfig?: RunTaskOptions["executionConfig"];
+  // Run once publication validation would be done, just before the push: a stop that arrives during it.
+  duringValidation?: () => void;
+  signal?: AbortSignal;
 }
 
 // A `reviewed` result names the head it reviewed, the one the review phase was given; the other results never do.
@@ -84,6 +87,8 @@ export async function runReview(
     reviewerBuildsOnHead = true,
     reviewerMergesIn = false,
     executionConfig,
+    duringValidation,
+    signal,
   }: ReviewFixtureOptions = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
@@ -131,6 +136,7 @@ export async function runReview(
         commit: string;
         onPush?: () => Promise<void>;
       }) {
+        duringValidation?.();
         await onPush?.();
         pushes.push(commit);
         remote = commit;
@@ -235,6 +241,7 @@ export async function runReview(
             dirtyDigest: null,
           },
           ...(executionConfig && { executionConfig }),
+          ...(signal && { signal }),
           ...(mode === "review" && {
             reviewPullRequest: {
               ...pullRequest,

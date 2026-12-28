@@ -125,6 +125,18 @@ function checkedOutput(
   return output;
 }
 
+// Closes the run's execution before publication. A signal that arrived during the confirmed close ends the run before
+// publication began: the stage stays, so the failure is not read as a publication whose termination is unconfirmed, and
+// the close's outcome alone decides the lease.
+async function closeBeforePublication(
+  runner: Parameters<typeof closeExecution>[0],
+  state: Pick<ExploreRun["state"], "runRepository">,
+  signal: AbortSignal,
+) {
+  await closeExecution(runner, { discard: !state.runRepository });
+  signal.throwIfAborted();
+}
+
 export async function runExploreInvestigation(run: InvestigationRun) {
   const {
     state,
@@ -366,7 +378,7 @@ export async function runExploreInvestigation(run: InvestigationRun) {
   endTiming(state);
   state.report = renderReport(output);
   save();
-  await closeExecution(progress.runner, { discard: !state.runRepository });
+  await closeBeforePublication(progress.runner, state, signal);
   progress.stage = "publication";
   if (state.report.length > 60_000)
     throw new Error(

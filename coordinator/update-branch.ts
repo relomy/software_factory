@@ -9,10 +9,10 @@ import { admitActivity, type ActivityRequest } from "./activity.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
+import { closeAfterStop } from "./update-branch/close.ts";
 import {
-  closeExecution,
-  retainExecutionLease,
   type ClosableExecution,
+  type CloseOptions,
 } from "./execution-cleanup.ts";
 import {
   acquireLease,
@@ -95,6 +95,12 @@ export interface ConflictRequest {
   files: string[];
   /** What each side did to those files since the two diverged. */
   history: { pullRequest: string; base: string };
+  /** Closes the phase's execution, which the phase always does. It saves a stopped run's end first and keeps the lease
+   * when the close is not confirmed (ADR 0008), as `runChecks`' `close` does. */
+  close(
+    execution: ClosableExecution & object,
+    options?: CloseOptions,
+  ): Promise<void>;
 }
 
 export type ConflictAnswer =
@@ -275,27 +281,18 @@ interface SavedUpdateBranch extends Record<string, unknown> {
   runId: string;
   /** `running` from admission until the end, which saves the outcome in its place. */
   status?: string;
-  /** Set when the checks' close was not confirmed: the lease is kept with the same text. */
+  /** Set when the checks' or the conflict phase's close was not confirmed: the lease is kept with the same text. */
   cleanupError?: string;
 }
 
-/**
- * Closes an execution; a close that fails or times out keeps the lease with its error, in the lease and the record (ADR 0008).
- * `closeChecks` in `update` saves a stopped run's end first: the close and the sweep after it can outlast the seconds a
- * CI runner gives after a signal, and the record must not say `running` then.
- */
-async function closeKeepingLease(
-  execution: ClosableExecution & object,
-  lease: Lease,
-  saved: SavedUpdateBranch,
-) {
-  try {
-    await closeExecution(execution);
-  } catch (error) {
-    retainExecutionLease(lease, error);
-    saved.cleanupError = lease.cleanupError;
-    throw error;
-  }
+// The run was stopped from outside. Reached only before the push, so nothing was pushed.
+function stoppedEnd(signal: AbortSignal | undefined): Ended {
+  return {
+    end: {
+      outcome: "needs-human",
+      reason: `The run was stopped before it pushed (${errorMessageText(signal!.reason)}), so the branch is as it was.`,
+    },
+  };
 }
 
 /** The run's record with its end in place of `running`; changed in place, never copied. */
@@ -381,7 +378,7 @@ async function update({
     // A failure of the run's own machinery: nothing was pushed unless the push itself is what failed.
     ended =
       signal?.aborted && !pushAttempted
-        ? stoppedEnd()
+        ? stoppedEnd(signal)
         : {
             end: {
               outcome: "needs-human",
@@ -395,16 +392,6 @@ async function update({
     }
   }
   return await conclude(ended);
-
-  // The run was stopped from outside. Reached only before the push, so nothing was pushed.
-  function stoppedEnd(): Ended {
-    return {
-      end: {
-        outcome: "needs-human",
-        reason: `The run was stopped before it pushed (${errorMessageText(signal!.reason)}), so the branch is as it was.`,
-      },
-    };
-  }
 
   // A stopped run goes no further: each step that would change something checks first.
   function checkpoint() {
@@ -490,6 +477,7 @@ async function update({
         scratch: `${worktree}-snapshot`,
       });
       const answer = await dependencies.resolveConflict({
+        close: closeSavingStop,
         worktree,
         runId,
         snapshot,
@@ -540,7 +528,7 @@ async function update({
       baseTip,
       runId,
       signal,
-      close: closeChecks,
+      close: closeSavingStop,
     });
     // Green checks of a stopped run are not a reason to push.
     checkpoint();
@@ -591,9 +579,16 @@ async function update({
     }
   }
 
-  async function closeChecks(execution: ClosableExecution & object) {
-    if (signal?.aborted) await saveEnd(stoppedEnd());
-    await closeKeepingLease(execution, lease, saved);
+  function closeSavingStop(
+    execution: ClosableExecution & object,
+    options?: CloseOptions,
+  ) {
+    return closeAfterStop(execution, options, {
+      signal,
+      lease,
+      saved,
+      saveStop: () => saveEnd(stoppedEnd(signal)),
+    });
   }
 
   // Replaces `running` with the end in the run's record, and saves it.

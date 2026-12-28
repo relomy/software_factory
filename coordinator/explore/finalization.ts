@@ -1,4 +1,4 @@
-// The finalization of an Explore run: stops the deadline timer, closes the execution,
+// The finalization of an Explore run: stops the deadline timer, saves the termination reason, closes the execution,
 // records the retained run head, saves the final outcome with its end fact, then removes a successfully finished run's dependency output and ends the activity label.
 // Private to `coordinator/explore.ts`.
 import { lstatSync } from "node:fs";
@@ -38,6 +38,12 @@ export async function finalizeExplore(run: FinalizationRun) {
     removeRunOutput,
   } = run;
   clearTimeout(deadline);
+  // The termination reason is saved before the close and the sweep after it, which can outlast the seconds a runner
+  // gives after a signal: a kill in between leaves a record that says how the run ended. The end fact, the label and
+  // the lease wait for the confirmed close. A failed save here is not final: the save below is the one that must work.
+  await saveRecord(statePath, `${JSON.stringify(state, null, 2)}\n`).catch(
+    () => undefined,
+  );
   try {
     await closeExecution(progress.runner, {
       discard: !state.runRepository,

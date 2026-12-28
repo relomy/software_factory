@@ -26,6 +26,7 @@ type CompleteArgs = Parameters<typeof completeReview>[0];
 interface FinalReviewScope {
   state: SavedRun;
   statePath: string;
+  signal?: AbortSignal;
   phase: PhaseCall;
   // The ended run when the checks end it, otherwise undefined.
   finalChecks: (request: { covered: boolean }) => Promise<SavedRun | undefined>;
@@ -95,6 +96,7 @@ type PublicationStarted = {
 export function makeFinalReview({
   state,
   statePath,
+  signal,
   phase,
   finalChecks,
   fixHeadPassed,
@@ -233,7 +235,7 @@ export function makeFinalReview({
       publication: publication as CompleteArgs["publication"],
       task,
       state: state as CompleteArgs["state"],
-      onPush: () => clearUnpushedReviewCommit(statePath, state),
+      onPush: beforePush(statePath, state, signal),
       screenshots,
       screenshotsCommit,
       unmetNote,
@@ -302,7 +304,7 @@ export function makePublish({
       task,
       state,
       recovery: resumePublication,
-      onPush: () => clearUnpushedReviewCommit(statePath, state),
+      onPush: beforePush(statePath, state, signal),
     });
     state.events.push({
       type: "draft-pull-request-published",
@@ -314,6 +316,22 @@ export function makePublish({
     if (number !== undefined) await pullRequestOpened?.(number);
   };
   return { publish };
+}
+
+// The `onPush` of a publication: called when validation is done and the push is next, and again once it is done.
+// Validation cannot be cancelled, so a stop that arrived during it is caught by the first call; a push that has begun is
+// not interrupted, so the second does not look.
+function beforePush(
+  statePath: string,
+  state: SavedRun,
+  signal: AbortSignal | undefined,
+) {
+  let first = true;
+  return async () => {
+    if (first) signal?.throwIfAborted();
+    first = false;
+    await clearUnpushedReviewCommit(statePath, state);
+  };
 }
 
 async function clearUnpushedReviewCommit(statePath: string, state: SavedRun) {

@@ -1,5 +1,7 @@
 // A SIGINT or SIGTERM that reaches Explore after it took its lease and before its investigation starts: the handlers
 // are already installed, so the run ends through its own cleanup and leaves no lease and no `agent:in-progress` label.
+// A signal while the run waits for a lease that `prune` holds ends that wait: it has no lease to release and starts
+// nothing.
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";

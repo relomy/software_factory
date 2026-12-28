@@ -10,7 +10,7 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { closeExecution, type ClosableExecution } from "./execution-cleanup.ts";
+import { type ClosableExecution } from "./execution-cleanup.ts";
 import type { ConflictAnswer, ConflictRequest } from "./update-branch.ts";
 import type { Git } from "./update-branch/merge-git.ts";
 
@@ -189,7 +189,7 @@ export function conflictResolver({
       carryEdits(git, request, tree);
       return { result: "resolved" };
     } finally {
-      await closeExecution(runner, { discard: true }).catch(() => undefined);
+      await request.close(runner, { discard: true });
     }
   };
 }

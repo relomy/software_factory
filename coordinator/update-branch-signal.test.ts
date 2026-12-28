@@ -39,9 +39,23 @@ const alive = (pid: number) => {
   }
 };
 
+// The slow step is a process of its own: a failure before the signal reaches it leaves it running, so it is stopped by
+// its PID, whatever the test did.
+function stopSlowStep(shared: string) {
+  try {
+    process.kill(
+      Number(readFileSync(join(shared, "slow.pid"), "utf8")),
+      "SIGKILL",
+    );
+  } catch {
+    // Never started, or already gone.
+  }
+}
+
 for (const signal of ["SIGTERM", "SIGINT"] as const)
   test(`a real ${signal} stops the command: the slow step ends, nothing is pushed, the record is concluded and the labels and lease are released`, async () => {
     const root = mkdtempSync(join(tmpdir(), "update-branch-signal-"));
+    const shared = join(root, "shared");
     const processes: ReturnType<typeof spawn>[] = [];
     try {
       const context = scenario(root);
@@ -61,7 +75,6 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
         "coordinator",
       );
       mkdirSync(canonical, { recursive: true });
-      const shared = join(root, "shared");
       mkdirSync(shared);
       writeFileSync(join(shared, "labels.json"), JSON.stringify(["bug"]));
       const before = context.remoteHead();
@@ -115,6 +128,10 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
       );
 
       proc.kill(signal);
+      // The close is held: the run is cleaning up when the checks below look, and ends when the close is released.
+      await waitForFile(join(shared, "close.log"));
+      await waitForFile(join(shared, `signal.${signal}`));
+      writeFileSync(join(shared, "close.release"), "");
       const code = await closed;
 
       // needs-human: exit 3. The process exited by itself, not by the signal's default action.
@@ -164,12 +181,14 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
       });
     } finally {
       for (const proc of processes) proc.kill("SIGKILL");
+      stopSlowStep(shared);
       rmSync(root, { recursive: true, force: true });
     }
   });
 
 test("SIGINT, then SIGTERM while the cleanup is still running, ends the command once: one close, the lease released", async () => {
   const root = mkdtempSync(join(tmpdir(), "update-branch-signal-"));
+  const shared = join(root, "shared");
   const processes: ReturnType<typeof spawn>[] = [];
   try {
     const context = scenario(root);
@@ -188,7 +207,6 @@ test("SIGINT, then SIGTERM while the cleanup is still running, ends the command 
       "coordinator",
     );
     mkdirSync(canonical, { recursive: true });
-    const shared = join(root, "shared");
     mkdirSync(shared);
     writeFileSync(join(shared, "labels.json"), JSON.stringify(["bug"]));
     const proc = spawn(
@@ -228,9 +246,11 @@ test("SIGINT, then SIGTERM while the cleanup is still running, ends the command 
       }),
     ]);
     proc.kill("SIGINT");
-    // The close is under way (it takes 600 ms) when the second signal arrives.
+    // The close is held, and still under way when the second signal arrives and is seen.
     await waitForFile(join(shared, "close.log"));
     proc.kill("SIGTERM");
+    await waitForFile(join(shared, "signal.SIGTERM"));
+    writeFileSync(join(shared, "close.release"), "");
     assert.equal(await closed, 3, stderr);
     assert.equal(readFileSync(join(shared, "close.log"), "utf8"), "closed\n");
     assert.deepEqual(await listLeases(canonical), []);
@@ -240,6 +260,7 @@ test("SIGINT, then SIGTERM while the cleanup is still running, ends the command 
     );
   } finally {
     for (const proc of processes) proc.kill("SIGKILL");
+    stopSlowStep(shared);
     rmSync(root, { recursive: true, force: true });
   }
 });
@@ -247,7 +268,7 @@ test("SIGINT, then SIGTERM while the cleanup is still running, ends the command 
 // The deadline and the end of the run, in-process through the same command with a mocked clock.
 function commandDependencies(
   context: ReturnType<typeof scenario>,
-  runChecks: (signal?: AbortSignal) => Promise<unknown>,
+  runChecks: (signal?: AbortSignal, phase?: string) => Promise<unknown>,
   close: () => Promise<unknown> = () => Promise.resolve(),
 ) {
   const { tracker } = context.dependencies();
@@ -275,8 +296,8 @@ function commandDependencies(
       writeRunRecord: () => Promise.resolve(),
       createPhaseRunner: (() =>
         Promise.resolve({
-          run: (_phase: string, { signal }: { signal?: AbortSignal }) =>
-            runChecks(signal),
+          run: (phase: string, { signal }: { signal?: AbortSignal }) =>
+            runChecks(signal, phase),
           close,
         })) as never,
     },
@@ -285,6 +306,7 @@ function commandDependencies(
 
 async function withCommandScenario(
   body: (context: ReturnType<typeof scenario>, args: string[]) => Promise<void>,
+  { conflicting = false }: { conflicting?: boolean } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "update-branch-command-"));
   const home = process.env.HOME;
@@ -299,7 +321,9 @@ async function withCommandScenario(
     const context = scenario(root);
     context.onPullRequest({ "a.txt": seedWith(3, "pull request line") });
     context.onBase({
-      "b.txt": "base\n",
+      ...(conflicting
+        ? { "a.txt": seedWith(3, "base line") }
+        : { "b.txt": "base\n" }),
       ".factory.json": JSON.stringify({ checks: ["true"] }),
     });
     context.clone();
@@ -486,3 +510,95 @@ test("a close that times out after a signal keeps the lease with cleanupError", 
       /termination is unconfirmed/u,
     );
   }));
+
+// The conflict phase's close is the same close: the end is saved first, and a close that is not confirmed keeps the
+// lease (ADR 0008). The checks' tests above cover the checks' close; these cover the conflict phase's own.
+test("a confirmed close of the conflict phase after a signal saves the end first and releases the lease", () =>
+  withCommandScenario(
+    async (context, args) => {
+      let atClose: SavedRecord | undefined;
+      const code = await stoppedDuringChecks(context, args, () => {
+        atClose = savedUpdateBranch();
+        return Promise.resolve();
+      });
+      assert.equal(code, 3);
+      assert.equal(atClose?.status, undefined, "the end is saved before it");
+      assert.equal(atClose?.updateBranch?.outcome, "needs-human");
+      assert.deepEqual(await listLeases(canonicalOf()), []);
+    },
+    { conflicting: true },
+  ));
+
+test("a conflict-phase close that fails after a signal keeps the lease with cleanupError", () =>
+  withCommandScenario(
+    async (context, args) => {
+      const code = await stoppedDuringChecks(context, args, () =>
+        Promise.reject(new Error("sandbox termination unconfirmed")),
+      );
+      assert.equal(code, 3);
+      const leases = await listLeases(canonicalOf());
+      assert.equal(leases.length, 1);
+      assert.match(
+        leases[0]?.record?.cleanupError ?? "",
+        /sandbox termination unconfirmed/u,
+      );
+      assert.match(
+        savedUpdateBranch().cleanupError ?? "",
+        /sandbox termination unconfirmed/u,
+      );
+    },
+    { conflicting: true },
+  ));
+
+test("a conflict-phase close that times out after a signal keeps the lease with cleanupError", () =>
+  withCommandScenario(
+    async (context, args) => {
+      mock.timers.enable({ apis: ["setTimeout"] });
+      try {
+        const code = await stoppedDuringChecks(
+          context,
+          args,
+          () => new Promise(() => {}),
+          () => mock.timers.tick(CLEANUP_TIMEOUT_MS),
+        );
+        assert.equal(code, 3);
+      } finally {
+        mock.timers.reset();
+      }
+      const leases = await listLeases(canonicalOf());
+      assert.equal(leases.length, 1);
+      assert.match(
+        leases[0]?.record?.cleanupError ?? "",
+        /termination is unconfirmed/u,
+      );
+    },
+    { conflicting: true },
+  ));
+
+test("a conflict-phase close that fails with no signal keeps the lease, as the phase's answer does not outrank it", () =>
+  withCommandScenario(
+    async (context, args) => {
+      const { dependencies } = commandDependencies(
+        context,
+        () =>
+          Promise.resolve({
+            result: "needs-human",
+            file: "a.txt",
+            question: "Which line?",
+          }),
+        () => Promise.reject(new Error("sandbox termination unconfirmed")),
+      );
+      await runUpdateBranchCommand(args, dependencies);
+      const leases = await listLeases(canonicalOf());
+      assert.equal(leases.length, 1);
+      assert.match(
+        leases[0]?.record?.cleanupError ?? "",
+        /sandbox termination unconfirmed/u,
+      );
+      assert.match(
+        savedUpdateBranch().cleanupError ?? "",
+        /sandbox termination unconfirmed/u,
+      );
+    },
+    { conflicting: true },
+  ));

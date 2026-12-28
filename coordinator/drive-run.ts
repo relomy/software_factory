@@ -119,6 +119,7 @@ export async function driveRun({
   const { finalReview } = makeFinalReview({
     state,
     statePath,
+    signal,
     phase,
     finalChecks,
     fixHeadPassed,
