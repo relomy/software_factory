@@ -1,9 +1,9 @@
 // The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
-// question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review. Private
+// question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review (with what is left to check). Private
 // to `coordinator/report.ts`.
 import { inertItem, inertProse, neutralizeMentions } from "../mentions.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
-import { fenceFor, neutralizeMarkers } from "../markers.ts";
+import { fenceFor, inertLine, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
 import {
   invalidResultLines,
@@ -11,6 +11,7 @@ import {
   type UnusableResultState,
 } from "./unusable-result.ts";
 import {
+  checkBeforeMergingParts,
   reviewGateSentence,
   reviewOutcome,
   unresolvedLines,
@@ -135,9 +136,21 @@ export function appendStatusExplanation(
       "Publication recovered at the retained commit. Request Review on the pull request to continue.",
     );
   } else if (outcome.status === "human-review") {
-    lines.push("The run finished and is ready for human review.");
+    lines.push(
+      "The run finished and is ready for human review.",
+      ...checkBeforeMergingList(state),
+    );
   }
   lines.push(...automaticRetryLines(state, outcome.status === "failed"));
+}
+
+// Every item the summary counts as "to check before merging": the summary names three, and with no review comment link
+// the report holds the rest nowhere else. Each is one line, so no fence or tag in it reaches past it.
+function checkBeforeMergingList(state: StatusExplanationState) {
+  const { needsAction } = checkBeforeMergingParts(readReview(state));
+  return needsAction.length
+    ? ["", ...needsAction.map((line) => neutralizeMentions(inertLine(line)))]
+    : [];
 }
 
 // The wording of a `failed` end that names a fault of the factory: the model's output could not be used, so the factory

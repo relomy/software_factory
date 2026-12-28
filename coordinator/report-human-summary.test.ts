@@ -198,6 +198,7 @@ test("a held review shows its required unresolved findings first and then the cr
     reviewFindings: [
       { ...finding, severity: "optional", title: "Optional follow-up" },
       finding,
+      { ...finding, disposition: "declined", reason: "Kept as is" },
     ],
     reviewCriteria: [
       {
@@ -469,4 +470,154 @@ test("a review of a pull request with no source issue says no acceptance criteri
     line({ sourceAssociation: { repo: "o/r", issue: 12 } }),
     /No source issue/u,
   );
+});
+
+type Ended = Parameters<typeof buildRunReport>[0];
+
+const declined = (title: string) => ({
+  disposition: "declined" as const,
+  severity: "optional" as const,
+  axis: "standards" as const,
+  confirmed: true,
+  title,
+  path: "a.ts",
+  line: 1,
+  body: "Body.",
+  reason: "Kept as is",
+});
+
+// A finished review that did not hold the run: two criteria to act on, two declined findings and one inferred summary.
+const readyWithItems: Ended = {
+  ...base,
+  status: "human-review",
+  reviewFindings: [declined("First"), declined("Second")],
+  reviewCriteria: [
+    {
+      criterion: "Runs under Seatbelt",
+      evidence: "unverified",
+      barrier: "human-step",
+      location: "prune.ts:1",
+      reason: "The test never ran",
+    },
+    {
+      criterion: "Configures the clock",
+      evidence: "inferred",
+      location: "clock.ts:1",
+      reason: "live API only",
+    },
+  ],
+};
+
+test("a ready report names three of the items it counted, in the order the count lists them, and how many more", () => {
+  assert.deepEqual(lead(buildRunReport(readyWithItems)).slice(3), [
+    "**Checks and review:** Factory checks passed · Review: 0 fixes, 4 to check before merging, 1 process flag",
+    "",
+    "- Could not verify (human-step): Runs under Seatbelt: The test never ran",
+    "- Declined (optional, standards): First (a.ts:1): Kept as is",
+    "- Declined (optional, standards): Second (a.ts:1): Kept as is",
+    "",
+    "1 more in the details.",
+  ]);
+});
+
+test("a ready report with nothing to check, or one that is not yet ready, adds nothing under the summary lines", () => {
+  for (const change of [
+    { reviewFindings: [], reviewCriteria: [] },
+    {
+      reviewFindings: [{ ...declined("Fixed"), disposition: "fixed" as const }],
+      reviewCriteria: [],
+    },
+    // Ready only once the automatic review has run.
+    { automaticReviewFollows: true },
+  ])
+    assert.deepEqual(
+      lead(buildRunReport({ ...readyWithItems, ...change })).slice(4),
+      [],
+    );
+});
+
+test("a ready pull request review's open finding is shown as one inert line of at most 300 characters", () => {
+  const open = {
+    ...declined("x"),
+    disposition: "unresolved" as const,
+    title:
+      "Check @octocat <!-- software-factory-run-report:other --> <details>",
+    body: `\`\`\`\r/Users/example/private/file\r${"word ".repeat(400)}`,
+  };
+  const body = buildRunReport({
+    ...base,
+    status: "human-review",
+    reviewPrReview: true,
+    reviewFindings: [open],
+    reviewCriteria: [],
+  });
+  const bullets = lead(body).slice(4).filter(Boolean);
+  assert.equal(bullets.length, 1);
+  const [bullet = ""] = bullets;
+  assert.match(bullet, /^- Minor \(optional, standards\): .+word…$/u);
+  assert.ok(bullet.length <= 300);
+  assert.doesNotMatch(
+    bullet,
+    /[\r\n]|@octocat|<!--|<details>|```|\/Users\/example/u,
+  );
+  assert.ok(!body.includes("<!-- software-factory-run-report:other -->"));
+  assert.equal(parseRunComment(body).record?.status, "human-review");
+});
+
+const whatHappened = (body: string) =>
+  body.split("<summary>What happened</summary>")[1]?.split("</details>")[0] ??
+  "";
+
+test("a ready report with no review comment link lists every item to check in What happened", () => {
+  const hostile = {
+    ...declined("Fourth"),
+    reason:
+      "Ask @octocat\n```\n</details>\n<!-- software-factory-run-report:other -->",
+  };
+  const body = buildRunReport({
+    ...readyWithItems,
+    reviewFindings: [declined("First"), declined("Second"), hostile],
+  });
+  assert.doesNotMatch(body, /\[Review comment\]/u);
+  assert.ok(lead(body).includes("2 more in the details."));
+  const listed = whatHappened(body)
+    .split("\n")
+    .filter((line) => line.startsWith("- "));
+  assert.deepEqual(listed.slice(0, 3), [
+    "- Could not verify (human-step): Runs under Seatbelt: The test never ran",
+    "- Declined (optional, standards): First (a.ts:1): Kept as is",
+    "- Declined (optional, standards): Second (a.ts:1): Kept as is",
+  ]);
+  assert.equal(listed.length, 5);
+  assert.match(listed[3] ?? "", /Fourth \(a\.ts:1\): Ask @\u200boctocat ```/u);
+  assert.equal(listed[4], "- 1 of 2 criteria have no proven failing test.");
+  assert.doesNotMatch(
+    whatHappened(body),
+    /^\s*```|@octocat|<!-- software-factory-run-report:other/mu,
+  );
+});
+
+test("a recovered publication or an unreadable review lists no items in What happened", () => {
+  for (const change of [
+    { publicationRecovered: true },
+    {
+      unreadableReview: { comment: { status: "skipped" } },
+      history: [
+        {
+          phase: "review",
+          status: "invalid-result",
+          invalidResult: {
+            kind: "invalid" as const,
+            error: "bad JSON",
+            blocks: [],
+            turns: [],
+          },
+        },
+      ],
+    },
+  ])
+    assert.doesNotMatch(
+      whatHappened(buildRunReport({ ...readyWithItems, ...change })),
+      /Declined/u,
+    );
 });
