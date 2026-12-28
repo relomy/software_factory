@@ -50,6 +50,15 @@ export async function missingCheckout(
   return state === "whole" ? undefined : state;
 }
 
+/** What one prune did with the checkouts: removed (or, in a dry run, that would be), kept, failed and already gone. */
+export interface CheckoutCounts {
+  removed: number;
+  kept: number;
+  failed: number;
+  gone: number;
+  bytes: number;
+}
+
 /** What `--remove-checkouts` decided for one run: the checkout stays for `hold`, or goes (or its removal is finished). */
 export interface CheckoutPlan {
   runDirectory: string;
@@ -126,7 +135,13 @@ export async function pruneCheckouts(
     signal: AbortSignal;
   },
 ) {
-  const counts = { removed: 0, kept: 0, failed: 0, gone: 0, bytes: 0 };
+  const counts: CheckoutCounts = {
+    removed: 0,
+    kept: 0,
+    failed: 0,
+    gone: 0,
+    bytes: 0,
+  };
   for (const plan of plans) {
     const { checkout } = plan;
     if (!checkout) continue;
@@ -191,14 +206,5 @@ export async function pruneCheckouts(
   return counts;
 }
 
-export const checkoutSummary = (
-  counts: {
-    removed: number;
-    kept: number;
-    failed: number;
-    gone: number;
-    bytes: number;
-  },
-  dryRun: boolean,
-) =>
+export const checkoutSummary = (counts: CheckoutCounts, dryRun: boolean) =>
   `checkouts: ${dryRun ? "would remove" : "removed"} ${counts.removed}, kept ${counts.kept}, failed ${counts.failed}, already gone ${counts.gone}${dryRun ? `; would free about ${counts.bytes} bytes more (allocated bytes, includes the dependency directories above)` : ""}`;
