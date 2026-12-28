@@ -10,9 +10,9 @@ import {
 } from "./pull-request.ts";
 import type { Publication, PublishState, PullRequest } from "./pull-request.ts";
 import type { ReportTarget } from "../report.ts";
-import { repairedBody } from "./pull-request-body.ts";
+import { repairedBody, splitAtRunMarker } from "./pull-request-body.ts";
 import { isFactoryText, withTextHash } from "./text-hash.ts";
-import type { ReviewGate } from "../review-gate.ts";
+import { gateFixesOf, type ReviewGate } from "../review-gate.ts";
 import {
   existingReviewScreenshotsBlock,
   withReviewScreenshotsBlock,
@@ -85,8 +85,7 @@ interface ReviewedPublication {
 // The text of a pull request body before its coordinator-owned footer.
 function bodyText(body: string | undefined) {
   if (body === undefined) return "";
-  const marker = body.search(/<!--[ \t]*software-factory-run:/iu);
-  return (marker < 0 ? body : body.slice(0, marker)).trimEnd();
+  return (splitAtRunMarker(body)?.text ?? body).trimEnd();
 }
 
 export function reviewMarker(taskId: string) {
@@ -224,6 +223,8 @@ const NOT_APPLIED_NOTE =
   "The review's corrected pull request description was not applied, and the old text stays: ";
 const UNREADABLE_REASON =
   "the pull request could not be read again just before the write.";
+const STALE_FOOTER_NOTE =
+  "The pull request could not be read again just before the write, so its body was not updated: the footer still names the earlier head.";
 const CHANGED_REASON =
   "its text changed while the review ran, or its footer no longer carries the factory's hash of it.";
 
@@ -237,11 +238,11 @@ function descriptionOutcome({
   correcting: boolean;
   corrects: boolean;
   live: string | undefined;
-}): { note?: string; notApplied?: string } {
+}): { descriptionNote?: string; notApplied?: string } {
   if (!correcting) return {};
-  if (corrects) return { note: CORRECTED_NOTE };
+  if (corrects) return { descriptionNote: CORRECTED_NOTE };
   const notApplied = live === undefined ? UNREADABLE_REASON : CHANGED_REASON;
-  return { note: `${NOT_APPLIED_NOTE}${notApplied}`, notApplied };
+  return { descriptionNote: `${NOT_APPLIED_NOTE}${notApplied}`, notApplied };
 }
 
 // The finding the fix turn fixed by correcting the description alone (it names no commit) is not fixed when the text
@@ -258,19 +259,11 @@ function leaveUnresolved(state: ReviewState, notApplied: string) {
       : finding,
   );
   // The saved gate counted that finding as fixed when the review was recorded.
-  if (state.reviewGate) {
-    const fixed = (state.reviewFindings ?? []).filter(
-      (finding) => finding.disposition === "fixed",
-    );
+  if (state.reviewGate)
     state.reviewGate = {
       ...state.reviewGate,
-      fixed: fixed.length,
-      fixes: fixed.map((finding) => ({
-        severity: finding.severity,
-        mistakeType: finding.mistakeType ?? null,
-      })),
+      ...gateFixesOf(state.reviewFindings ?? []),
     };
-  }
 }
 
 // Update the reviewed branch under its lease before editing, commenting or marking ready.
@@ -348,6 +341,7 @@ export async function completeReview({
         state,
         published,
         editRequired,
+        headChanged,
         images,
         screenshotCommit,
         beforeNote,
@@ -415,13 +409,14 @@ export async function completeReview({
 // still throws), and what to say of a corrected description. An implement run writes its own text. A pull request
 // review keeps the text (ADR 0019), unless it gave a correction and the live text is still the factory's own, as its
 // footer's hash says; the live body is read again just before the write, so an edit made during the review is never
-// overwritten. Whenever the text is written, or the old text still has its hash, the footer's hash is of the text as posted.
+// overwritten, and a body that cannot be read is not written at all. Whenever the text is written, or the old text still has its hash, the footer's hash is of the text as posted.
 async function writeReviewBody({
   publication,
   task,
   state,
   published,
   editRequired,
+  headChanged,
   images,
   screenshotCommit,
   beforeNote,
@@ -432,6 +427,7 @@ async function writeReviewBody({
   state: ReviewState;
   published: ReviewedPublication;
   editRequired: boolean;
+  headChanged: boolean;
   images: { name: string; url: string }[];
   screenshotCommit: string;
   beforeNote: string | undefined;
@@ -455,10 +451,28 @@ async function writeReviewBody({
     live = undefined;
   }
   const blockLost = images.length > 0;
-  if (!editRequired && live === undefined) return { blockFailed: blockLost };
   const review = Boolean(state.pullRequestReview);
   const correcting =
     review && state.prEditRequired === true && typeof state.prBody === "string";
+  if (live === undefined && !editRequired) return { blockFailed: blockLost };
+  // A review writes nothing over text it cannot see: the body it began with may be out of date.
+  if (live === undefined && review) {
+    const { descriptionNote, notApplied } = descriptionOutcome({
+      correcting,
+      corrects: false,
+      live,
+    });
+    return {
+      blockFailed: blockLost,
+      descriptionNote: [
+        descriptionNote,
+        headChanged ? STALE_FOOTER_NOTE : undefined,
+      ]
+        .filter((note) => note !== undefined)
+        .join("\n\n"),
+      notApplied,
+    };
+  }
   const own = live !== undefined && isFactoryText(live);
   const corrects = correcting && own;
   const writesText = editRequired && (!review || corrects);
@@ -495,15 +509,11 @@ async function writeReviewBody({
   const write = () =>
     tracker.updatePullRequest!({ pullRequest: published.pullRequest, body });
   const outcome = descriptionOutcome({ correcting, corrects, live });
+  if (body === live) return { blockFailed: false, ...outcome };
   if (editRequired) {
     await write();
-    return {
-      blockFailed: false,
-      descriptionNote: outcome.note,
-      notApplied: outcome.notApplied,
-    };
+    return { blockFailed: false, ...outcome };
   }
-  if (body === live) return { blockFailed: false };
   try {
     if (!tracker.updatePullRequest) return { blockFailed: blockLost };
     await write();

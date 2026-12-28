@@ -53,6 +53,7 @@ async function corrected({
   factoryOwned = true,
   readable = true,
   keep = false,
+  prBody = NEW,
   findings,
 }: {
   work: string;
@@ -61,6 +62,8 @@ async function corrected({
   factoryOwned?: boolean;
   readable?: boolean;
   keep?: boolean;
+  // The text the review gave.
+  prBody?: string;
   // The review's saved findings; given, the review is saved as a pull request review's.
   findings?: ReviewFinding[];
 }) {
@@ -95,7 +98,7 @@ async function corrected({
   const { task, state } = reviewable(fixed, { startingCommit: main });
   const saved = {
     ...state,
-    prBody: NEW,
+    prBody,
     prEditRequired: !keep,
     ...(findings
       ? {
@@ -178,15 +181,54 @@ test("text with no hash in its footer keeps its text", () =>
     assert.match(comment, /not applied/u);
   }));
 
-test("a live body that cannot be read keeps the text", () =>
+test("a live body that cannot be read is not written, and the comment says so", () =>
   environment(async ({ work }) => {
     const { body, comment } = await corrected({
       work,
       atStart: factoryBody(),
       readable: false,
     });
-    assert.ok(present(body).startsWith("## Summary\nOld claim.\n"));
+    assert.equal(body, undefined);
     assert.match(comment, /not applied/u);
+    assert.match(comment, /footer still names the earlier head/u);
+  }));
+
+test("a review with no correction does not write a body it cannot read, and the comment says so", () =>
+  environment(async ({ work }) => {
+    const { body, comment } = await corrected({
+      work,
+      atStart: factoryBody(),
+      readable: false,
+      keep: true,
+    });
+    assert.equal(body, undefined);
+    assert.match(comment, /footer still names the earlier head/u);
+    assert.doesNotMatch(comment, /not applied/u);
+  }));
+
+for (const keep of [true, false])
+  test(`a body whose footer a person removed is left as it is (${keep ? "no correction" : "correction"})`, () =>
+    environment(async ({ work }) => {
+      const { body, comment } = await corrected({
+        work,
+        atStart: factoryBody(),
+        atWrite: "A person's own text.",
+        keep,
+      });
+      assert.equal(body, undefined);
+      assert.doesNotMatch(comment, /corrected the pull request description/u);
+      assert.equal(/not applied/u.test(comment), !keep);
+    }));
+
+test("a correction that repeats the superseded line does not double it", () =>
+  environment(async ({ work }) => {
+    const { body } = await corrected({
+      work,
+      atStart: factoryBody(OLD, [{ number: 5 }, { number: 6 }]),
+      prBody: `${NEW}\n\nRefs #5 (superseded, closed unmerged). Refs #6 (superseded, closed unmerged).\n`,
+    });
+    assert.equal(present(body).match(/Refs #5 \(superseded/gu)?.length, 1);
+    assert.equal(isFactoryText(body), true);
   }));
 
 test("a pull request the factory does not own is not written", () =>

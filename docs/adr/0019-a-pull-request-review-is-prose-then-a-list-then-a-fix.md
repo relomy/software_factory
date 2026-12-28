@@ -67,6 +67,6 @@ It shows the first turn's prose as the review's details (through `neutralizeMark
 
 "The pull request body keeps its text" has one exception. In a pull request the factory opened, whose text is still exactly what the factory last wrote, the fix turn may correct the description: to fix a confirmed finding about it, or a claim that its own fixes made out of date. It gives all three sections or none, as the implement run's fix turn does (ADR 0021), and never the title.
 
-The factory knows its own text by a hash in the footer. Text that anyone else has changed, a footer with no hash, and a pull request the factory did not open keep their text, and the finding is reported as before. The live text is checked again just before the write, so an edit made during the review is never overwritten.
+The factory knows its own text by a hash in the footer. Text that anyone else has changed, a footer with no hash, and a pull request the factory did not open keep their text, and the finding is reported as before. The live text is checked again just before the write, so an edit made during the review is never overwritten; a body that cannot be read then is not written at all.
 
 The earlier rule had a practical reason, not a protective one: a review fixes findings by pushing commits, and no commit changes a description (#1247). A finding about the description alone stays `optional` and still never holds the pull request.
