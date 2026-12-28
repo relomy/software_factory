@@ -20,7 +20,8 @@ import type { RecordedRunRepository } from "./saved-run-validation.ts";
 // retry-archive.ts); the task id is the file name, as there. The fields read are the ones the writer's types name:
 // `RecoveryState` (recovery-classification.ts: status, publication, cleanupError, publicationNeedsAttention, the head),
 // `ExecutionRecord` (execution-run.ts: kind) and `RecordedRunRepository` (saved-run-validation.ts: repositoryPath,
-// taskRef). A saved file is still untrusted input, so every field is checked where it is used.
+// taskRef), plus the Explore record's finalEndedAt, terminationReason, publication status and errors. A saved file is
+// still untrusted input, so every field is checked where it is used.
 export interface SavedRecord {
   taskId: string;
   record: RecoveryState &
@@ -29,6 +30,10 @@ export interface SavedRecord {
       finishedAt?: unknown;
       finalEndedAt?: unknown;
       terminationReason?: unknown;
+      // An Explore record's own publication and errors.
+      publication?: { status?: unknown };
+      repositoryError?: unknown;
+      error?: unknown;
     };
 }
 
@@ -97,8 +102,9 @@ export async function loadTaskRecords(
   return records;
 }
 
-/** How long after its end an unsuccessful run keeps its dependency output, and a successful run its temp folders. */
-export const CUTOFF_MS = 5 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// How long after its end an unsuccessful run keeps its dependency output, and a successful run its temp folders.
+const CUTOFF_MS = 5 * DAY_MS;
 
 /**
  * Whether `--resume-checks` can accept this record: only a task-file run (`run --task`). An `--issue` run refuses it
@@ -136,6 +142,13 @@ function cacheHoldReason(
   return undefined;
 }
 
+// A saved time in milliseconds; undefined when absent or unparsable.
+function parsedTime(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : undefined;
+}
+
 // Whether an Explore run ended (its termination reason is saved) while its `finalEndedAt` does not parse: it is over,
 // but no end time says when.
 function exploreEndedWithoutTime(record: SavedRecord["record"]) {
@@ -144,26 +157,17 @@ function exploreEndedWithoutTime(record: SavedRecord["record"]) {
     recordKind(record) === "explore" &&
     terminationReason !== null &&
     terminationReason !== undefined &&
-    !(
-      typeof finalEndedAt === "string" &&
-      Number.isFinite(Date.parse(finalEndedAt))
-    )
+    parsedTime(finalEndedAt) === undefined
   );
 }
 
 // Why an Explore run's end is not a success, apart from its end time: a normal end, no recorded error of any kind, and a
 // published report. An inconclusive investigation still ends normally.
 function exploreOutcomeReason(record: SavedRecord["record"]) {
-  const { terminationReason, publication } = record as {
-    terminationReason?: unknown;
-    publication?: { status?: unknown };
-  };
+  const { terminationReason, publication } = record;
   if (terminationReason !== "normal")
     return `Explore run ended ${String(terminationReason)}`;
-  const { cleanupError, repositoryError, error } = record as Record<
-    string,
-    unknown
-  >;
+  const { cleanupError, repositoryError, error } = record;
   if (cleanupError) return "Explore run has a cleanup error";
   if (repositoryError) return "Explore run has a repository error";
   if (error) return "Explore run has an error";
@@ -175,11 +179,7 @@ function exploreOutcomeReason(record: SavedRecord["record"]) {
 // Why an Explore run is not successfully finished, the one definition of that: a saved `finalEndedAt` that parses (a
 // legacy record without one is not finished), then `exploreOutcomeReason`.
 function exploreSkipReason(record: SavedRecord["record"]): string | undefined {
-  const { finalEndedAt } = record;
-  if (
-    typeof finalEndedAt !== "string" ||
-    !Number.isFinite(Date.parse(finalEndedAt))
-  )
+  if (parsedTime(record.finalEndedAt) === undefined)
     return "Explore run has not finished";
   return exploreOutcomeReason(record);
 }
@@ -216,12 +216,26 @@ export function recordSkipReason(
   return undefined;
 }
 
-export function cacheHold(task: string, records: Records, narrowed = false) {
+// Why a prune run holds a task for an unsuccessful record that is not past the cutoff, whether or not that record names
+// a run repository.
+function youngEndReason(saved: SavedRecord, now: number) {
+  if (!unsuccessfulEnd(saved)) return undefined;
+  const end = recordEnd(saved.record);
+  if (end === undefined)
+    return "a record ended unsuccessfully with no usable end time";
+  return now - end > CUTOFF_MS
+    ? undefined
+    : `a record ended unsuccessfully less than ${CUTOFF_MS / DAY_MS} days ago`;
+}
+
+export function cacheHold(task: string, records: Records, now?: number) {
   if (records.unreadableTasks.has(task))
     return `a record of ${task} cannot be read`;
   for (const saved of records.saved)
     if (saved.taskId === task) {
-      const reason = cacheHoldReason(saved, narrowed);
+      const reason =
+        cacheHoldReason(saved, now !== undefined) ??
+        (now === undefined ? undefined : youngEndReason(saved, now));
       if (reason) return `${task}: ${reason}`;
     }
   return undefined;
@@ -241,10 +255,9 @@ export function retiredEnd(saved: SavedRecord) {
 // record (the writers are `finish`, run-outcome.ts, and the Explore final save); undefined when absent or unparsable.
 function recordEnd(record: SavedRecord["record"]): number | undefined {
   const { finishedAt, finalEndedAt } = record;
-  const end = recordKind(record) === "explore" ? finalEndedAt : finishedAt;
-  if (typeof end !== "string") return undefined;
-  const time = Date.parse(end);
-  return Number.isFinite(time) ? time : undefined;
+  return parsedTime(
+    recordKind(record) === "explore" ? finalEndedAt : finishedAt,
+  );
 }
 
 // The latest end among the records naming one run directory; undefined when any of them has no usable end time.
@@ -274,10 +287,7 @@ const UNSUCCESSFUL = new Set(["failed", "checks-failed", "needs-human"]);
 function unsuccessfulEnd(saved: SavedRecord): { hold?: string } | undefined {
   const { record } = saved;
   if (recordKind(record) === "explore") {
-    const { finalEndedAt } = record;
-    const timed =
-      typeof finalEndedAt === "string" &&
-      Number.isFinite(Date.parse(finalEndedAt));
+    const timed = parsedTime(record.finalEndedAt) !== undefined;
     // An Explore run with no end time that is not over (no termination reason yet) is still running: nothing is judged.
     if (
       endedSuccessfully(record) ||
@@ -326,7 +336,7 @@ export function dependencySkipReason(
   if (ended === undefined) return "no usable end time";
   return now - ended > CUTOFF_MS
     ? undefined
-    : `${unsuccessful}; ended less than 5 days ago`;
+    : `${unsuccessful}; ended less than ${CUTOFF_MS / DAY_MS} days ago`;
 }
 
 /** What the temp-folder rule says of the run directory these records name: `due`, or why it is not (`skipped`, when to be told). */

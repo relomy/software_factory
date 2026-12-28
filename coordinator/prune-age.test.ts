@@ -267,6 +267,37 @@ test("a younger unsuccessful run of the same task keeps the task's cache and dep
     assert.match(result.text, /cache held/u);
   }));
 
+for (const [name, cached] of [
+  ["its cache and dependency directories", true],
+  ["its dependency directories when it has no cache", false],
+] as const)
+  test(`a young failed run whose record names no run repository keeps ${name}`, () =>
+    withPruneState(async (state) => {
+      const { task, source } = issueRun(8);
+      const old = await addRun(state, {
+        task,
+        status: "failed",
+        record: { finishedAt: OLD, sourceAssociation: source },
+      });
+      await addRun(state, {
+        task,
+        directory: "retry",
+        archivedAs: "88888888-8888-4888-8888-888888888888",
+        status: "failed",
+        record: {
+          finishedAt: YOUNG,
+          sourceAssociation: source,
+          runRepository: undefined,
+          publication: undefined,
+        },
+      });
+      const cache = cached ? await addCache(state, task) : undefined;
+      const result = await prune(state, [], clock);
+      assert.equal(await exists(join(old.repository, "node_modules")), true);
+      if (cache) assert.equal(await exists(cache), true);
+      assert.match(result.text, /cache held.*less than 5 days ago/u);
+    }));
+
 async function addTmp(run: RunFixture, names: string[]) {
   for (const name of names) {
     await mkdir(join(run.runDirectory, "tmp", name), { recursive: true });

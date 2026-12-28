@@ -1,5 +1,6 @@
 // What `prune` asks git about a run repository: its worktrees, whether they are clean, and which dependency directories
-// in them git ignores with nothing tracked beneath. Private to `prune.ts`; it reads git and the disk and removes nothing.
+// in them git ignores with nothing tracked beneath and no repository inside. Private to `prune.ts`; it reads git and the
+// disk and removes nothing.
 import { readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, relative } from "node:path";
@@ -77,6 +78,15 @@ export async function worktreeRoots(runDirectory: string, repository: string) {
         throw new NotCleanError(
           `worktree ${root} is outside the run directory`,
         );
+      // Without its `.git` file git answers for the parent repository, whose index does not know these files.
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
+      const top = await git(root, "rev-parse", "--show-toplevel");
+      if (
+        top.code !== 0 ||
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
+        (await realpathIfPresent(top.stdout.replace(/\n$/u, ""))) !== root
+      )
+        throw new NotCleanError(`worktree ${root} is not its own git checkout`);
       roots.add(root);
     }
   return [...roots];
@@ -120,13 +130,47 @@ async function removableByGit(root: string, subpath: string) {
   return tracked.stdout === "";
 }
 
-export async function findDependencyDirectories(
-  root: string,
-  otherRoots: Set<string>,
-) {
+// The entries of a directory, or none of one that cannot be listed: the removal lists a directory before it deletes
+// anything beneath it, so nothing under an unreadable one goes.
+async function listable(directory: string): Promise<Dirent[]> {
+  try {
+    return await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "EACCES" || error.code === "EPERM")
+    )
+      return [];
+    throw error;
+  }
+}
+
+// Whether a `.git` entry lies anywhere in the tree, links not followed.
+async function holdsRepository(directory: string): Promise<boolean> {
+  for (const entry of await listable(directory)) {
+    if (entry.name === ".git") return true;
+    if (
+      entry.isDirectory() &&
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
+      (await holdsRepository(join(directory, entry.name)))
+    )
+      return true;
+  }
+  return false;
+}
+
+/**
+ * The dependency directories of one checkout that can go (`found`). Another worktree or a nested repository (a `.git`
+ * entry) is not walked, as this checkout's git says nothing of its files, and a directory that holds one stays (`held`).
+ */
+export async function findDependencyDirectories(root: string) {
   const found: string[] = [];
+  const held: string[] = [];
   const walk = async (directory: string) => {
     const entries: Dirent[] = await readdir(directory, { withFileTypes: true });
+    if (directory !== root && entries.some((entry) => entry.name === ".git"))
+      return;
     for (const entry of entries) {
       if (entry.name === ".git") continue;
       const path = join(directory, entry.name);
@@ -134,15 +178,19 @@ export async function findDependencyDirectories(
       if (DEPENDENCY_NAMES.has(entry.name) && (isLink || entry.isDirectory())) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
         if (await removableByGit(root, relative(root, path))) {
-          found.push(path);
-          continue;
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
+          if (isLink || !(await holdsRepository(path))) {
+            found.push(path);
+            continue;
+          }
+          held.push(path);
         }
       }
-      if (entry.isDirectory() && !otherRoots.has(path))
+      if (entry.isDirectory())
         // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
         await walk(path);
     }
   };
   await walk(root);
-  return found;
+  return { found, held };
 }
