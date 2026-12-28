@@ -260,15 +260,15 @@ test("retryEnded option guards run before acquiring a lease", async (t) => {
     { retryEnded: true, startFromMain, resumePublication: true },
     { retryEnded: true, startFromMain, reviewPullRequest },
   ];
-  await Promise.all([
-    ...cases.map(async (options) => {
+  await Promise.all(
+    cases.map(async (options) => {
       await assert.rejects(
         runTask(task, neverRuns, directory, options),
         /Retrying an ended run requires/,
       );
       assert.deepEqual(await listLeases(directory), []);
     }),
-  ]);
+  );
 });
 
 test("a failed run that a source-git guard stopped retries: archived byte for byte, started from the current main tip", async (t) => {
