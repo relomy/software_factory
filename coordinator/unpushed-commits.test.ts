@@ -242,3 +242,33 @@ test("the reviewer commit stays unpushed when the deadline push fails", async ()
   });
   assert.equal(state.unpushedReviewCommit, SECOND);
 });
+
+test("a note that cannot be posted within its limit is recorded as failed and the run goes on", async () => {
+  const controller = new AbortController();
+  controller.abort(
+    withStopCode(new Error("Run exceeded its deadline"), "timeout"),
+  );
+  const state: Parameters<typeof rescueUnpushedCommits>[0]["state"] = {
+    runRepository: { repositoryPath: "/run", taskRef: "refs/heads/task" },
+    publication: {
+      branch: "factory/task",
+      commit: PUBLISHED,
+      pullRequest: { number: 7, url: "https://example.invalid/pull/7" },
+    },
+  };
+  await rescueUnpushedCommits({
+    publication: {
+      git: {
+        unpushedCommits: async () => COMMITS,
+        pushUnchecked: async () => ({}),
+      },
+      tracker: { postReviewComment: () => new Promise(() => {}) },
+    },
+    task,
+    state,
+    signal: controller.signal,
+    noteLimitMs: 20,
+  });
+  assert.equal(state.unpushedCommits?.push.status, "pushed");
+  assert.equal(state.unpushedCommits?.note?.status, "failed");
+});

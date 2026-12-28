@@ -8,6 +8,9 @@ import { stopCodeOf } from "./stop-code.ts";
 /** The push has its own limit: the run's deadline has already passed. */
 export const UNPUSHED_PUSH_LIMIT_MS = 60_000;
 
+/** The note on the pull request has a limit too: a call that hangs must not hold up the end of the run. */
+export const UNPUSHED_NOTE_LIMIT_MS = 60_000;
+
 /** One commit on the task branch that the pull request does not hold. */
 interface UnpushedCommit {
   sha: string;
@@ -142,12 +145,15 @@ export async function rescueUnpushedCommits({
   task,
   state,
   signal,
+  noteLimitMs = UNPUSHED_NOTE_LIMIT_MS,
 }: {
   publication: RescueWriters | undefined;
   task: { id: string };
   state: RescueState;
   /** The run's abort signal: only its own deadline starts a rescue. */
   signal: AbortSignal | undefined;
+  /** How long the note may take; a test shortens it. */
+  noteLimitMs?: number;
 }) {
   const { branch, commit: published, pullRequest } = state.publication ?? {};
   const git = publication?.git;
@@ -202,14 +208,26 @@ export async function rescueUnpushedCommits({
   const tracker = publication?.tracker;
   if (!canComment(tracker)) return;
   const marker = unpushedCommitsMarker(task.id);
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await tracker.postReviewComment({
-      pullRequest,
-      marker,
-      body: noteBody(marker, commits),
-    });
+    await Promise.race([
+      tracker.postReviewComment({
+        pullRequest,
+        marker,
+        body: noteBody(marker, commits),
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(new Error(`the note took longer than ${noteLimitMs} ms`)),
+          noteLimitMs,
+        );
+      }),
+    ]);
     record.note = { status: "posted" };
   } catch (error) {
     record.note = { status: "failed", error: errorMessageText(error) };
+  } finally {
+    clearTimeout(timer);
   }
 }
