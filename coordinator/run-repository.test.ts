@@ -15,15 +15,45 @@ import {
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
-import { exploreFixture, report } from "./fixtures/explore.ts";
+import { exploreFixture } from "./explore-fixtures.ts";
+import type { ExploreFixture, SavedExploreRun } from "./explore-fixtures.ts";
+import { report } from "./fixtures/explore.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
 import { reopenRunRepository } from "./run-repository.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import { fields, text } from "./shape-parsers.ts";
+
+// The checkout `explore` runs against: the third argument of the fixture's command line.
+const checkoutOf = (f: ExploreFixture) => {
+  const checkout = f.args[2];
+  assert.ok(checkout);
+  return checkout;
+};
+
+// The independent run repository a saved run recorded, with the fields these tests read as text.
+const storageOf = (saved: SavedExploreRun) => {
+  const storage = fields(saved.runRepository, "runRepository");
+  return {
+    ...storage,
+    status: storage.status,
+    taskWorkspace: storage.taskWorkspace,
+    runId: text(storage.runId, "runRepository.runId"),
+    startingCommit: text(
+      storage.startingCommit,
+      "runRepository.startingCommit",
+    ),
+    currentHead: text(storage.currentHead, "runRepository.currentHead"),
+    repositoryPath: text(
+      storage.repositoryPath,
+      "runRepository.repositoryPath",
+    ),
+  };
+};
 
 test("Explore executes from durable independent storage pinned before source movement", async (t) => {
   const f = await exploreFixture(t);
-  const source = f.args[2];
+  const source = checkoutOf(f);
   await writeFile(join(source, "tracked.txt"), "clean pinned contents\n");
   git(source, "add", "tracked.txt");
   git(source, "commit", "-m", "tracked input");
@@ -36,7 +66,7 @@ test("Explore executes from durable independent storage pinned before source mov
   };
   f.dependencies.createPhaseRunner = async (options, task) => {
     const state = await f.saved();
-    const storage = state.runRepository;
+    const storage = storageOf(state);
     assert.equal(storage.runId, task.id);
     assert.equal(storage.startingCommit, f.head);
     assert.equal(storage.currentHead, f.head);
@@ -87,7 +117,7 @@ test(
   },
   async (t) => {
     const f = await exploreFixture(t);
-    const source = await realpath(f.args[2]);
+    const source = await realpath(checkoutOf(f));
     await mkdir(join(source, ".hooks"));
     await writeFile(
       join(source, ".hooks", "commit-msg"),
@@ -110,6 +140,7 @@ test(
       setup,
       correlation,
     ) => {
+      assert.ok("runRepository" in options);
       const runner = new SandcastlePhaseRunner({
         task,
         repositoryPath: options.repositoryPath,
@@ -125,19 +156,21 @@ test(
         cacheDirectory: join(directory, "cache", task.id),
         runtimeDirectory: join(directory, "runtime", task.id),
       });
+      const sandboxOf = () => {
+        assert.ok(runner.sandbox);
+        return runner.sandbox;
+      };
       return {
         async run() {
           await runner.open(undefined, f.head);
           const guard = await runner.sourceGitGuard();
-          const denied = await runner.sandbox.exec(
-            `touch '${source}/forbidden'`,
-          );
+          const denied = await sandboxOf().exec(`touch '${source}/forbidden'`);
           assert.notEqual(denied.exitCode, 0);
           assert.match(
             denied.stderr,
             /Operation not permitted|Permission denied/,
           );
-          const invalid = await runner.sandbox.exec(
+          const invalid = await sandboxOf().exec(
             "git -c user.name=T -c user.email=t@example.com commit --allow-empty -m invalid",
           );
           assert.notEqual(
@@ -147,7 +180,7 @@ test(
           );
           await guard.around(async () => {
             git(source, "update-ref", "refs/checkpoints/host", f.head);
-            const result = await runner.sandbox.exec(
+            const result = await sandboxOf().exec(
               "git -c user.name=T -c user.email=t@example.com commit --allow-empty -m 'feat: native work'",
             );
             assert.equal(result.exitCode, 0, result.stderr);
@@ -161,7 +194,7 @@ test(
             // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
             await assert.rejects(
               guard.around(async () => {
-                const result = await runner.sandbox.exec(
+                const result = await sandboxOf().exec(
                   `git update-ref ${ref} HEAD`,
                 );
                 assert.equal(result.exitCode, 0, result.stderr);
@@ -169,7 +202,7 @@ test(
               /git.*changed|git.*change/iu,
             );
           }
-          const result = await runner.sandbox.exec(
+          const result = await sandboxOf().exec(
             "echo retained > untracked.txt && echo dirty > tracked.txt",
           );
           assert.equal(result.exitCode, 0, result.stderr);
@@ -180,14 +213,18 @@ test(
     };
     assert.equal(await main(f.args, f.dependencies), 1);
     const state = await f.saved();
-    assert.match(state.error, /intentional native failure/);
-    const storage = state.runRepository;
+    assert.match(text(state.error, "error"), /intentional native failure/);
+    const storage = storageOf(state);
+    const taskWorkspace = text(
+      storage.taskWorkspace,
+      "runRepository.taskWorkspace",
+    );
     assert.equal(
-      await readFile(join(storage.taskWorkspace, "untracked.txt"), "utf8"),
+      await readFile(join(taskWorkspace, "untracked.txt"), "utf8"),
       "retained\n",
     );
     assert.equal(
-      await readFile(join(storage.taskWorkspace, "tracked.txt"), "utf8"),
+      await readFile(join(taskWorkspace, "tracked.txt"), "utf8"),
       "dirty\n",
     );
     assert.equal(
@@ -236,16 +273,16 @@ test(
       /ownership mismatch/,
     );
     assert.equal(
-      await readFile(join(storage.taskWorkspace, "untracked.txt"), "utf8"),
+      await readFile(join(taskWorkspace, "untracked.txt"), "utf8"),
       "retained\n",
     );
     // A missing workspace or repository is an actionable validation failure naming the retained storage.
-    await rename(storage.taskWorkspace, `${storage.taskWorkspace}-moved`);
+    await rename(taskWorkspace, `${taskWorkspace}-moved`);
     assert.throws(
       () => reopenRunRepository(storage, { git }),
       /Run repository validation failed at .*: .*storage retained/,
     );
-    await rename(`${storage.taskWorkspace}-moved`, storage.taskWorkspace);
+    await rename(`${taskWorkspace}-moved`, taskWorkspace);
     await rename(storage.repositoryPath, `${storage.repositoryPath}-moved`);
     assert.throws(
       () => reopenRunRepository(storage, { git }),
@@ -263,35 +300,41 @@ test("unavailable explicit starting commits fail before invocation without subst
   const state = await f.saved();
   assert.equal(state.startingCommit, "a".repeat(40));
   assert.equal(state.terminationReason, "repository-initialization-failure");
-  assert.match(state.error, /git.*cat-file/s);
+  assert.match(text(state.error, "error"), /git.*cat-file/s);
   assert.equal(f.published.length, 0);
 });
 
 test("shallow inputs fail before invocation and preserve caller work", async (t) => {
   const f = await exploreFixture(t);
-  await writeFile(join(f.args[2], ".git", "shallow"), `${f.head}\n`);
-  await writeFile(join(f.args[2], "untracked"), "keep");
+  await writeFile(join(checkoutOf(f), ".git", "shallow"), `${f.head}\n`);
+  await writeFile(join(checkoutOf(f), "untracked"), "keep");
   f.dependencies.createPhaseRunner = async () =>
     assert.fail("model must not be invoked");
   assert.equal(await main(f.args, f.dependencies), 1);
-  assert.match((await f.saved()).error, /complete non-bare/);
-  assert.equal(await readFile(join(f.args[2], "untracked"), "utf8"), "keep");
+  assert.match(text((await f.saved()).error, "error"), /complete non-bare/);
+  assert.equal(
+    await readFile(join(checkoutOf(f), "untracked"), "utf8"),
+    "keep",
+  );
 });
 
 test("unreproducible hooks retain initialized storage and actionable intent before model invocation", async (t) => {
   const f = await exploreFixture(t);
-  git(f.args[2], "config", "core.hooksPath", "/unavailable/external-hooks");
+  git(checkoutOf(f), "config", "core.hooksPath", "/unavailable/external-hooks");
   f.dependencies.createPhaseRunner = async () =>
     assert.fail("model must not be invoked");
   assert.equal(await main(f.args, f.dependencies), 1);
   const state = await f.saved();
-  assert.match(state.error, /repository-relative hooks; storage retained/);
-  assert.equal(state.runRepository.status, "initializing");
+  assert.match(
+    text(state.error, "error"),
+    /repository-relative hooks; storage retained/,
+  );
+  assert.equal(storageOf(state).status, "initializing");
   assert.equal(
-    git(state.runRepository.repositoryPath, "rev-parse", "HEAD"),
+    git(storageOf(state).repositoryPath, "rev-parse", "HEAD"),
     f.head,
   );
   await stat(
-    join(state.runRepository.repositoryPath, ".git", "factory-owner.json"),
+    join(storageOf(state).repositoryPath, ".git", "factory-owner.json"),
   );
 });

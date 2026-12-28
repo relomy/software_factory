@@ -63,6 +63,8 @@ export interface SavedExploreRun {
   publication: { status: string; error: string };
   linkedContext: unknown;
   error?: unknown;
+  startingCommit?: string;
+  runRepository?: unknown;
   candidateIssues?: { title: string; number: number | null }[];
   candidateFilingError?: string;
   reviewIssueClosed?: boolean;

@@ -10,16 +10,38 @@ import {
   savedFailedRun,
   withEnvironment,
 } from "./engine-run-repository-fixtures.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
+
+interface HeadContext {
+  currentHead: string;
+}
+
+// A reopened run repository: the saved record at `head`.
+const reopenAt = (saved: unknown, head: unknown) => {
+  assert.ok(isRecord(saved));
+  assert.ok(typeof head === "string");
+  return { ...saved, currentHead: head };
+};
+
+// A reopened run repository at the head its saved record names.
+const reopenSaved = (saved: unknown) =>
+  reopenAt(saved, isRecord(saved) ? saved.currentHead : undefined);
+
+// The saved run's `runRepository` record.
+const repositoryOf = (saved: Record<string, unknown>) => {
+  assert.ok(isRecord(saved.runRepository));
+  return saved.runRepository;
+};
 
 test("a run left running after its implementation result is recovered at checks, adopting a commit the state never recorded", () =>
   withEnvironment(async (environment) => {
     const { saved } = await interruptedRun(environment);
     const newerHead = "5".repeat(40);
-    const calls = [];
+    const calls: unknown[] = [];
     const state = await resumeInterrupted(
       environment,
       {
-        async run(phase, context) {
+        async run(phase: string, context: HeadContext) {
           calls.push([phase, context.currentHead]);
           if (phase === "checks") return { result: "passed" };
           return { result: "reviewed", reviewedHead: context.currentHead };
@@ -27,21 +49,23 @@ test("a run left running after its implementation result is recovered at checks,
       },
       {
         // The recorded repository's task ref is ahead of the saved head: the commit predates the state save.
-        reopenRunRepository: (metadata) => ({
-          ...metadata,
-          currentHead: newerHead,
+        reopenRunRepository: (metadata) => reopenAt(metadata, newerHead),
+        hookGate: async () => ({
+          detected: false,
+          evidence: [],
+          hookChanges: [],
         }),
-        hookGate: async () => ({ detected: false, evidence: [] }),
       },
     );
     assert.deepEqual(calls, [
       ["checks", newerHead],
       ["review", newerHead],
     ]);
-    assert.equal(state.runRepository.currentHead, newerHead);
+    assert.equal(state.runRepository?.currentHead, newerHead);
     const reconciled = state.events.find(
       (event) => event.type === "head-reconciled",
     );
+    assert.ok(reconciled);
     assert.deepEqual(
       [reconciled.from, reconciled.to],
       [saved.currentHead, newerHead],
@@ -62,19 +86,23 @@ test("a run that failed in a later phase resumes at checks at its saved head wit
       saved.failedPhase = "review";
       saved.error = "review blew up";
     });
-    const calls = [];
+    const calls: string[] = [];
     const state = await resumeInterrupted(
       environment,
       {
-        async run(phase, context) {
+        async run(phase: string, context: HeadContext) {
           calls.push(phase);
           if (phase === "checks") return { result: "passed" };
           return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
-        reopenRunRepository: (metadata) => metadata,
-        hookGate: async () => ({ detected: false, evidence: [] }),
+        reopenRunRepository: reopenSaved,
+        hookGate: async () => ({
+          detected: false,
+          evidence: [],
+          hookChanges: [],
+        }),
       },
     );
     assert.deepEqual(calls, ["checks", "review"]);
@@ -84,11 +112,15 @@ test("a run that failed in a later phase resumes at checks at its saved head wit
 
 test("interrupted runs that cannot be recovered without guessing are refused and left untouched", () =>
   withEnvironment(async (environment) => {
-    const cases = [
+    const cases: [
+      string,
+      (saved: Record<string, unknown>) => void,
+      (metadata: unknown) => { currentHead: string },
+    ][] = [
       [
         "the implementation result was never recorded",
         (saved) => delete saved.implementationReport,
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "an unexpected source-git change ended the run",
@@ -96,12 +128,12 @@ test("interrupted runs that cannot be recovered without guessing are refused and
           saved.status = "failed";
           saved.sourceGitDiff = { path: "/evidence", lines: 5 };
         },
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "its initialization did not complete",
-        (saved) => (saved.runRepository.status = "initializing"),
-        (metadata) => metadata,
+        (saved) => (repositoryOf(saved).status = "initializing"),
+        reopenSaved,
       ],
       [
         "the implementation result was never recorded",
@@ -109,30 +141,30 @@ test("interrupted runs that cannot be recovered without guessing are refused and
           saved.status = "failed";
           delete saved.implementationReport;
         },
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "an unexpected source-git change ended the run",
         (saved) => (saved.sourceGitDiff = { path: "/evidence", lines: 5 }),
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "its initialization did not complete",
         (saved) => {
           saved.status = "failed";
-          saved.runRepository.status = "initializing";
+          repositoryOf(saved).status = "initializing";
         },
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         // Precedence: initialization is reported before a missing result, and a missing result before a source change.
         "its initialization did not complete",
         (saved) => {
-          saved.runRepository.status = "initializing";
+          repositoryOf(saved).status = "initializing";
           delete saved.implementationReport;
           saved.sourceGitDiff = { path: "/evidence", lines: 5 };
         },
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "the implementation result was never recorded",
@@ -140,19 +172,19 @@ test("interrupted runs that cannot be recovered without guessing are refused and
           delete saved.implementationReport;
           saved.sourceGitDiff = { path: "/evidence", lines: 5 };
         },
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "an interrupted run whose implementation result is recorded",
         (saved) => (saved.status = "approved"),
-        (metadata) => metadata,
+        reopenSaved,
       ],
       [
         "is at .* but the run's head is",
         (saved) => {
           saved.status = "checks-failed";
         },
-        (metadata) => ({ ...metadata, currentHead: "5".repeat(40) }),
+        (metadata) => reopenAt(metadata, "5".repeat(40)),
       ],
       [
         "does not descend",
@@ -190,19 +222,23 @@ test("a checks-failed independent run resumes without an implementation result a
     await interruptedRun(environment, (saved) => {
       saved.status = "checks-failed";
       delete saved.implementationReport;
-      saved.runRepository.status = "initialized";
+      repositoryOf(saved).status = "initialized";
     });
     const state = await resumeInterrupted(
       environment,
       {
-        async run(phase, context) {
+        async run(phase: string, context: HeadContext) {
           if (phase === "checks") return { result: "passed" };
           return { result: "reviewed", reviewedHead: context.currentHead };
         },
       },
       {
-        reopenRunRepository: (metadata) => metadata,
-        hookGate: async () => ({ detected: false, evidence: [] }),
+        reopenRunRepository: reopenSaved,
+        hookGate: async () => ({
+          detected: false,
+          evidence: [],
+          hookChanges: [],
+        }),
       },
     );
     assert.equal(
@@ -215,7 +251,8 @@ test("a checks-failed independent run resumes without an implementation result a
 test("a legacy run left running is still not resumable", () =>
   withEnvironment(async (environment) => {
     const path = await savedFailedRun(environment);
-    const saved = JSON.parse(await readFile(path, "utf8"));
+    const saved = readJson(await readFile(path, "utf8"));
+    assert.ok(isRecord(saved));
     delete saved.runRepository;
     saved.status = "running";
     await writeFile(path, JSON.stringify(saved));
@@ -224,7 +261,7 @@ test("a legacy run left running is still not resumable", () =>
       resumeInterrupted(
         environment,
         { run: async () => assert.fail("no phase may run") },
-        { reopenRunRepository: (metadata) => metadata },
+        { reopenRunRepository: reopenSaved },
       ),
       /requires the matching task identity and a saved checks-failed state/u,
     );

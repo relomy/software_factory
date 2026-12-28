@@ -385,15 +385,6 @@
   "coordinator/engine-run-repository-publication.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/engine-run-repository-reopen.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-run-repository-resume.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-run-repository.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/engine-source-git.test.mjs": {
     "typescript-only": 1
   },
@@ -1264,15 +1255,6 @@
   },
   "coordinator/run-record.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/run-repository-reconcile.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/run-repository-verification.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/run-repository.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/run-summary-explore.test.ts": {
     "typescript(no-non-null-assertion)": 1
