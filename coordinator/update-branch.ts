@@ -286,11 +286,11 @@ interface SavedUpdateBranch extends Record<string, unknown> {
 }
 
 // The run was stopped from outside. Reached only before the push, so nothing was pushed.
-function stoppedEnd(signal: AbortSignal | undefined): Ended {
+function stoppedEnd(reason: unknown): Ended {
   return {
     end: {
       outcome: "needs-human",
-      reason: `The run was stopped before it pushed (${errorMessageText(signal!.reason)}), so the branch is as it was.`,
+      reason: `The run was stopped before it pushed (${errorMessageText(reason)}), so the branch is as it was.`,
     },
   };
 }
@@ -378,7 +378,7 @@ async function update({
     // A failure of the run's own machinery: nothing was pushed unless the push itself is what failed.
     ended =
       signal?.aborted && !pushAttempted
-        ? stoppedEnd(signal)
+        ? stoppedEnd(signal.reason)
         : {
             end: {
               outcome: "needs-human",
@@ -587,7 +587,7 @@ async function update({
       signal,
       lease,
       saved,
-      saveStop: () => saveEnd(stoppedEnd(signal)),
+      saveStop: () => saveEnd(stoppedEnd(signal?.reason)),
     });
   }
 
