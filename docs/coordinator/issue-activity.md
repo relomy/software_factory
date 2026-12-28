@@ -152,8 +152,6 @@ Visible skips follow the same table (the fixture runner, an alternate state dire
 
 An unmanaged investigation of the same issue (`--state-dir` elsewhere) may overlap a managed one and outlive the canonical label's removal; the label is a statement about managed executions only. Late HTTP effects cannot be fenced: a delayed add or remove can land after a newer request, so a stale label is possible until a fresh synchronization or a [manual removal](#manual-label-repair). A crashed investigation (no `finalEndedAt`) stays unresolved: it blocks managed admission until you inspect and stop its work and explicitly retire it with `abandon`.
 
-Checks for this behavior: in a fresh checkout run `npm run setup` once (it installs the Git hooks), then `npm test` and `npm run format:check`. The Explore activity tests are the `explore-activity-*.test.ts` files (lifecycle), `explore-abandonment.test.ts` and `explore-activity-processes.test.ts` (two real processes with file barriers); none uses a model, GitHub or the real home directory. Never bypass hooks (`--no-verify`).
-
 ### Legacy Explore records
 
 An Explore record saved before this feature has no `finalEndedAt` and no activity facts. Older code saved the record at checkpoints (an early `normal` after the investigation, `deadline` before cleanup) and again once after the runner closed and the head was captured; every other `terminationReason`, and the top-level `error` text, existed only in memory until that last save. So such a record counts as final-ended only when its own content proves that last save wrote it:
@@ -163,7 +161,7 @@ An Explore record saved before this feature has no `finalEndedAt` and no activit
 
 A clean `normal` or `deadline` legacy record cannot be told apart from a crash after the early checkpoint (a later `explore publish` can even mark it published), and a record with no termination is unresolved, so none of them is accepted. An operator abandonment (`operator-abandoned`, `endedAt`) is never cleanup evidence.
 
-**One-time cleanup after this change merges.** If managed admission is refused naming an Explore record, run `status`, inspect the record and its run, stop any work it left, and `abandon` that record ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). Admission treats an abandoned Explore record with trustworthy abandonment evidence as resolved, so this cleanup unblocks managed admission at once. It stays a deliberate, audited decision per record (it never edits a record by hand); do it once per legacy record that the rule above does not accept.
+**Cleaning up a legacy record.** If managed admission is refused naming an Explore record, run `status`, inspect the record and its run, stop any work it left, and `abandon` that record ([how-to](../../coordinator/README.md#abandoning-a-stranded-execution)). Admission treats an abandoned Explore record with trustworthy abandonment evidence as resolved, so this cleanup unblocks managed admission at once. It stays a deliberate, audited decision per record (it never edits a record by hand); do it once per legacy record that the rule above does not accept.
 
 ## Stranded lock
 
