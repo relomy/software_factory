@@ -94,9 +94,16 @@ export function induceCheckFailure(runner: NativeRunner) {
   };
 }
 
+// The part of a saved run that `verifyTask` reads.
+interface VerifiedRun {
+  status: string;
+  correctionCycles: number;
+  checkAttempts: { attribution?: { attribution?: string }[] }[];
+}
+
 export function verifyTask(
-  state: Awaited<ReturnType<typeof runTask>>,
-  calls: PhaseCall[],
+  state: VerifiedRun,
+  calls: Pick<PhaseCall, "phase" | "actual">[],
 ) {
   assert.equal(state.status, "human-review");
   assert.equal(state.correctionCycles, 1);
