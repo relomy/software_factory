@@ -45,8 +45,12 @@ export function sweepMarked(root: string, listEnvironmentTable: () => string) {
   try {
     output = listEnvironmentTable();
   } catch (error) {
+    // A Seatbelt sandbox refuses /bin/ps, which is setuid. That is expected
+    // there, so the line must not read as a failed test run.
     console.error(
-      `Unit suite leftover sweep skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
+      error instanceof Error && "code" in error && error.code === "EPERM"
+        ? "Leftover-process sweep unavailable in this sandbox; test results are unaffected."
+        : `Unit suite leftover sweep skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
     );
     return;
   }
