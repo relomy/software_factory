@@ -6,11 +6,10 @@ import { REPORT_MARKER_PREFIX } from "./report.ts";
 
 const head = "a".repeat(40);
 function record(basis: string, extra: Partial<RetryCandidate> = {}) {
-  const questionKind: RetryCandidate["reasonKind"] = "question";
   return {
     taskId: "sample-task",
     status: basis === "question" ? "needs-human" : "checks-failed",
-    ...(basis === "question" ? { reasonKind: questionKind } : {}),
+    ...(basis === "question" ? { reasonKind: "question" as const } : {}),
     ...(basis === "pre-existing"
       ? { checkAttempts: [{ attribution: [{ attribution: "pre-existing" }] }] }
       : {}),
