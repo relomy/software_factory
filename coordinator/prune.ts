@@ -245,9 +245,7 @@ async function planRecordedRuns(
       await planTemporary(plan, runtimeReal, saved, now);
     }
     if (plan.skipped) {
-      plan.retired =
-        now === undefined &&
-        saved.every(({ record, taskId }) => retiredEnd(record, taskId));
+      plan.retired = now === undefined && saved.every(retiredEnd);
       continue;
     }
     const held = plan.tasks

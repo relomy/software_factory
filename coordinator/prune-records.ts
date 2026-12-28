@@ -106,7 +106,7 @@ export const CUTOFF_MS = 5 * 24 * 60 * 60 * 1000;
  * id is `issueTaskId` of its saved source association (with or without `--no-writers`); a record that cannot be
  * classified is taken to be resumable.
  */
-function resumableAtChecks(record: SavedRecord["record"], taskId: string) {
+function resumableAtChecks({ record, taskId }: SavedRecord) {
   if (record.pullRequestReview) return false;
   const source = record.sourceAssociation;
   if (!isSourceAssociation(source)) return true;
@@ -119,14 +119,14 @@ function resumableAtChecks(record: SavedRecord["record"], taskId: string) {
 // A record that may still resume or recover, so its task's cache stays. `narrowed` (a prune run, as opposed to the end
 // of a run) holds a checks-failed or interrupted record only when `--resume-checks` can accept it.
 function cacheHoldReason(
-  record: SavedRecord["record"],
-  taskId: string,
+  saved: SavedRecord,
   narrowed: boolean,
 ): string | undefined {
+  const { record } = saved;
   if (record.cleanupError) return "a record holds a cleanup error";
   const outcome = readRunOutcome(record);
   if (outcome.status === "running") return "a record is running";
-  const resumable = !narrowed || resumableAtChecks(record, taskId);
+  const resumable = !narrowed || resumableAtChecks(saved);
   if (outcome.status === "checks-failed" && resumable)
     return "a record is checks-failed";
   if (classifyRecovery(record).interrupted && resumable)
@@ -221,18 +221,19 @@ export function cacheHold(task: string, records: Records, narrowed = false) {
     return `a record of ${task} cannot be read`;
   for (const saved of records.saved)
     if (saved.taskId === task) {
-      const reason = cacheHoldReason(saved.record, task, narrowed);
+      const reason = cacheHoldReason(saved, narrowed);
       if (reason) return `${task}: ${reason}`;
     }
   return undefined;
 }
 
 // A retry-eligible end that nothing can resume (`cacheHoldReason`): its cache is regenerable by the retry's new run.
-export function retiredEnd(record: SavedRecord["record"], taskId: string) {
+export function retiredEnd(saved: SavedRecord) {
+  const { record } = saved;
   return (
     recordKind(record) !== "explore" &&
     retryEligibilityOf(readRunOutcome(record)).retry === "eligible" &&
-    cacheHoldReason(record, taskId, false) === undefined
+    cacheHoldReason(saved, false) === undefined
   );
 }
 
@@ -270,10 +271,8 @@ const UNSUCCESSFUL = new Set(["failed", "checks-failed", "needs-human"]);
 // Whether the record is an unsuccessful end (failed, checks-failed or needs-human, or an Explore run that ended without
 // finishing successfully), and the reason it holds its run if it does: a cleanup error, eligible publication recovery,
 // or a checks-failed or interrupted record that `--resume-checks` can accept.
-function unsuccessfulEnd(
-  record: SavedRecord["record"],
-  taskId: string,
-): { hold?: string } | undefined {
+function unsuccessfulEnd(saved: SavedRecord): { hold?: string } | undefined {
+  const { record } = saved;
   if (recordKind(record) === "explore") {
     const { finalEndedAt } = record;
     const timed =
@@ -292,7 +291,7 @@ function unsuccessfulEnd(
   if (record.cleanupError) return { hold: "cleanup error" };
   if (publicationRecoveryProblem(record) === undefined)
     return { hold: "publication recovery is eligible" };
-  if (resumableAtChecks(record, taskId)) {
+  if (resumableAtChecks(saved)) {
     if (outcome.status === "checks-failed")
       return { hold: "status checks-failed, which --resume-checks can accept" };
     if (classifyRecovery(record).interrupted)
@@ -303,7 +302,7 @@ function unsuccessfulEnd(
 
 /** Whether any record of a run directory is an unsuccessful end, which a prune run selects by age and not by git state. */
 export const endedUnsuccessfully = (saved: SavedRecord[]) =>
-  saved.some(({ record, taskId }) => unsuccessfulEnd(record, taskId));
+  saved.some((item) => unsuccessfulEnd(item));
 
 /**
  * Why the dependency output of the run directory these records name stays, or undefined when it goes. Without `now` (the
@@ -315,10 +314,10 @@ export function dependencySkipReason(
   now?: number,
 ): string | undefined {
   let unsuccessful: string | undefined;
-  for (const { record, taskId } of saved) {
-    const end = now === undefined ? undefined : unsuccessfulEnd(record, taskId);
+  for (const item of saved) {
+    const end = now === undefined ? undefined : unsuccessfulEnd(item);
     if (end?.hold) return end.hold;
-    const reason = recordSkipReason(record);
+    const reason = recordSkipReason(item.record);
     if (reason && !end) return reason;
     unsuccessful ??= end ? reason : undefined;
   }
