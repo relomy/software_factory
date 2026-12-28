@@ -77,15 +77,13 @@ test("Explore retains reverted experimental changes and artifacts with distinct 
   const record = await readRecord(state.experimentalEvidence);
   assert.equal(record.startingCommit, f.head);
   assert.deepEqual(record.experiments, [experiment]);
-  assert.match(firstComment(f), /Baseline.*observations/s);
-  assert.match(firstComment(f), /expected rejection; observed rejection/);
-  assert.match(
-    firstComment(f),
-    /Temporary parser guard removal, then reverted/,
-  );
-  assert.match(firstComment(f), /validation regression confirmed/);
-  assert.match(firstComment(f), /experimental removal/);
-  assert.match(firstComment(f), /disposable.*not a delivered fix/);
+  const comment = firstComment(f);
+  assert.match(comment, /Baseline.*observations/s);
+  assert.match(comment, /expected rejection; observed rejection/);
+  assert.match(comment, /Temporary parser guard removal, then reverted/);
+  assert.match(comment, /validation regression confirmed/);
+  assert.match(comment, /experimental removal/);
+  assert.match(comment, /disposable.*not a delivered fix/);
   assert.equal(
     await readFile(join(evidenceDirectory, "guard.patch"), "utf8"),
     experiment.changes,
