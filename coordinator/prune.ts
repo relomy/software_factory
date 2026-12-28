@@ -87,6 +87,9 @@ interface RunPlan {
   cacheRuns: Map<string, string[]>;
 }
 
+// Every path of a plan that is removed: dependency directories and the cache, then temp folders.
+const removable = (plan: RunPlan) => [...plan.paths, ...plan.temporary];
+
 // Whether `lstat` finds the path itself, a symlink included and never followed. Only a missing path is false; any other
 // failure (EACCES, ELOOP) is a real error, so a path git or the filesystem hides is never taken for absent.
 const exists = (path: string) =>
@@ -378,7 +381,7 @@ async function removePlanPaths(
   signal: AbortSignal,
 ) {
   const failures: string[] = [];
-  for (const path of [...plan.paths, ...plan.temporary]) {
+  for (const path of removable(plan)) {
     if (signal.aborted) {
       failedRuns.add(plan.directory);
       failures.push(`${path}: not removed, the prune was interrupted`);
@@ -475,7 +478,7 @@ async function pruneLocked(
   const seen = new Set<string>();
   let estimate = 0;
   for (const plan of plans)
-    for (const path of [...plan.paths, ...plan.temporary]) {
+    for (const path of removable(plan)) {
       signal.throwIfAborted();
       // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
       estimate += await allocatedBytes(path, seen);
@@ -507,7 +510,7 @@ async function pruneLocked(
     if (failures.length > 0) counts.partly++;
     else counts.pruned++;
     stdout(`${plan.directory} ${verb}`);
-    for (const path of [...plan.paths, ...plan.temporary]) stdout(`  ${path}`);
+    for (const path of removable(plan)) stdout(`  ${path}`);
     for (const failure of failures) stdout(`  failed: ${failure}`);
   }
   counts.partly += await pruneInputs(directory, records, prunedTasks, {
