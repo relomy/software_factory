@@ -20,8 +20,8 @@ function grownSinceBase(t: Parameters<typeof fixture>[0]) {
   repo.write("big.ts", lines(302));
   repo.write(allowance, entries({ "big.ts": { [rule]: 2 } }));
   repo.git("commit", "-qam", "grow the allowance entry");
-  const check = (env: Record<string, string>) =>
-    spawnSync(process.execPath, ["scripts/ratchet-cli.ts"], {
+  const check = (env: Record<string, string>, ...args: string[]) =>
+    spawnSync(process.execPath, ["scripts/ratchet-cli.ts", ...args], {
       cwd: repo.cwd,
       encoding: "utf8",
       env: { ...singleThreadedOxlint, ...env },
@@ -57,17 +57,9 @@ test("a named base that does not resolve fails, naming the variable and value, w
 });
 
 test("a named base does not change --staged", (t) => {
-  const { git, check, cwd } = grownSinceBase(t);
+  const { git, check } = grownSinceBase(t);
   git("commit", "-q", "--allow-empty", "-m", "nothing");
-  const result = spawnSync(
-    process.execPath,
-    ["scripts/ratchet-cli.ts", "--staged"],
-    {
-      cwd,
-      encoding: "utf8",
-      env: { ...singleThreadedOxlint, FACTORY_DIFF_BASE: "no-such-commit" },
-    },
-  );
+  const result = check({ FACTORY_DIFF_BASE: "no-such-commit" }, "--staged");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(check({}).status, 0);
 });
