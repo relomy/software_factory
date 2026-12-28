@@ -5,7 +5,15 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { isRecord } from "../scripts/test-support/json-reader.ts";
@@ -137,7 +145,6 @@ test("the checkout of a squash-merged run whose branch is deleted goes", async (
 });
 
 async function rewriteRecord(run: RunFixture, fields: Record<string, unknown>) {
-  const { readFile } = await import("node:fs/promises");
   const saved: unknown = JSON.parse(await readFile(run.recordPath, "utf8"));
   assert.ok(typeof saved === "object" && saved !== null);
   await writeFile(
@@ -488,4 +495,30 @@ test("a removed checkout does not hold its task's other runs or cache back", asy
     assert.doesNotMatch(result.text, /error:/u);
     assert.match(result.text, /run-1 skipped: checkout removed/u);
   });
+});
+
+test("a clean filter the checkout configures is not run while it is read", async () => {
+  for (const dryRun of [true, false])
+    await withPruneState(async (state) => {
+      const run = await oldRun(state, "t");
+      const marker = join(state.stateDirectory, "filter-ran");
+      await writeFile(
+        join(run.repository, ".git", "info", "attributes"),
+        "* filter=x\n",
+      );
+      git(
+        run.repository,
+        "config",
+        "filter.x.clean",
+        `sh -c 'touch ${marker}; cat'`,
+      );
+      // A tracked file whose stat differs from the index is read through its filter by `git status`.
+      const [tracked] = git(run.repository, "ls-files").split("\n");
+      assert.ok(tracked);
+      const file = join(run.repository, tracked);
+      await writeFile(file, await readFile(file));
+      await utimes(file, new Date(), new Date(Date.now() + 60_000));
+      const result = await withFlag(state, dryRun ? ["--dry-run"] : []);
+      assert.equal(await exists(marker), false, result.text);
+    });
 });

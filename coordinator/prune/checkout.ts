@@ -15,6 +15,7 @@ import { isMissing } from "../missing-file.ts";
 import {
   DEPENDENCY_NAMES,
   git,
+  gitWithoutFilters,
   isGitEntry,
   realpathIfPresent,
   worktreeRoots,
@@ -108,7 +109,7 @@ async function regenerable(root: string, path: string) {
 // Why one checkout (the repository or a worktree of it) holds work: staged, unstaged or untracked files, or an ignored
 // file that is not regenerable. Another worktree of the repository, ignored in this one, is judged on its own.
 async function workInTree(root: string, roots: Set<string>) {
-  const status = await git(
+  const status = await gitWithoutFilters(
     root,
     "status",
     "--porcelain",

@@ -52,6 +52,34 @@ export async function git(cwd: string, ...args: string[]) {
   }
 }
 
+// `git status` reads a file whose stat differs from the index through the clean filter the repository configures, which
+// runs a command the checkout names. Each configured filter is given an empty command (git applies none) and made not
+// required, so reading the checkout runs nothing it configures. A file a filter would change then reads as changed, which
+// keeps the checkout.
+export async function gitWithoutFilters(cwd: string, ...args: string[]) {
+  const configured = await git(
+    cwd,
+    "config",
+    "--name-only",
+    "--get-regexp",
+    "^filter\\.",
+  );
+  // Exit code 1 is "no such key": no filter is configured.
+  if (configured.code > 1) return configured;
+  const names = new Set<string>();
+  for (const key of configured.stdout.split("\n")) {
+    const name = /^filter\.(.+)\.[^.]+$/u.exec(key)?.[1];
+    if (name) names.add(name);
+  }
+  const overrides = [...names].flatMap((name) =>
+    ["clean", "smudge", "process"]
+      .map((kind) => `filter.${name}.${kind}=`)
+      .concat(`filter.${name}.required=false`)
+      .flatMap((setting) => ["-c", setting]),
+  );
+  return git(cwd, ...overrides, ...args);
+}
+
 // The real path, or undefined when the path is missing; any other failure (EACCES, ELOOP) is a real error.
 export async function realpathIfPresent(path: string) {
   try {
@@ -110,7 +138,7 @@ export async function assertClean(
 ) {
   for (const root of roots) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
-    const status = await git(root, "status", "--porcelain");
+    const status = await gitWithoutFilters(root, "status", "--porcelain");
     if (status.code !== 0 || status.stdout !== "")
       throw new NotCleanError(`${root} is not clean`);
   }
