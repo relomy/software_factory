@@ -1,5 +1,6 @@
 // The two git operations of a run that ended at its deadline: the commits on the task ref after the published commit,
 // and their push with no validation, no hook and a lease on the commit the pull request is at, killed after a time limit.
+// A commit that does not build on the published one is refused.
 // Private to `git-publisher.ts`, which exposes them as `unpushedCommits` and `pushUnchecked`.
 
 import { hostGit } from "../host-git.ts";
@@ -52,6 +53,17 @@ export async function uncheckedPush({
   timeoutMs,
 }: UncheckedPush) {
   const ref = `refs/heads/${branch}`;
+  // The lease alone would let a commit that rewrote the published one replace it on the pull request.
+  try {
+    await run(
+      ["merge-base", "--is-ancestor", expectedRemoteSha, commit],
+      runRepository.repositoryPath,
+    );
+  } catch {
+    throw new Error(
+      `Commit ${commit} does not descend from the published commit ${expectedRemoteSha}; nothing was pushed`,
+    );
+  }
   await run(
     [
       "push",

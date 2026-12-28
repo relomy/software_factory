@@ -57,3 +57,23 @@ test("an unchecked push moves the branch that is at the expected commit, and ref
   );
   assert.equal(git(f.remote, "rev-parse", ref), head);
 });
+
+test("an unchecked push refuses a commit that does not descend from the published one", async (t) => {
+  const f = await fixture(t);
+  git(f.repo, "push", "-q", f.remote, `${f.startingCommit}:${ref}`);
+  // The fix turn amended the published commit: the task ref no longer builds on it.
+  git(f.repo, "commit", "-q", "--amend", "-m", "amended");
+  const amended = git(f.repo, "rev-parse", "HEAD");
+  git(f.repo, "update-ref", "refs/heads/factory-work", amended);
+  await assert.rejects(
+    f.publisher.pushUnchecked({
+      branch: "factory/issue-8",
+      commit: amended,
+      expectedRemoteSha: f.startingCommit,
+      runRepository: runRepository(f),
+      timeoutMs: 30_000,
+    }),
+    /does not descend from the published commit/u,
+  );
+  assert.equal(git(f.remote, "rev-parse", ref), f.startingCommit);
+});
