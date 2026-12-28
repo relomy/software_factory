@@ -124,16 +124,13 @@ test(
       output: join(output, "weak"),
     });
     assert.equal(weak.status, "failed", JSON.stringify(weak));
-    assert.ok((weak.survived ?? 0) > 0);
-    assert.ok(
-      (weak.baselineMs ?? -1) >= 0 &&
-        (weak.baselineMs ?? Infinity) <= (weak.elapsedMs ?? -1),
-    );
-    assert.ok((weak.elapsedMs ?? Infinity) < 120_000);
-    assert.equal(
-      (weak.concurrency ?? 0) >= 1 && (weak.concurrency ?? 5) <= 4,
-      true,
-    );
+    assert.ok(typeof weak.survived === "number" && weak.survived > 0);
+    assert.ok(typeof weak.baselineMs === "number");
+    assert.ok(typeof weak.elapsedMs === "number");
+    assert.ok(weak.baselineMs >= 0 && weak.baselineMs <= weak.elapsedMs);
+    assert.ok(weak.elapsedMs < 120_000);
+    assert.ok(typeof weak.concurrency === "number");
+    assert.equal(weak.concurrency >= 1 && weak.concurrency <= 4, true);
     // Stryker read the odd name literally: it mutated that file and neither decoy.
     const mutated = readRecord(
       readFileSync(join(output, "weak/mutations.json"), "utf8"),
@@ -157,7 +154,7 @@ test(
       output: join(output, "strong"),
     });
     assert.equal(strong.status, "passed", JSON.stringify(strong));
-    assert.ok((strong.killed ?? 0) > 0);
+    assert.ok(typeof strong.killed === "number" && strong.killed > 0);
     git("commit", "-qm", "strong fixture");
     const head = git("rev-parse", "HEAD").trim();
     const base = git("rev-parse", "HEAD^").trim();
@@ -188,7 +185,9 @@ test(
       output: join(output, "uncovered"),
     });
     assert.equal(uncovered.status, "failed", JSON.stringify(uncovered));
-    assert.ok((uncovered.uncovered ?? 0) > 0);
+    assert.ok(
+      typeof uncovered.uncovered === "number" && uncovered.uncovered > 0,
+    );
     writeFileSync(
       testPath,
       'import { test } from "node:test";\ntest("broken", () => { throw new Error("original failure"); });\n',
@@ -200,7 +199,8 @@ test(
       output: join(output, "baseline-failure"),
     });
     assert.equal(failed.status, "error");
-    assert.match(failed.message ?? "", /Clean test baseline failed/);
+    assert.ok(typeof failed.message === "string");
+    assert.match(failed.message, /Clean test baseline failed/);
     assert.equal(
       existsSync(join(output, "baseline-failure", "mutation.log")),
       false,
@@ -227,7 +227,8 @@ test(
         output: join(output, `invalid-${body.length}`),
       });
       assert.equal(result.status, "error", JSON.stringify(result));
-      assert.match(result.message ?? "", /Clean test baseline failed/);
+      assert.ok(typeof result.message === "string");
+      assert.match(result.message, /Clean test baseline failed/);
     }
   },
 );

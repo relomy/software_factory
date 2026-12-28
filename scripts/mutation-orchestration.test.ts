@@ -121,7 +121,9 @@ test(
       1,
     );
     assert.equal(lines[0], `Mutation gate: error; report: ${report}`);
-    assert.match(lines[1] ?? "", /Clean test baseline failed/);
+    const diagnostic = lines[1];
+    assert.ok(typeof diagnostic === "string");
+    assert.match(diagnostic, /Clean test baseline failed/);
   },
 );
 
@@ -141,8 +143,10 @@ test(
     });
     assert.equal(result.status, "no-targets");
     assert.equal(result.budgetMinutes, 12);
-    assert.match(result.policy ?? "", /^80% killed/);
-    assert.match(result.coverage ?? "", /^Native Node coverage per test file/);
+    assert.ok(typeof result.policy === "string");
+    assert.match(result.policy, /^80% killed/);
+    assert.ok(typeof result.coverage === "string");
+    assert.match(result.coverage, /^Native Node coverage per test file/);
     const text = readFileSync(join(output, "summary.json"), "utf8");
     assert.ok(text.endsWith("}\n"));
     const saved = readRecord(text);
@@ -200,7 +204,8 @@ test(
       selection: selectSnapshot(root, { mode: "staged" }),
       output,
     });
-    assert.match(result.message ?? "", /Clean test baseline failed/);
+    assert.ok(typeof result.message === "string");
+    assert.match(result.message, /Clean test baseline failed/);
     assert.equal(existsSync(join(output, "install.log")), true);
     assert.equal(existsSync(join(output, "coordinator-install.log")), true);
   },
@@ -223,8 +228,9 @@ test(
       output: join(directory(t), "report"),
     });
     assert.equal(result.status, "error");
-    assert.match(result.message ?? "", /pnpm-lock\.yaml/);
-    assert.doesNotMatch(result.message ?? "", /Clean test baseline/);
+    assert.ok(typeof result.message === "string");
+    assert.match(result.message, /pnpm-lock\.yaml/);
+    assert.doesNotMatch(result.message, /Clean test baseline/);
   },
 );
 
