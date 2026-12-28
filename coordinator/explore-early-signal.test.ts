@@ -4,7 +4,13 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listLeases } from "./lease.ts";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  acquireLease,
+  listLeases,
+  PRUNE_LEASE_OWNER,
+  releaseLease,
+} from "./lease.ts";
 import {
   fakeTracker,
   withExploreFixture,
@@ -47,3 +53,51 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
         assert.equal(tracker.labels.includes("agent:in-progress"), false);
         assert.deepEqual(handlers(), baseline);
       }));
+
+// Explore's handlers are installed before it takes its lease, so a signal reaches them while it waits for a lease that
+// `prune` holds: the wait must end with it and not run on for its ten minutes.
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  test(`a ${signal} while Explore waits for a lease that prune holds ends the wait`, () =>
+    withExploreFixture(async (fixture) => {
+      const baseline = handlers();
+      const prune = await acquireLease(fixture.canonical, PRUNE_LEASE_OWNER);
+      let giveUp: NodeJS.Timeout | undefined;
+      try {
+        let started = false;
+        const tracker = fakeTracker({ labels: ["bug"] });
+        const seams = fixture.seams({
+          tracker,
+          run: () => {
+            started = true;
+            return Promise.resolve({});
+          },
+        });
+        const running = fixture.run(fixture.args(), seams.dependencies, {
+          rejects: true,
+        });
+        // The handlers are on the process once the run is about to take its lease.
+        while (
+          process.listenerCount(signal) ===
+          baseline[signal === "SIGINT" ? 0 : 1]
+        )
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Poll after each pause until the run has installed its handlers.
+          await delay(10);
+        await delay(100);
+        process.emit(signal);
+        const outcome = await Promise.race([
+          running,
+          new Promise<"waiting">((resolve) => {
+            giveUp = setTimeout(resolve, 5000, "waiting");
+          }),
+        ]);
+        if (outcome === "waiting")
+          assert.fail("the run kept waiting for the lease");
+        assert.match(String(outcome.thrown), /Explore interrupted/u);
+        assert.equal(started, false);
+        assert.equal(tracker.labels.includes("agent:in-progress"), false);
+        assert.deepEqual(handlers(), baseline);
+      } finally {
+        clearTimeout(giveUp);
+        await releaseLease(prune, PRUNE_LEASE_OWNER);
+      }
+    }));

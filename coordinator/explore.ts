@@ -7,7 +7,7 @@ import {
 } from "./model-selection.ts";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
-import { acquireLease, releaseLease } from "./lease.ts";
+import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { hostGitPassthroughStderr } from "./host-git.ts";
 import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
@@ -150,20 +150,29 @@ function installExploreInterrupt() {
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onInterrupt);
   const releaseExit = claimProcessExit();
+  const removeInterruptHandlers = () => {
+    process.off("SIGINT", onInterrupt);
+    process.off("SIGTERM", onInterrupt);
+    releaseExit();
+  };
   return {
     controller,
-    removeInterruptHandlers() {
-      process.off("SIGINT", onInterrupt);
-      process.off("SIGTERM", onInterrupt);
-      releaseExit();
+    removeInterruptHandlers,
+    // A signal ends the wait for a lease that `prune` holds, as it does for `update-branch` and the engine; a lease
+    // that is not taken leaves no handlers behind.
+    async acquire(directory: string, id: string, repo: string) {
+      try {
+        return await acquireLease(directory, id, repo, {
+          ...WAIT_FOR_PRUNE,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        removeInterruptHandlers();
+        throw error;
+      }
     },
   };
 }
-
-const rethrowAfter = (cleanup: () => void) => (error: unknown) => {
-  cleanup();
-  throw error;
-};
 
 export async function runExploreCommand(
   args: string[],
@@ -192,10 +201,9 @@ export async function runExploreCommand(
       ownLease,
     );
   const { head, id, directory } = await startOrReport(options, reportUnstarted);
-  const { controller, removeInterruptHandlers } = installExploreInterrupt();
-  const lease = await acquireLease(directory, id, repo).catch(
-    rethrowAfter(removeInterruptHandlers),
-  );
+  const { controller, removeInterruptHandlers, acquire } =
+    installExploreInterrupt();
+  const lease = await acquire(directory, id, repo);
   // Set once the managed admission has passed (a refusal of it chose no label) and until the investigation starts.
   let settingUp = false;
   let lifecycle;
