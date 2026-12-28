@@ -13,10 +13,46 @@ interface NativeReturn {
   stdout: string;
 }
 
+// One line of the native session record; its `message.content` holds Messages API content blocks.
 interface SessionEntry {
-  type?: string;
-  message?: { content?: unknown };
+  type?: unknown;
+  message?: unknown;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// The session record is JSON Lines; a line that is not an object fails the scenario.
+export function parseSessionEntries(text: string): SessionEntry[] {
+  return text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const entry: unknown = JSON.parse(line);
+      assert.ok(isRecord(entry), "native session record object required");
+      return entry;
+    });
+}
+
+// `version` of an installed package's `package.json`.
+export function parsePackageVersion(text: string): string {
+  const manifest: unknown = JSON.parse(text);
+  assert.ok(
+    isRecord(manifest) && typeof manifest.version === "string",
+    "package version required",
+  );
+  return manifest.version;
+}
+
+// The content parts of the entries of one type; content that is not a list, and a part that is not an object, has none.
+const contentParts = (session: SessionEntry[], type: string) =>
+  session
+    .filter((entry) => entry.type === type)
+    .flatMap(({ message }) =>
+      isRecord(message) && Array.isArray(message.content)
+        ? message.content.filter(isRecord)
+        : [],
+    );
 
 interface TurnEvidence {
   inducedMissingResult?: boolean;
@@ -67,27 +103,17 @@ export function verifyExploreSmoke({
     assert.equal(item.promptEvidence.form, "native-session");
     assert.equal(item.promptEvidence.sessionId, id);
   }
-  const tools = session
-    .filter((entry: SessionEntry) => entry.type === "assistant")
-    .flatMap((entry) =>
-      Array.isArray(entry.message?.content) ? entry.message.content : [],
-    )
-    .filter(
-      (part) => part.type === "tool_use" && part.name === "Bash" && part.id,
-    );
+  const tools = contentParts(session, "assistant").filter(
+    (part) => part.type === "tool_use" && part.name === "Bash" && part.id,
+  );
   assert.ok(
-    session
-      .filter((entry) => entry.type === "user")
-      .flatMap((entry) =>
-        Array.isArray(entry.message?.content) ? entry.message.content : [],
-      )
-      .some(
-        (part) =>
-          part.type === "tool_result" &&
-          !part.is_error &&
-          tools.some((tool) => tool.id === part.tool_use_id) &&
-          JSON.stringify(part.content).includes("native-shell-ok"),
-      ),
+    contentParts(session, "user").some(
+      (part) =>
+        part.type === "tool_result" &&
+        !part.is_error &&
+        tools.some((tool) => tool.id === part.tool_use_id) &&
+        JSON.stringify(part.content).includes("native-shell-ok"),
+    ),
     "successful Bash witness result required",
   );
   assert.ok(
@@ -193,7 +219,7 @@ async function main() {
     ),
     node: process.version,
     claude: execFileSync("claude", ["--version"], { encoding: "utf8" }).trim(),
-    sandcastle: JSON.parse(
+    sandcastle: parsePackageVersion(
       await readFile(
         new URL(
           "../coordinator/node_modules/@ai-hero/sandcastle/package.json",
@@ -201,7 +227,7 @@ async function main() {
         ),
         "utf8",
       ),
-    ).version,
+    ),
     deadlineMs: 300000,
     cleanupBoundMs: 30000,
     publication: "disabled; no remote",
@@ -238,12 +264,9 @@ async function main() {
       throw new Error(
         "Invalid auth unexpectedly returned a result; inspect private evidence before any further scenario",
       );
-    const session = (
-      await readFile(evidence[1]!.promptEvidence.sessionPath!, "utf8")
-    )
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
+    const session = parseSessionEntries(
+      await readFile(evidence[1]!.promptEvidence.sessionPath!, "utf8"),
+    );
     verifyExploreSmoke({ result, selection, evidence, session });
     const witness = await runner.sandbox!.exec("cat shell-witness.txt");
     assert.equal(witness.exitCode, 0);

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   induceMissingFirstResult,
+  parsePackageVersion,
+  parseSessionEntries,
   verifyExploreSmoke,
 } from "./claude-acceptance.ts";
 
@@ -125,4 +127,52 @@ test("first return is altered once while native return and resume remain intact"
   assert.equal(first.resume, resume);
   assert.equal((await first.resume()).stdout, "second");
   assert.equal((await sandbox.run()).stdout, "original");
+});
+
+test("a session record is read line by line and a line that is not an object is refused", () => {
+  assert.deepEqual(
+    parseSessionEntries(
+      '{"type":"user","message":{"content":"hi"}}\n\n{"type":"assistant"}\n',
+    ),
+    [{ type: "user", message: { content: "hi" } }, { type: "assistant" }],
+  );
+  for (const line of ["null", "7", '"text"', "[]"])
+    assert.throws(() => parseSessionEntries(line), {
+      name: "AssertionError",
+      message: /session record object required/,
+    });
+  assert.throws(() => parseSessionEntries("{"), SyntaxError);
+});
+
+test("the package version is read as a string and anything else is refused", () => {
+  assert.equal(parsePackageVersion('{"version":"0.14.0"}'), "0.14.0");
+  for (const text of ["null", "[]", "{}", '{"version":1}'])
+    assert.throws(() => parsePackageVersion(text), {
+      name: "AssertionError",
+      message: /package version required/,
+    });
+});
+
+test("content that is not a part object is no witness and does not crash the check", () => {
+  const turn = {
+    inducedMissingResult: true,
+    nativeReturned: { stdout: "native" },
+    returned: { stdout: "" },
+    resultRead: { kind: "missing" },
+    modelSelection: { provider: "claude", model: "sonnet" },
+    promptEvidence: { form: "native-session", sessionId: "one" },
+  };
+  assert.throws(
+    () =>
+      verifyExploreSmoke({
+        result: { result: "complete" },
+        selection: turn.modelSelection,
+        evidence: [turn, turn],
+        session: [
+          { type: "assistant", message: { content: [null, "text"] } },
+          { type: "user", message: { content: [null] } },
+        ],
+      }),
+    { name: "AssertionError", message: /Bash witness result required/ },
+  );
 });
