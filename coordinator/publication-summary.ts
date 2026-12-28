@@ -1,4 +1,5 @@
 // The Actions summary facts for a stopped or finished publication: where it stopped, whether its commit is recoverable, and what to do next.
+import { existsSync } from "node:fs";
 import { hostGit } from "./host-git.ts";
 import {
   publicationIntent,
@@ -10,7 +11,7 @@ import { WORKFLOW_FILES_NEED_HUMAN } from "./workflow-files-need-human.ts";
 
 interface PublicationState {
   currentHead?: string;
-  runRepository?: { currentHead?: string };
+  runRepository?: { currentHead?: string; repositoryPath?: string };
   publication?: { commit?: string; pullRequest?: unknown };
   publicationNeedsAttention?: boolean;
   publicationRecovered?: boolean;
@@ -39,7 +40,11 @@ export function retainedPublicationCommit(state: PublicationState) {
     });
     return "available";
   } catch {
-    return "unavailable for recovery in the recorded run repository";
+    const path = state.runRepository?.repositoryPath;
+    // `prune --remove-checkouts` removes the checkout of a published run more than 5 days after it ended.
+    return typeof path === "string" && !existsSync(path)
+      ? "unavailable for recovery: the run repository no longer exists (removed by `prune --remove-checkouts`)"
+      : "unavailable for recovery in the recorded run repository";
   }
 }
 

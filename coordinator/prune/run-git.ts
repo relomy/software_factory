@@ -25,7 +25,7 @@ export class NotCleanError extends Error {}
 // Host git through the shared `hostGit` machinery, without optional locks and without the fsmonitor, so reading a
 // run repository's status changes nothing in it. Git's own exit code is data here (`check-ignore` exits 1 for "not
 // ignored"); a failure to run git at all throws.
-async function git(cwd: string, ...args: string[]) {
+export async function git(cwd: string, ...args: string[]) {
   try {
     const stdout = hostGit(
       cwd,
@@ -164,7 +164,7 @@ const changeable = (directory: string) =>
   );
 
 // A case-insensitive disk opens `.GIT` as `.git`; on any disk the name is taken for a repository.
-const isGitEntry = (name: string) => name.toLowerCase() === ".git";
+export const isGitEntry = (name: string) => name.toLowerCase() === ".git";
 
 // Why the tree may hold a repository: a `.git` entry anywhere in it, links not followed, or a directory in it that
 // cannot be listed, returned as `unlisted`. Undefined when it holds none.

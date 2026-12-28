@@ -155,6 +155,16 @@ export async function initializeRunRepository({
   return metadata;
 }
 
+// A run repository that is not on disk was removed: `prune --remove-checkouts` removes the checkout of a published run
+// more than 5 days after it ended, and nothing else removes one. A run that old has ended, so it cannot be resumed or
+// recovered, and a retry starts a new run repository; the message says so rather than naming an I/O error.
+function assertCheckoutExists(repositoryPath: string) {
+  if (!existsSync(repositoryPath))
+    throw new Error(
+      `Run repository validation failed at ${repositoryPath}: the checkout no longer exists (\`prune --remove-checkouts\` removes the checkout of a published run more than 5 days after it ended); the run cannot be resumed or recovered from it, and a retry starts a new run repository`,
+    );
+}
+
 // `full: false` is the per-phase check: ownership, object-storage independence and head agreement, without the
 // whole-repository `git fsck` that initialization and recovery run (the default). The metadata comes from a saved
 // record, so its path, ref and commit fields are checked first; the result is the checked copy.
@@ -182,6 +192,7 @@ export function reopenRunRepository(
       error.message.startsWith("Run repository validation failed")
     )
       throw error;
+    assertCheckoutExists(metadata.repositoryPath);
     return fail(
       error instanceof Error ? error.message.split("\n")[0] : String(error),
     );
