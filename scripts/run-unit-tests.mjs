@@ -16,6 +16,7 @@ import { availableParallelism, tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { errorMessageText } from "../coordinator/error-output.ts";
 import { resolveCommandLineToolsGit } from "../coordinator/host-git-tool.ts";
 import { DISALLOWED_PROVIDER_ENV } from "../coordinator/provider-credentials.ts";
 import { owningTestFileName } from "./run-unit-tests/owning-test-file.ts";
@@ -437,7 +438,7 @@ function removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable }) {
       table = listEnvironmentTable();
     } catch (error) {
       console.error(
-        `Unit suite stale root cleanup skipped: ${error.message.trim().split("\n")[0]}`,
+        `Unit suite stale root cleanup skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
       );
       return;
     }
@@ -447,12 +448,14 @@ function removeDeadRoots(parent, { suiteTimeoutMs, listEnvironmentTable }) {
         rmSync(path, { recursive: true, force: true });
       } catch (error) {
         console.error(
-          `Unit suite stale root ${path} not removed: ${error.message}`,
+          `Unit suite stale root ${path} not removed: ${errorMessageText(error)}`,
         );
       }
     }
   } catch (error) {
-    console.error(`Unit suite stale root cleanup failed: ${error.message}`);
+    console.error(
+      `Unit suite stale root cleanup failed: ${errorMessageText(error)}`,
+    );
   }
 }
 
@@ -484,9 +487,12 @@ function listProcessTableWithEnvironment() {
 // One ps line of the whole table: pid, process group, then the command (and,
 // with the environment listing, its environment).
 export function parseProcessLine(line) {
-  const match = /^\s*(?<pid>\d+)\s+(?<pgid>\d+)\s+(?<rest>.*)$/u.exec(line);
-  if (match === null) return null;
-  const { pid, pgid, rest } = match.groups;
+  const groups = /^\s*(?<pid>\d+)\s+(?<pgid>\d+)\s+(?<rest>.*)$/u.exec(
+    line,
+  )?.groups;
+  if (groups === undefined) return null;
+  const { pid, pgid, rest } = groups;
+  if (rest === undefined) return null;
   return { pid: Number(pid), pgid: Number(pgid), rest };
 }
 
@@ -496,7 +502,7 @@ function sweepMarked(root, listEnvironmentTable) {
     output = listEnvironmentTable();
   } catch (error) {
     console.error(
-      `Unit suite leftover sweep skipped: ${error.message.trim().split("\n")[0]}`,
+      `Unit suite leftover sweep skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
     );
     return;
   }
@@ -511,9 +517,13 @@ function sweepMarked(root, listEnvironmentTable) {
       if (pgid === pid) killGroup(pid);
       else process.kill(pid, "SIGKILL");
     } catch (error) {
-      if (error.code !== "ESRCH") {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ESRCH"
+      )) {
         console.error(
-          `Unit suite leftover ${pid} not killed: ${error.message}`,
+          `Unit suite leftover ${pid} not killed: ${errorMessageText(error)}`,
         );
       }
     }
@@ -529,13 +539,15 @@ function killTestTree(pid, listProcesses) {
       output = listProcesses();
     } catch (error) {
       console.error(
-        `Unit suite process tree walk skipped: ${error.message.trim().split("\n")[0]}`,
+        `Unit suite process tree walk skipped: ${errorMessageText(error).trim().split("\n")[0]}`,
       );
       return;
     }
     const children = new Map();
     for (const line of output.trim().split("\n")) {
       const [child, parent, group] = line.trim().split(/\s+/).map(Number);
+      if (child === undefined || parent === undefined || group === undefined)
+        continue;
       const siblings = children.get(parent) ?? [];
       siblings.push({ child, group });
       children.set(parent, siblings);
@@ -558,7 +570,8 @@ function killGroup(group) {
   try {
     process.kill(-group, "SIGKILL");
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
+      throw error;
   }
 }
 
