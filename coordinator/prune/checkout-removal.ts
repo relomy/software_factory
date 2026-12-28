@@ -19,6 +19,19 @@ import { realpathIfPresent } from "./run-git.ts";
 export const CHECKOUT_GONE = "checkout removed";
 export const CHECKOUT_UNFINISHED = "checkout removal unfinished";
 
+/** `gone`: nothing there; `unfinished`: only the half-removed `repository.removing` is left; `whole`: a checkout. */
+export type CheckoutState = "gone" | "unfinished" | "whole";
+
+/** What is on disk at `repository`; `both` when a half-removed `repository.removing` stands beside a whole checkout. */
+async function checkoutState(repository: string) {
+  const whole = await present(repository);
+  const unfinished = await present(repository + REMOVING_SUFFIX);
+  let state: CheckoutState = "gone";
+  if (whole) state = "whole";
+  else if (unfinished) state = "unfinished";
+  return { state, both: whole && unfinished };
+}
+
 /**
  * Why a run whose records would otherwise be selected has no checkout to look at, or undefined when it has one: asking git
  * about a missing directory would fail with a spawn error that says nothing.
@@ -31,11 +44,9 @@ export async function missingCheckout(
   if (dependencySkipReason(saved, now)) return undefined;
   const runReal = await realpathIfPresent(run);
   if (runReal === undefined) return undefined;
-  const repository = join(runReal, "repository");
-  if (await present(repository)) return undefined;
-  return (await present(repository + REMOVING_SUFFIX))
-    ? CHECKOUT_UNFINISHED
-    : CHECKOUT_GONE;
+  const { state } = await checkoutState(join(runReal, "repository"));
+  if (state === "whole") return undefined;
+  return state === "gone" ? CHECKOUT_GONE : CHECKOUT_UNFINISHED;
 }
 
 /** What `--remove-checkouts` decided for one run: the checkout stays for `hold`, or goes (or its removal is finished). */
@@ -43,8 +54,7 @@ export interface CheckoutPlan {
   runDirectory: string;
   repository: string;
   facts: CheckoutFacts;
-  /** `gone`: nothing there; `unfinished`: only the half-removed `repository.removing` is left; `whole`: a checkout. */
-  state: "gone" | "unfinished" | "whole";
+  state: CheckoutState;
   hold?: string;
 }
 
@@ -79,23 +89,21 @@ async function planCheckout(
 ): Promise<CheckoutPlan> {
   const runReal = (await realpathIfPresent(run)) ?? run;
   const repository = join(runReal, "repository");
+  const { state, both } = await checkoutState(repository);
   const plan: CheckoutPlan = {
     runDirectory: runReal,
     repository,
     facts: recordedCommits(saved),
-    state: "whole",
+    state,
   };
-  const whole = await present(repository);
-  const unfinished = await present(repository + REMOVING_SUFFIX);
-  if (!whole && !unfinished) return { ...plan, state: "gone" };
-  if (!whole) plan.state = "unfinished";
+  if (state === "gone") return plan;
   const notDue = checkoutNotDue(saved, now);
   if (notDue) plan.hold = notDue;
   else if (runtimeReal === undefined || dirname(runReal) !== runtimeReal)
     plan.hold = "the run directory is outside runtime";
-  else if (whole && unfinished)
+  else if (both)
     plan.hold = `${repository} and ${repository + REMOVING_SUFFIX} both exist`;
-  else if (whole)
+  else if (state === "whole")
     plan.hold = await checkoutHold(runReal, repository, plan.facts);
   return plan;
 }
