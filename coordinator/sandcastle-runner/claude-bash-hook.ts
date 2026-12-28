@@ -23,6 +23,14 @@ interface Simple {
   targets: string[];
 }
 
+// `word` with `text` added to it; `quoted` when `word` was already quoted or this part is.
+function append(word: Word | undefined, text: string, quoted: boolean): Word {
+  return {
+    text: (word?.text ?? "") + text,
+    quoted: quoted || word?.quoted === true,
+  };
+}
+
 function isTemporaryPath(path: string) {
   return /^(?:\/private)?\/tmp(?:\/|$)/u.test(path);
 }
@@ -68,13 +76,10 @@ function parse(command: string): Simple[] | undefined {
     if (char === "'" || char === '"') {
       const quoted = readQuoted(command, index);
       if (quoted === undefined) return undefined;
-      current = { text: (current?.text ?? "") + quoted.text, quoted: true };
+      current = append(current, quoted.text, true);
       index = quoted.next;
     } else if (char === "\\" && index + 1 < command.length) {
-      current = {
-        text: (current?.text ?? "") + command.charAt(index + 1),
-        quoted: current?.quoted ?? false,
-      };
+      current = append(current, command.charAt(index + 1), false);
       index += 2;
     } else if (char === "\n") {
       endSimple();
@@ -120,10 +125,7 @@ function parse(command: string): Simple[] | undefined {
       endWord();
       index += 1;
     } else {
-      current = {
-        text: (current?.text ?? "") + char,
-        quoted: current?.quoted ?? false,
-      };
+      current = append(current, char, false);
       index += 1;
     }
   }
