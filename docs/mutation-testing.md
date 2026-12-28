@@ -197,7 +197,7 @@ infrastructure) in about 10.4 minutes, with a 92 s clean baseline. Per file:
 replaces the 617 mutants, 89.5% and 10.5 minutes measured on the unsplit file. The
 run also proves that the child processes, which spawn the file by path
 (`scripts/mutation.ts evaluate` and `worker`), work under Node type stripping. It uses
-fast in-process unit tests (`scripts/mutation-orchestration.test.mjs`,
+fast in-process unit tests (`scripts/mutation-orchestration.test.ts`,
 `scripts/mutation-run.test.ts`, `scripts/mutation-snapshot-selection.test.ts`,
 `scripts/mutation-snapshot-paths.test.ts`, `scripts/mutation-snapshot-entries.test.ts`,
 `scripts/mutation-report-scoring.test.ts`, `scripts/mutation-report-baseline.test.ts`,

@@ -87,7 +87,7 @@ test("the mutation tool's files, and no others, are its trigger paths", () => {
     "scripts/mutation/run.ts",
     "scripts/mutation-node-runner.ts",
     "scripts/mutation-run.test.ts",
-    "scripts/mutation.test.mjs",
+    "scripts/mutation.test.ts",
     "scripts/test-support/mutation-repository.ts",
     "stryker.config.json",
     "stryker.conf.mjs",
