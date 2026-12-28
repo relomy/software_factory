@@ -111,7 +111,7 @@ async function withNativeRun(body: (run: NativeRun) => Promise<void>) {
     await mkdir(codexHome, { mode: 0o700 });
     await chmod(codexHome, 0o700);
     await writeFile(join(codexHome, "auth.json"), "{}", { mode: 0o600 });
-    let runRepository!: RunRepositoryMetadata;
+    const recordedRepositories: RunRepositoryMetadata[] = [];
     await initializeRunRepository({
       sourcePath: source,
       startingCommit: head,
@@ -121,9 +121,11 @@ async function withNativeRun(body: (run: NativeRun) => Promise<void>) {
       directory: join(root, "state", "runtime", "independent-phases"),
       git,
       record: (metadata) => {
-        runRepository = { ...metadata };
+        recordedRepositories.push({ ...metadata });
       },
     });
+    const [runRepository] = recordedRepositories;
+    assert.ok(runRepository);
     const cacheDirectory = await sharedCacheDirectory();
     const makeRunner = (
       checks: string[],
