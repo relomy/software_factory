@@ -1,7 +1,7 @@
 import { lstat, realpath, statfs } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./state-directory.ts";
-import { errorMessageText } from "./error-output.ts";
+import { errorMessageText, oneLine } from "./error-output.ts";
 import {
   acquireLease,
   LEASE_POLL_MS,
@@ -31,10 +31,13 @@ import {
   assertClean,
   DEPENDENCY_NAMES,
   findDependencyDirectories,
+  holdReasonText,
+  holdRemedies,
   NotCleanError,
   realpathIfPresent,
   worktreeRoots,
 } from "./prune/run-git.ts";
+import type { Hold } from "./prune/run-git.ts";
 import {
   isTemporaryOutput,
   temporaryOutput,
@@ -74,6 +77,8 @@ export interface PruneDependencies {
 interface RunPlan {
   directory: string;
   skipped?: string;
+  /** Why the run's dependency output is kept and what releases it; a run held by its task's cache gets the holder's. */
+  holdReasons?: Hold[];
   /** Skipped only because every record is a retry-eligible end: a retry starts a new run directory, so it keeps no cache. Only at the end of a run: `prune` holds the cache of a young unsuccessful run. */
   retired?: boolean;
   /** A record of the run is an unsuccessful end, selected by age: its task's inputs folder stays. */
@@ -188,6 +193,8 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
         if (!plan.skipped) {
           plan.skipped = `cache held: ${skipped.directory} skipped`;
           plan.paths = [];
+          // The directories that keep the other run are what keeps this one too.
+          if (skipped.holdReasons) plan.holdReasons = skipped.holdReasons;
           changed = true;
         }
     }
@@ -359,11 +366,11 @@ async function selectRun(
           other.runRepository?.taskRef,
           other.runRepository?.currentHead,
         );
-    const held: string[] = [];
+    const holds: Hold[] = [];
     for (const root of roots) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
       const directories = await findDependencyDirectories(root);
-      held.push(...directories.held);
+      holds.push(...directories.held);
       const { found } = directories;
       // A worktree left under a kept folder such as `tmp/` is passed over: the keep list would refuse its removal.
       for (const path of found.filter((item) => !keptPath(item, runReal))) {
@@ -372,9 +379,10 @@ async function selectRun(
       }
     }
     // The dependency directories and the task's cache go together, so one that stays keeps them all.
-    if (held.length > 0) {
+    if (holds.length > 0) {
       plan.paths = [];
-      return held.join(", ");
+      plan.holdReasons = holds;
+      return holdReasonText(holds);
     }
   } catch (error) {
     plan.paths = [];
@@ -431,7 +439,8 @@ async function removePlanPaths(
  * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by `prune`'s rules:
  * the same selection (`planRecordedRuns`, `pairCaches`) and removal (`removePlanPaths`), from the task's own saved state
  * and archive, with no directory scan. A run `prune` would skip, or whose cache it would hold back, removes nothing; only
- * this run's paths go. A failed removal is logged to `stderr` and never thrown.
+ * this run's paths go. A failed removal is logged to `stderr` and never thrown. A run kept for such a directory
+ * (its own or its task's) logs `Kept run output of ...`.
  */
 export async function pruneFinishedRun({
   stateDirectory,
@@ -446,6 +455,7 @@ export async function pruneFinishedRun({
   remove?: (path: string) => Promise<void>;
   stderr?: (line: string) => void;
 }) {
+  const log = oneLine(stderr);
   try {
     const directory = resolve(stateDirectory);
     const path = state.runRepository?.repositoryPath;
@@ -456,9 +466,15 @@ export async function pruneFinishedRun({
       await loadTaskRecords(directory, taskId, state),
     );
     const plan = byRecord.find((item) => item.directory === run);
-    if (!plan || plan.skipped) return;
-    await pairCaches(join(directory, "cache"), byRecord);
-    if (plan.skipped) return;
+    if (!plan) return;
+    if (!plan.skipped) await pairCaches(join(directory, "cache"), byRecord);
+    if (plan.skipped) {
+      if (plan.holdReasons)
+        log(
+          `Kept run output of ${run}: ${holdReasonText(plan.holdReasons)}. To release it: ${holdRemedies(plan.holdReasons)} (see the coordinator README, "What is removed").`,
+        );
+      return;
+    }
     const failures = await removePlanPaths(
       plan,
       remove,
@@ -469,11 +485,9 @@ export async function pruneFinishedRun({
     for (const failure of failures.filter(
       (item) => !item.includes(": kept, a dependency removal"),
     ))
-      stderr(`Could not remove ${failure.replace(/\n/gu, " ")}`);
+      log(`Could not remove ${failure}`);
   } catch (error) {
-    stderr(
-      `Could not remove run output of ${taskId}: ${errorMessageText(error)}`,
-    );
+    log(`Could not remove run output of ${taskId}: ${errorMessageText(error)}`);
   }
 }
 
@@ -549,7 +563,7 @@ async function pruneLocked(
   );
   if (dryRun)
     stdout(
-      `would free at most ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, an upper bound: shared APFS extents cannot be seen from userspace)`,
+      `would free about ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, approximate: shared APFS extents cannot be seen from userspace, and a directory that cannot be read adds nothing)`,
     );
   else {
     const freed = freeBytes(await readFreeSpace(directory)) - before;
@@ -564,6 +578,8 @@ export async function runPruneCommand(
   args: string[],
   dependencies: PruneDependencies = {},
 ) {
+  const stderr = oneLine(dependencies.stderr ?? console.error);
+  const stdout = oneLine(dependencies.stdout ?? console.log);
   const options: PruneDependencies = {};
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -583,16 +599,14 @@ export async function runPruneCommand(
     )
       options.stateDirectory = args[++i];
     else {
-      (dependencies.stderr ?? console.error)(PRUNE_USAGE);
+      stderr(PRUNE_USAGE);
       return 2;
     }
   }
   try {
-    return await pruneRuns({ ...dependencies, ...options });
+    return await pruneRuns({ ...dependencies, ...options, stdout, stderr });
   } catch (error) {
-    (dependencies.stderr ?? console.error)(
-      `Prune failed: ${errorMessageText(error)}`,
-    );
+    stderr(`Prune failed: ${errorMessageText(error)}`);
     return 1;
   }
 }

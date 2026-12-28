@@ -15,7 +15,7 @@ export const contains = (parent: string, path: string) =>
   path === parent || path.startsWith(parent + sep);
 
 // Allocated bytes (`st_blocks * 512`) of a tree, a hard-linked file counted once across `seen`. A path that vanished or
-// cannot be read adds nothing: the figure is an estimate, and the removal reports what it could not remove.
+// cannot be read adds nothing: the figure is approximate, and the removal reports what it could not remove.
 export async function allocatedBytes(path: string, seen: Set<string>) {
   const stats = await lstat(path).catch(() => undefined);
   if (!stats) return 0;
@@ -39,7 +39,10 @@ async function removeTree(path: string, device: number): Promise<void> {
     throw new Error("crosses a filesystem boundary; left in place");
   if (!stats.isDirectory()) return unlink(path);
   const opened = (stats.mode & OWNER_ACCESS) !== OWNER_ACCESS;
-  if (opened) await chmod(path, stats.mode | OWNER_ACCESS);
+  // A refused mode change is not final: another user's empty directory can still be removed, so the listing and the
+  // removal below decide.
+  if (opened)
+    await chmod(path, stats.mode | OWNER_ACCESS).catch(() => undefined);
   try {
     for (const name of await readdir(path))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.

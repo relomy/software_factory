@@ -307,7 +307,7 @@ test("counts nothing for a run skipped after one of its checkouts was already wa
       const result = await prune(state, ["--dry-run"]);
       assert.match(result.text, /runtime\/alpha skipped: error: .*EACCES/u);
       assert.doesNotMatch(result.text, /skipped: dirty/u);
-      assert.match(result.text, /would free at most 0 bytes/u);
+      assert.match(result.text, /would free about 0 bytes/u);
     } finally {
       await chmod(unreadable, 0o700);
     }

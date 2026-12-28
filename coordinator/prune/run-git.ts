@@ -1,7 +1,7 @@
 // What `prune` asks git about a run repository: its worktrees, whether they are clean, and which dependency directories
-// in them git ignores with nothing tracked beneath and no repository inside. Private to `prune.ts`; it reads git and the
-// disk and removes nothing.
-import { readdir, realpath } from "node:fs/promises";
+// in them git ignores with nothing tracked beneath, no repository inside, every directory inside them listable, and a
+// parent the owner can change. Private to `prune.ts`; it reads git and the disk and removes nothing.
+import { access, constants, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
@@ -156,6 +156,13 @@ async function listable(directory: string): Promise<Dirent[] | undefined> {
   }
 }
 
+// Whether entries of the directory can be removed: the owner's write and search permission, as the process has it.
+const changeable = (directory: string) =>
+  access(directory, constants.W_OK | constants.X_OK).then(
+    () => true,
+    () => false,
+  );
+
 // A case-insensitive disk opens `.GIT` as `.git`; on any disk the name is taken for a repository.
 const isGitEntry = (name: string) => name.toLowerCase() === ".git";
 
@@ -176,6 +183,18 @@ async function repositoryHold(
   return undefined;
 }
 
+/** Why a dependency directory stays, and what a person does to release it. */
+export interface Hold {
+  reason: string;
+  remedy: string;
+}
+
+export const holdReasonText = (holds: Hold[]) =>
+  holds.map((hold) => hold.reason).join(", ");
+
+export const holdRemedies = (holds: Hold[]) =>
+  [...new Set(holds.map((hold) => hold.remedy))].join("; ");
+
 /**
  * The dependency directories of one checkout that can go (`found`). Another worktree or a nested repository (a `.git`
  * entry) is not walked, as this checkout's git says nothing of its files. A directory that may hold one is not removed
@@ -183,7 +202,7 @@ async function repositoryHold(
  */
 export async function findDependencyDirectories(root: string) {
   const found: string[] = [];
-  const held: string[] = [];
+  const held: Hold[] = [];
   const walk = async (directory: string) => {
     const entries: Dirent[] = await readdir(directory, { withFileTypes: true });
     if (directory !== root && entries.some((entry) => isGitEntry(entry.name)))
@@ -197,10 +216,26 @@ export async function findDependencyDirectories(root: string) {
         if (await removableByGit(root, relative(root, path))) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
           const hold = isLink ? undefined : await repositoryHold(path);
-          if (hold === undefined) found.push(path);
-          else if (hold.unlisted === undefined)
-            held.push(`${path} holds a git repository`);
-          else held.push(`${hold.unlisted} cannot be listed`);
+          // Removing the directory changes its parent, which prune does not own and does not open up.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
+          const parentOpen = await changeable(directory);
+          // Both reasons are reported: one does not hide the other until the first is cleared.
+          if (hold?.unlisted !== undefined)
+            held.push({
+              reason: `${hold.unlisted} cannot be listed`,
+              remedy: `check ${hold.unlisted} for work worth keeping, then \`chmod u+rwx\` it`,
+            });
+          else if (hold !== undefined)
+            held.push({
+              reason: `${path} holds a git repository`,
+              remedy: `check the repository in ${path} for work worth keeping, then move or remove it`,
+            });
+          if (!parentOpen)
+            held.push({
+              reason: `${directory} is read-only, so ${path} cannot be removed`,
+              remedy: `restore write permission to ${directory}`,
+            });
+          if (hold === undefined && parentOpen) found.push(path);
           continue;
         }
       }

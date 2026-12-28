@@ -19,7 +19,7 @@ import {
   withPruneState,
 } from "./prune-fixture.ts";
 
-test("a dry run prints each path and the run line, removes nothing and labels allocated bytes an upper bound", () =>
+test("a dry run prints each path and the run line, removes nothing and labels allocated bytes approximate", () =>
   withPruneState(async (state) => {
     const run = await addRun(state, { task: "alpha" });
     const cache = await addCache(state, "alpha");
@@ -37,7 +37,7 @@ test("a dry run prints each path and the run line, removes nothing and labels al
     ])
       assert.ok(result.out.includes(`  ${path}`), result.text);
     assert.match(result.text, /runs: total 1, would prune 1/u);
-    assert.match(result.text, /upper bound/u);
+    assert.match(result.text, /approximate/u);
     assert.deepEqual(await snapshot(state.stateDirectory), before);
   }));
 
@@ -46,7 +46,7 @@ test("a real run reports the free-space difference, not the dry-run estimate", (
     await addRun(state, { task: "alpha" });
     await addCache(state, "alpha");
     const dry = await prune(state, ["--dry-run"]);
-    const estimate = /at most (\d+) bytes/u.exec(dry.text)?.[1];
+    const estimate = /free about (\d+) bytes/u.exec(dry.text)?.[1];
     assert.ok(estimate);
     const free = [1_000_000, 1_777_000];
     const result = await prune(state, [], {
