@@ -201,13 +201,12 @@ async function runCli(args: string[], deps: Deps) {
 
 const savedReview = async (
   canonical: string,
-): Promise<Record<string, unknown> & { activity: Record<string, unknown> }> => {
+): Promise<Record<string, unknown>> => {
   const saved = readJson(
     await readFile(join(canonical, "review-7.json"), "utf8"),
   );
   assert.ok(isRecord(saved));
-  assert.ok(isRecord(saved.activity));
-  return { ...saved, activity: saved.activity };
+  return saved;
 };
 
 test("a PR review with an explicit --source-issue labels the pull request and keeps the issue as its association", () =>
@@ -216,6 +215,7 @@ test("a PR review with an explicit --source-issue labels the pull request and ke
     assert.equal(out.thrown, undefined);
     assert.notEqual(out.code, 0, "the review ends checks-failed");
     const saved = await savedReview(canonical);
+    assert.ok(isRecord(saved.activity));
     assert.deepEqual(saved.sourceAssociation, { repo: "o/r", issue: 12 });
     assert.equal(saved.activity.policy, "enabled");
     assert.ok(isRecord(saved.activity.sync));
@@ -240,6 +240,7 @@ test("a PR review without a source issue labels the pull request: it is not skip
     assert.equal(out.thrown, undefined);
     assert.doesNotMatch(out.err.join("\n"), /missing-association/);
     const saved = await savedReview(canonical);
+    assert.ok(isRecord(saved.activity));
     assert.equal(saved.sourceAssociation, undefined);
     assert.equal(saved.activity.policy, "enabled");
     assert.deepEqual(saved.activityTarget, {
@@ -252,7 +253,9 @@ test("a PR review without a source issue labels the pull request: it is not skip
       [...new Set(tracker.calls.map((call) => call.issue))],
       [7],
     );
-    const summary = readJson(String(out.out[0]));
+    const [line] = out.out;
+    assert.ok(line !== undefined);
+    const summary = readJson(line);
     assert.ok(isRecord(summary));
     assert.ok(isRecord(summary.activity));
     assert.deepEqual(summary.activity.target, {

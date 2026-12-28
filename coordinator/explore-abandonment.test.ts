@@ -95,11 +95,12 @@ const eventsOf = (state: State): unknown[] => {
   return events;
 };
 
-const isAbandonment = (event: unknown) =>
-  isRecord(event) && event.type === "operator-abandoned";
-
 const abandonEvent = (state: State) =>
-  recordOf(eventsOf(state).find(isAbandonment));
+  recordOf(
+    eventsOf(state).find(
+      (event) => isRecord(event) && event.type === "operator-abandoned",
+    ),
+  );
 
 test("a crashed Explore is abandoned locally with no label change and no rewrite of its end facts", () =>
   withExploreFixture(async (fixture) => {
@@ -200,7 +201,9 @@ const evidenceRefusals: Record<string, (state: State) => void> = {
   },
   "an abandonment that predates the current attempt": (state) => {
     const events = eventsOf(state);
-    const index = events.findIndex(isAbandonment);
+    const index = events.findIndex(
+      (event) => isRecord(event) && event.type === "operator-abandoned",
+    );
     const [event] = events.splice(index, 1);
     events.unshift(event);
   },

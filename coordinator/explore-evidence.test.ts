@@ -137,12 +137,11 @@ test("Explore rejects reports that omit baseline, experiment conditions or mater
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
     await t.test(field, async (subtest) => {
       const f = await exploreFixture(subtest);
-      const first: Record<string, unknown> = { ...experiment };
-      const output: Record<string, unknown> = {
-        ...report,
-        experiments: [first],
-      };
-      if (["observed", "artifacts"].includes(field)) delete first[field];
+      const output: Record<string, unknown> & {
+        experiments: [Record<string, unknown>];
+      } = { ...report, experiments: [{ ...experiment }] };
+      if (["observed", "artifacts"].includes(field))
+        delete output.experiments[0][field];
       else delete output[field];
       f.dependencies.createPhaseRunner = async () => ({
         run: async () => output,
