@@ -367,26 +367,8 @@
   "coordinator/engine-resume-corrections.test.mjs": {
     "typescript-only": 1
   },
-  "coordinator/engine-retry-storage.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-retry.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-run-evidence.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-run-records.test.mjs": {
-    "typescript-only": 1
-  },
   "coordinator/engine-run-repository-fixtures.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/engine-run-repository-publication.test.mjs": {
-    "typescript-only": 1
-  },
-  "coordinator/engine-source-git.test.mjs": {
-    "typescript-only": 1
   },
   "coordinator/engine.test.mjs": {
     "typescript-only": 1

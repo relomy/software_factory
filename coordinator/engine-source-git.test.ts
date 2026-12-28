@@ -5,7 +5,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { runTask } from "./engine.ts";
 import { InvalidResultError } from "./invalid-result-error.ts";
-import { buildRunReport } from "./report.ts";
+import { buildRunReport, type RunReportState } from "./report.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 
 const implementedHead = "3".repeat(40);
@@ -15,7 +16,39 @@ const checkFailure = {
   findings: ["check-01 exited with code 1"],
 };
 
-function invalidResult(phase, head) {
+interface GuardContext {
+  baseline?: boolean;
+  head?: string;
+}
+interface NotesContext {
+  recordSourceGitNotes(notes: unknown): unknown;
+}
+
+// A saved run read back as JSON, checked before the report reads it.
+const isReportState = (
+  value: unknown,
+): value is RunReportState & Record<string, unknown> =>
+  isRecord(value) &&
+  typeof value.taskId === "string" &&
+  Array.isArray(value.history);
+
+// The saved run file of the pilot task.
+const readSaved = async (stateDirectory: string) => {
+  const saved = readJson(
+    await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
+  );
+  assert.ok(isReportState(saved));
+  return saved;
+};
+
+// The saved run's full source git diff, which the run evidence stores.
+const readDiff = async (stateDirectory: string, path: string) => {
+  const diff = readJson(await readFile(join(stateDirectory, path), "utf8"));
+  assert.ok(isRecord(diff));
+  return diff;
+};
+
+function invalidResult(phase: string, head: string) {
   return new InvalidResultError({
     phase,
     turns: [{ kind: "invalid", error: "invalid JSON", blocks: ["{"] }],
@@ -29,7 +62,7 @@ const guardedChecksCases = [
   {
     stage: "baseline checks",
     expectedCalls: ["implementation", "checks", "baseline"],
-    run(phase, context, guardError) {
+    run(phase: string, context: GuardContext, guardError: Error) {
       if (phase === "implementation") return implemented(implementedHead);
       assert.equal(phase, "checks");
       if (context.baseline) throw guardError;
@@ -39,7 +72,7 @@ const guardedChecksCases = [
   {
     stage: "checks on the kept implementation head",
     expectedCalls: ["implementation", "checks"],
-    run(phase, context, guardError) {
+    run(phase: string, context: GuardContext, guardError: Error) {
       if (phase === "implementation")
         throw invalidResult(phase, implementedHead);
       assert.equal(phase, "checks");
@@ -56,7 +89,7 @@ const guardedChecksCases = [
       "correction",
       "checks",
     ],
-    run(phase, context, guardError) {
+    run(phase: string, context: GuardContext, guardError: Error) {
       if (phase === "implementation") return implemented(implementedHead);
       if (phase === "correction") throw invalidResult(phase, correctedHead);
       assert.equal(phase, "checks");
@@ -77,8 +110,8 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
     const guardError = Object.assign(new Error("source git data changed"), {
       sourceGitChanges: changes,
     });
-    const calls = [];
-    const publicationCalls = [];
+    const calls: string[] = [];
+    const publicationCalls: (string | symbol)[] = [];
     const unexpectedPublication = new Proxy(
       {},
       {
@@ -94,7 +127,7 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
       runTask(
         task,
         {
-          async run(phase, context) {
+          async run(phase: string, context: GuardContext) {
             calls.push(context.baseline ? "baseline" : phase);
             return run(phase, context, guardError);
           },
@@ -110,16 +143,13 @@ for (const { stage, expectedCalls, run } of guardedChecksCases) {
       ),
       (error) => error === guardError,
     );
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
-    );
+    const saved = await readSaved(stateDirectory);
     assert.equal(saved.status, "failed");
     assert.equal(saved.failedPhase, "checks");
     assert.deepEqual(saved.sourceGitChanges, changes.slice(0, 10));
+    assert.ok(saved.sourceGitDiff);
     assert.equal(saved.sourceGitDiff.lines, changes.length);
-    const diff = JSON.parse(
-      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8"),
-    );
+    const diff = await readDiff(stateDirectory, saved.sourceGitDiff.path);
     assert.deepEqual(diff.changes, changes);
     assert.deepEqual(calls, expectedCalls);
     assert.deepEqual(publicationCalls, []);
@@ -147,9 +177,7 @@ test("a source git change ends the run failed with the diff in state and report"
       ),
       /source git data changed/,
     );
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
-    );
+    const saved = await readSaved(stateDirectory);
     assert.equal(saved.status, "failed");
     assert.deepEqual(saved.sourceGitChanges, changes);
     assert.match(
@@ -171,7 +199,7 @@ test("informational source git notes are recorded in state and the report withou
       runTask(
         task,
         {
-          async run(phase, context) {
+          async run(phase: string, context: NotesContext) {
             await context.recordSourceGitNotes([note]);
             throw new Error("later failure");
           },
@@ -181,9 +209,7 @@ test("informational source git notes are recorded in state and the report withou
       ),
       /later failure/,
     );
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
-    );
+    const saved = await readSaved(stateDirectory);
     assert.deepEqual(saved.sourceGitInformational, [note]);
     assert.equal(saved.sourceGitChanges, undefined);
     assert.match(
@@ -219,24 +245,23 @@ test("a source git change set longer than the preview is stored in full as run e
       ),
       /source git data changed/,
     );
-    const saved = JSON.parse(
-      await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
-    );
+    const saved = await readSaved(stateDirectory);
     assert.deepEqual(saved.sourceGitChanges, changes.slice(0, 10));
+    assert.ok(saved.sourceGitDiff);
     assert.equal(saved.sourceGitDiff.lines, 25);
-    const stored = JSON.parse(
-      await readFile(join(stateDirectory, saved.sourceGitDiff.path), "utf8"),
-    );
+    const stored = await readDiff(stateDirectory, saved.sourceGitDiff.path);
+    const diffPath = saved.sourceGitDiff.path;
     assert.deepEqual(stored.changes, changes);
     // The failed phase lists it with its other evidence, which the CLI prints.
+    const last = saved.history?.at(-1);
+    assert.ok(isRecord(last));
+    assert.ok(Array.isArray(last.evidence));
     assert.ok(
-      saved.history
-        .at(-1)
-        .evidence.some((item) => item.path === saved.sourceGitDiff.path),
+      last.evidence.some((item) => isRecord(item) && item.path === diffPath),
     );
     const report = buildRunReport(saved);
     assert.match(report, /15 more lines/);
-    assert.match(report, new RegExp(saved.sourceGitDiff.path));
+    assert.match(report, new RegExp(diffPath));
     assert.doesNotMatch(report, /refs\/tags\/t24/);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
