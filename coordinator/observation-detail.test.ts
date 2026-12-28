@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createObserver, traceIdForRun } from "./observation.ts";
-import type { Envelope, Span } from "./observation-fixture.ts";
+import type {
+  Envelope,
+  ForeignFieldsObserver,
+  Span,
+} from "./observation-fixture.ts";
 
 const RUN_ID = "11111111-1111-4111-8111-111111111111";
 const facts = {
@@ -24,7 +28,7 @@ const metadata = (span: Span | undefined) =>
   );
 const collect = () => {
   const bodies: Envelope[] = [];
-  const observer = createObserver({
+  const observer: ForeignFieldsObserver = createObserver({
     send: async (body: unknown) => bodies.push(body as Envelope),
   });
   return { bodies, observer };
@@ -110,7 +114,6 @@ test("detail metadata admits only closed values and drops everything else", asyn
     action: "rm -rf PRIVATE-command",
     timing: "PRIVATE",
     exitCode: 999,
-    // @ts-expect-error -- the fixture carries a field the observer must drop
     command: "PRIVATE",
   });
   observer.detail({
@@ -118,7 +121,6 @@ test("detail metadata admits only closed values and drops everything else", asyn
     kind: "turn",
     sequence: 1,
     coverage: "PRIVATE",
-    // @ts-expect-error -- the fixture carries a field the observer must drop
     output: "PRIVATE",
   });
   await observer.flush();

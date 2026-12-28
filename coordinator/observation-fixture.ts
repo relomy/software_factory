@@ -1,5 +1,7 @@
 // Shared fixture of the observation tests: valid lifecycle facts, the spans of delivered envelopes and a span's
-// metadata, with the shapes the tests read of delivered envelopes and of saved runs. Not a test file.
+// metadata, with the shapes the tests read of delivered envelopes and of saved runs, and the observer as fixtures with
+// foreign fields call it. Not a test file.
+import type { ObservationFacts } from "./observation.ts";
 
 /** An OTLP span as the observer delivers it, as far as these tests read it. */
 export interface Span {
@@ -19,6 +21,23 @@ export interface Span {
 /** One envelope the observer delivers: a resource with one scope of spans. */
 export interface Envelope {
   resourceSpans: [{ resource: unknown; scopeSpans: [{ spans: Span[] }] }];
+}
+
+/** Fields no observer knows, which the fixtures pass to show that it drops them. */
+interface ForeignFields {
+  command?: string;
+  error?: string;
+  input?: string;
+  output?: string;
+  secret?: string;
+}
+
+/** An observer as those fixtures call it. Production callers keep the closed `ObservationFacts`. */
+export interface ForeignFieldsObserver {
+  run(facts: ObservationFacts): void;
+  attempt(facts: ObservationFacts & ForeignFields): void;
+  detail(facts: ObservationFacts & ForeignFields): void;
+  flush(): Promise<void>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
