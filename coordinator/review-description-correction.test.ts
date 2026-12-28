@@ -18,6 +18,7 @@ import {
   type Call,
 } from "./publication-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import type { ReviewFinding } from "./review-findings.ts";
 
 const OLD = "## Summary\nOld claim.\n\n## Evidence\nE\n\n## Merge Danger\nD";
 const NEW =
@@ -51,6 +52,7 @@ async function corrected({
   factoryOwned = true,
   readable = true,
   keep = false,
+  findings,
 }: {
   work: string;
   atStart: string;
@@ -58,6 +60,8 @@ async function corrected({
   factoryOwned?: boolean;
   readable?: boolean;
   keep?: boolean;
+  // The review's saved findings; given, the review is saved as a pull request review's.
+  findings?: ReviewFinding[];
 }) {
   const main = git(work, "rev-parse", "main");
   git(work, "checkout", "-q", "-b", "factory/issue-8");
@@ -88,25 +92,27 @@ async function corrected({
     },
   };
   const { task, state } = reviewable(fixed, { startingCommit: main });
+  const saved = {
+    ...state,
+    prBody: NEW,
+    prEditRequired: !keep,
+    ...(findings ? { reviewPrReview: true, reviewFindings: findings } : {}),
+    publication: { branch: "factory/issue-8", commit: first, pullRequest },
+    pullRequestReview: {
+      factoryOwned,
+      targetBranch: "main",
+      mergeBase: main,
+      head: first,
+    },
+  };
   await completeReview({
     publication: { git: publisher, tracker, closes: "#8" },
     task,
-    state: {
-      ...state,
-      prBody: NEW,
-      prEditRequired: !keep,
-      publication: { branch: "factory/issue-8", commit: first, pullRequest },
-      pullRequestReview: {
-        factoryOwned,
-        targetBranch: "main",
-        mergeBase: main,
-        head: first,
-      },
-    },
+    state: saved,
   });
   const posted = calls.find(([kind]) => kind === "comment")?.[1];
   assert.ok(isRecord(posted) && typeof posted.body === "string");
-  return { body: bodies.at(0), comment: posted.body, fixed };
+  return { body: bodies.at(0), comment: posted.body, fixed, saved };
 }
 
 test("a correction replaces the text and the hash together, keeping the footer and the superseded line", () =>
@@ -198,4 +204,64 @@ test("a review with no correction keeps the text and the old hash", () =>
     assert.equal(isFactoryText(body), true);
     assert.doesNotMatch(comment, /corrected the pull request description/u);
     assert.doesNotMatch(comment, /not applied/u);
+  }));
+
+// A finding the fix turn fixed by correcting the description alone: no commit, and optional.
+const byDescription: ReviewFinding = {
+  axis: "spec",
+  title: "Wrong claim",
+  path: "a.ts",
+  line: 1,
+  body: "The description is wrong.",
+  severity: "optional",
+  disposition: "fixed",
+  confirmed: true,
+};
+const byCommit: ReviewFinding = {
+  ...byDescription,
+  title: "Wrong code",
+  commit: "abc1234",
+};
+
+// The saved findings and the comment of a review whose correction was not applied, and the reason it must give.
+const notApplied = (
+  run: { readable?: boolean; atWrite?: string },
+  reason: RegExp,
+) =>
+  environment(async ({ work }) => {
+    const { comment, saved } = await corrected({
+      work,
+      atStart: factoryBody(),
+      findings: [byDescription, byCommit],
+      ...run,
+    });
+    const [described, committed] = saved.reviewFindings ?? [];
+    assert.equal(described?.disposition, "unresolved");
+    assert.match(described?.reason ?? "", reason);
+    assert.equal(described?.severity, "optional");
+    assert.equal(committed?.disposition, "fixed");
+    assert.doesNotMatch(comment, /Fixed by the review:\*\*\n- Wrong claim/u);
+    assert.match(
+      comment,
+      /Fixed by the review:\*\*\n- Wrong code \(a\.ts:1\)/u,
+    );
+  });
+
+test("a live body that cannot be read leaves the finding the correction fixed unresolved", () =>
+  notApplied({ readable: false }, /could not be read again/u));
+
+test("an edit made while the review ran leaves the finding the correction fixed unresolved", () =>
+  notApplied(
+    { atWrite: factoryBody().replace("Old claim.", "A person's edit.") },
+    /changed while the review ran/u,
+  ));
+
+test("a correction that is applied leaves the finding it fixed fixed", () =>
+  environment(async ({ work }) => {
+    const { saved } = await corrected({
+      work,
+      atStart: factoryBody(),
+      findings: [byDescription],
+    });
+    assert.equal(saved.reviewFindings?.[0]?.disposition, "fixed");
   }));

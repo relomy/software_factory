@@ -220,6 +220,42 @@ function reportLocation(
 const CORRECTED_NOTE = "The review corrected the pull request description.";
 const NOT_APPLIED_NOTE =
   "The review's corrected pull request description was not applied, and the old text stays: ";
+const UNREADABLE_REASON =
+  "the pull request could not be read again just before the write.";
+const CHANGED_REASON =
+  "its text changed while the review ran, or its footer no longer carries the factory's hash of it.";
+
+// What the comment says of a description the review corrected, and, when the correction was not applied, why: a finding
+// the correction alone fixed then stands unresolved (see `leaveUnresolved`).
+function descriptionOutcome({
+  correcting,
+  corrects,
+  live,
+}: {
+  correcting: boolean;
+  corrects: boolean;
+  live: string | undefined;
+}): { note?: string; notApplied?: string } {
+  if (!correcting) return {};
+  if (corrects) return { note: CORRECTED_NOTE };
+  const notApplied = live === undefined ? UNREADABLE_REASON : CHANGED_REASON;
+  return { note: `${NOT_APPLIED_NOTE}${notApplied}`, notApplied };
+}
+
+// The finding the fix turn fixed by correcting the description alone (it names no commit) is not fixed when the text
+// stays: it stands unresolved with the reason, as a finding the fix turn could not fix does. It is optional, so it never
+// holds the pull request.
+function leaveUnresolved(state: ReviewState, notApplied: string) {
+  state.reviewFindings = state.reviewFindings?.map((finding) =>
+    finding.disposition === "fixed" && !finding.commit
+      ? {
+          ...finding,
+          disposition: "unresolved",
+          reason: `The corrected pull request description was not applied: ${notApplied}`,
+        }
+      : finding,
+  );
+}
 
 // Update the reviewed branch under its lease before editing, commenting or marking ready.
 export async function completeReview({
@@ -303,6 +339,7 @@ export async function completeReview({
       })
     : { blockFailed: false };
   const { blockFailed } = written;
+  if (written.notApplied) leaveUnresolved(state, written.notApplied);
   // Before the comment, so the comment's "stays a draft" is true when it is posted.
   const heldPullRequest = convertToDraft
     ? await tracker.markDraft!({ pullRequest: published.pullRequest })
@@ -384,7 +421,11 @@ async function writeReviewBody({
   beforeNote: string | undefined;
   // The screenshots could not be published: the body is left as it is, unless the footer needs its edit anyway.
   publishFailed: boolean;
-}): Promise<{ blockFailed: boolean; descriptionNote?: string }> {
+}): Promise<{
+  blockFailed: boolean;
+  descriptionNote?: string;
+  notApplied?: string;
+}> {
   const { tracker } = publication;
   if (publishFailed && !editRequired) return { blockFailed: false };
   // Read again immediately before writing, so a human's edit during the review is not overwritten.
@@ -437,14 +478,14 @@ async function writeReviewBody({
   const body = writesText || own ? withTextHash(placed) : placed;
   const write = () =>
     tracker.updatePullRequest!({ pullRequest: published.pullRequest, body });
-  const descriptionNote = correcting
-    ? corrects
-      ? CORRECTED_NOTE
-      : `${NOT_APPLIED_NOTE}${live === undefined ? "the pull request could not be read again just before the write." : "its text changed while the review ran, or its footer no longer carries the factory's hash of it."}`
-    : undefined;
+  const outcome = descriptionOutcome({ correcting, corrects, live });
   if (editRequired) {
     await write();
-    return { blockFailed: false, descriptionNote };
+    return {
+      blockFailed: false,
+      descriptionNote: outcome.note,
+      notApplied: outcome.notApplied,
+    };
   }
   if (body === live) return { blockFailed: false };
   try {
