@@ -24,10 +24,6 @@ type FinalizationRun = Pick<
 
 // The interrupt handlers belong to `runExploreCommand`, which keeps them until after the lease is released.
 export async function finalizeExplore(run: FinalizationRun) {
-  await finalizeRun(run);
-}
-
-async function finalizeRun(run: FinalizationRun) {
   const {
     state,
     progress,
