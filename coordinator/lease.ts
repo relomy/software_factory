@@ -199,7 +199,6 @@ export async function acquireLease(
   let waited = 0;
   let releasedRetries = 0;
   for (;;) {
-    wait.signal?.throwIfAborted();
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each attempt follows the wait before it.
       return await acquireOnce(stateDirectory, taskId, repository);
