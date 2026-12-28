@@ -74,8 +74,8 @@ export interface PruneDependencies {
 interface RunPlan {
   directory: string;
   skipped?: string;
-  /** Reasons the run's dependency output is kept (a repository inside, a directory that cannot be listed, a read-only parent); a run kept for its task's cache gets those of the run that holds it. */
-  held?: string[];
+  /** Why the run's dependency output is kept (a repository inside, an unlistable directory, a read-only parent); a run held by its task's cache gets the holder's. */
+  holdReasons?: string[];
   /** Skipped only because every record is a retry-eligible end: a retry starts a new run directory, so it keeps no cache. Only at the end of a run: `prune` holds the cache of a young unsuccessful run. */
   retired?: boolean;
   /** A record of the run is an unsuccessful end, selected by age: its task's inputs folder stays. */
@@ -189,7 +189,7 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
           plan.skipped = `cache held: ${skipped.directory} skipped`;
           plan.paths = [];
           // The directories that keep the other run are what keeps this one too.
-          if (skipped.held) plan.held = skipped.held;
+          if (skipped.holdReasons) plan.holdReasons = skipped.holdReasons;
           changed = true;
         }
     }
@@ -361,11 +361,11 @@ async function selectRun(
           other.runRepository?.taskRef,
           other.runRepository?.currentHead,
         );
-    const held: string[] = [];
+    const holdReasons: string[] = [];
     for (const root of roots) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
       const directories = await findDependencyDirectories(root);
-      held.push(...directories.held);
+      holdReasons.push(...directories.held);
       const { found } = directories;
       // A worktree left under a kept folder such as `tmp/` is passed over: the keep list would refuse its removal.
       for (const path of found.filter((item) => !keptPath(item, runReal))) {
@@ -374,10 +374,10 @@ async function selectRun(
       }
     }
     // The dependency directories and the task's cache go together, so one that stays keeps them all.
-    if (held.length > 0) {
+    if (holdReasons.length > 0) {
       plan.paths = [];
-      plan.held = held;
-      return held.join(", ");
+      plan.holdReasons = holdReasons;
+      return holdReasons.join(", ");
     }
   } catch (error) {
     plan.paths = [];
@@ -434,8 +434,8 @@ async function removePlanPaths(
  * Removes the regenerable dependency output of one run that has just ended, and its task's cache, by `prune`'s rules:
  * the same selection (`planRecordedRuns`, `pairCaches`) and removal (`removePlanPaths`), from the task's own saved state
  * and archive, with no directory scan. A run `prune` would skip, or whose cache it would hold back, removes nothing; only
- * this run's paths go. A failed removal is logged to `stderr` and never thrown. A run kept for a directory that cannot be
- * removed or listed (its own, or another run's of the task) is logged there as `Kept run output of ...`, with the way out.
+ * this run's paths go. A failed removal is logged to `stderr` and never thrown. A run kept for such a directory (its own
+ * or its task's) is logged there as `Kept run output of ...`.
  */
 export async function pruneFinishedRun({
   stateDirectory,
@@ -463,9 +463,9 @@ export async function pruneFinishedRun({
     if (!plan) return;
     if (!plan.skipped) await pairCaches(join(directory, "cache"), byRecord);
     if (plan.skipped) {
-      if (plan.held)
+      if (plan.holdReasons)
         stderr(
-          `Kept run output of ${run}: ${plan.held.join(", ")}. Check the directory for work worth keeping, then \`chmod u+rwx\` it (see the coordinator README, "What is removed").`,
+          `Kept run output of ${run}: ${plan.holdReasons.join(", ")}. Check the directory for work worth keeping, then \`chmod u+rwx\` it (see the coordinator README, "What is removed").`,
         );
       return;
     }
