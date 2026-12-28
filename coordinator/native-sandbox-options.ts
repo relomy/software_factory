@@ -143,10 +143,10 @@ export function nativeSandboxOptions({
       ...(hostTemp ? [{ hostPath: "/tmp", sandboxPath: "/tmp" }] : []),
       // A child with a scrubbed PATH runs the /usr/bin/git xcrun shim, which prints cache-write errors
       // under Seatbelt unless the host's already-populated cache file is readable. Read-only, never written.
-      // Kept on both sandboxes: one file, no secrets, and model-phase git with a scrubbed PATH needs it too.
+      // Kept on every sandbox: one file, no secrets, and model-phase git with a scrubbed PATH needs it too.
       // Observed: uv's ancestor workspace discovery reads the checkout root's pyproject.toml from the nested worktree.
       // The source checkout's HEAD, packed-refs and description: the task never writes them, and a write there
-      // can redirect or break the operator's checkout. Both sandboxes, since checks run model-authored code.
+      // can redirect or break the operator's checkout. Every sandbox, since checks run model-authored code.
       ...sourceGitMounts,
       // Images of the issue, outside the worktree and the writable runtime directory, so the agent can read them
       // and nothing it does can change them or publish them as evidence.

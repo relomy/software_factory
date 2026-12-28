@@ -1,8 +1,8 @@
 # Software Factory
 
-Coordinates implementation, review and explore runs against a source repository's issues. Each run uses Sandcastle with Seatbelt and Codex on macOS, and publishes through `gh` host-side. Humans keep merge and deploy control.
+Coordinates implementation, review and explore runs against a source repository's issues. Each run uses Sandcastle with Seatbelt on macOS, with Claude (the default) or Codex as the model, and publishes through `gh` host-side. Humans keep merge and deploy control.
 
-Status: `run --task`, `run --issue`, `run --review-pr` and `explore` work live from `coordinator/cli.ts`. Label triggers (`agent:*`), polling, merge and deploy are not wired.
+Status: `run`, `review`, `explore` and `update-branch` work live from `coordinator/cli.ts`, and the `agent:implement`, `agent:explore`, `agent:review` and `agent:update-branch` labels start them. Polling, merge and deploy are not wired.
 
 ## Quick start
 
@@ -39,7 +39,7 @@ Put the pinned standalone pnpm on `PATH` ([the pnpm pin](coordinator/README.md#t
 ## Layout
 
 - `coordinator/`: the CLI, engine, adapters and their tests; `prompts/` holds the runtime prompts.
-- `scripts/`: CI helpers and the commit-msg hook test.
+- `scripts/`: repository tooling, such as the lint ratchet, unit test runner, mutation gate, onboarding and CI helpers, and the code the factory_ops receiver runs.
 - `docs/`: documentation indexed above.
 - `.github/workflows/`: CI (hosted Linux and macOS), mutation and forwarder workflows.
 

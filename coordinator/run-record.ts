@@ -1,7 +1,8 @@
-// The run record: what an ended Implement, Review or Explore run did, as closed, versioned facts composed from the saved
-// record only (GLOSSARY.md "Run record"). It is a fenced JSON block in the ended-run report comment (the Explore report
-// comment for Explore) and the `runRecord` of the CLI summary; the factory_ops receiver exposes it as a job output
-// (relomy/factory_ops#148). Every value is a number, a boolean or a string that
+// The run record: what an ended Implement, Review, Explore or `update-branch` run did, as closed, versioned facts composed
+// from the saved record only (GLOSSARY.md "Run record"). An Implement, Review or Explore run puts it in the `runRecord` of
+// the CLI summary and, unless it is a review replay, in a fenced JSON block in the ended-run report comment (the Explore
+// report comment for Explore). The factory_ops receiver exposes it as a job output (relomy/factory_ops#148), the only
+// place an `update-branch` record goes. Every value is a number, a boolean or a string that
 // matched a closed pattern: no model text, error string, path or check output can enter it, so no issue comment or model
 // summary can forge or alter one.
 import { UPDATE_BRANCH_OUTCOMES, executionRun } from "./execution-run.ts";

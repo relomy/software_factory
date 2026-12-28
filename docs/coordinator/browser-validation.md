@@ -45,7 +45,7 @@ The runner lists the changed paths with `git diff --name-only --no-renames` from
 
 A match cannot be waived:
 
-- A `reviewed` result that has no screenshot retention would keep (see [Evidence](#evidence)) is sent back once, in the same session, as the phase's [Correction turn](run-lifecycle.md#continuation-after-a-missing-result). The message names the matched paths, the capture default and the screenshot directory, and asks for the whole result again. A `blocked` or `question` result is not sent back: `blocked` stays the answer for a browser or app that does not run.
+- A `reviewed` result that has no screenshot retention would keep (see [Evidence](#evidence)) is sent back once, in the same session, as the phase's [Correction turn](run-lifecycle.md#the-correction-turn). The message names the matched paths, the capture default and the screenshot directory, and asks for the whole result again. A `blocked` or `question` result is not sent back: `blocked` stays the answer for a browser or app that does not run.
 - A pull request text or invalid-result problem takes that one turn first, and the screenshots are then not asked for.
 - A reply to that turn that cannot be used (no readable result, or unusable pull request text) is discarded, and the first result stands.
 - If a `reviewed` review still has no screenshots, the run ends `human-review`, not `failed` or `blocked`, and the review comment opens with the coordinator's unmet visual evidence note, above the handoff tier and the review summary. The note names the matched paths, says no screenshots were retained and whether a Correction turn was spent on them, and if so whether its reply was unusable. A `blocked` or `question` result gets no note. The review summary and details are posted as the reviewer wrote them. To run the review again, apply `agent:review` again.
@@ -109,7 +109,7 @@ When a run of any type ends, after its sandboxes close, the coordinator also swe
 
 ## Tests
 
-The unit tests use fake sandboxes and run everywhere, everywhere. `coordinator/browser-inline-review.test.ts` and `coordinator/browser-entry-startup.test.ts` make whole runs through the CLI. Fake sandboxes are not evidence of what Seatbelt allows. These use real Sandcastle and Seatbelt with no model and no credential, and skip with a reason where they cannot run:
+The unit tests use fake sandboxes and run everywhere. `coordinator/browser-inline-review.test.ts` and `coordinator/browser-entry-startup.test.ts` make whole runs through the CLI. Fake sandboxes are not evidence of what Seatbelt allows. These use real Sandcastle and Seatbelt with no model and no credential, and skip with a reason where they cannot run:
 
 | Test                                          | Covers                                                                                                                                                                                       | Needs                                                |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |

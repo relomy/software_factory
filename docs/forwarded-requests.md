@@ -4,8 +4,8 @@ A served repository, this one included, forwards a request label by calling the 
 Factory dispatch workflow, `factory.yml`, in `relomy/factory_ops`
 ([its doc](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)).
 Every
-served repository may forward every operation: `implement` and `explore` with the label on an issue, `review` with the label on a pull
-request, each as `agent:<operation>`. A served repository is one the
+served repository may forward every operation: `implement` and `explore` with the label on an issue, `review` and `update-branch` with
+the label on a pull request, each as `agent:<operation>`. A served repository is one the
 `relomy-factory` App is installed on whose default branch holds a valid
 `.factory.json`
 ([ADR 0015](adr/0015-served-repositories-are-opted-in-by-app-installation-and-factory-json.md)).
@@ -53,8 +53,8 @@ and no others:
 | Input            | Required | Value                                                                                                                                                                            |
 | ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `target_repo`    | yes      | The served repository, `<owner>/<repo>`                                                                                                                                          |
-| `operation`      | yes      | `implement`, `explore` or `review`                                                                                                                                               |
-| `number`         | yes      | The issue number, or for `review` the pull request number, in `target_repo`                                                                                                      |
+| `operation`      | yes      | `implement`, `explore`, `review` or `update-branch`                                                                                                                              |
+| `number`         | yes      | The issue number, or for `review` and `update-branch` the pull request number, in `target_repo`                                                                                  |
 | `label_event_id` | no       | The ID of the `labeled` [issue event](https://docs.github.com/en/rest/issues/events) for exactly that label; the coordinator also reads its time for the run record's queue wait |
 
 The receiver's job runs only on `refs/heads/main`, and only when `github.actor`
@@ -65,8 +65,8 @@ must also be an addition by `relomy`.
 The receiver verifies that the App exchange returned a token for exactly the
 source repository and uses that token to consume the label. The receiver
 confirms the target is open and is the kind its operation takes: an issue for
-`implement` and `explore`, a pull request for `review`. For `review` it also
-requires GitHub to report `target_repo` as both the head and base repository, so
+`implement` and `explore`, a pull request for `review` and `update-branch`. For
+those two it also requires GitHub to report `target_repo` as both the head and base repository, so
 a fork or deleted head repository is refused. It checks all of this again
 immediately before consuming the label. A request that fails these checks starts
 nothing and keeps its label; the job succeeds and its summary says so. The
@@ -121,9 +121,10 @@ owner credential with Actions write access to `relomy/factory_ops`. GitHub
 grants that permission at the repository level, including manual dispatch. Keep
 it in a Dashboard Actions secret. The App key stays on the runner.
 
-A Dashboard Review can use the browser. Provision it once on the runner
+A Dashboard Review, and the review inside a Dashboard implement run, use the
+browser. Provision it once on the runner
 ([browser validation](coordinator/browser-validation.md#provisioning));
-otherwise the review runs without it and says so.
+without it the run stops before its first phase.
 
 If preparation fails, fix the reported problem and reapply the label. If the
 coordinator refuses the run after the label is consumed, inspect its Actions
@@ -135,8 +136,8 @@ variables `FACTORY_APP_CLIENT_ID`, `FACTORY_APP_SLUG` and `FACTORY_APP_KEY_FILE`
 to the App's client ID, slug and absolute private key path on the runner.
 The receiver mints a token scoped to DK Results to fetch main, check the request
 and consume its label. For Implement and Explore, whose label is on an issue,
-the token has Contents read and Issues write. For Review, whose label is on a
-pull request, it also has Pull requests write, which removing a pull request's
+the token has Contents read and Issues write. For Review and Update branch,
+whose label is on a pull request, it also has Pull requests write, which removing a pull request's
 label requires. The App's installation already grants that permission. The
 coordinator mints a fresh token scoped to DK Results with the operation's
 permissions in the table. A missing installation or `.factory.json` refuses the forwarded
@@ -163,7 +164,7 @@ credentials are in place.
 
 Apply `agent:implement` or `agent:explore` to an issue to request Implement or Explore. The [forwarder](forwarder.md) checks the request label because the operator and the writer credential can share an actor. Coordinator writes to `agent:in-progress` never match these requests.
 
-Apply `agent:review` to an open same-repository pull request to request Review. GitHub delivers pull request labels through `pull_request_target`, and issue labels through `issues`. Applying `agent:implement` or `agent:explore` to a pull request starts no factory operation. The forwarder runs from the default branch and sends the receiver only the repository, operation and number. The coordinator verifies any factory marker before starting Review. The factory's two reviews of a pull request differ: the one inside the implement run checks every point of the issue ([ADR 0021](adr/0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md)), and the automatic one (`--review-pr`) and one asked for with `agent:review` look for how the change could break ([ADR 0019](adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)). See [GitHub's workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target).
+Apply `agent:review` or `agent:update-branch` to an open same-repository pull request to request Review or Update branch. GitHub delivers pull request labels through `pull_request_target`, and issue labels through `issues`. Applying `agent:implement` or `agent:explore` to a pull request starts no factory operation. The forwarder runs from the default branch and sends the receiver only the repository, operation and number. The coordinator verifies any factory marker before starting Review. The factory's two reviews of a pull request differ: the one inside the implement run checks every point of the issue ([ADR 0021](adr/0021-the-implement-reviews-job-is-to-check-the-issue-in-short-turns.md)), and the automatic one (`--review-pr`) and one asked for with `agent:review` look for how the change could break ([ADR 0019](adr/0019-a-pull-request-review-is-prose-then-a-list-then-a-fix.md)). See [GitHub's workflow events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target).
 
 The receiver checks and consumes the label before it calls the coordinator ([Forwarded requests](#forwarded-requests)).
 

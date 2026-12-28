@@ -55,9 +55,9 @@ Patterns are globs matched against the whole repository path (`path.matchesGlob`
 
 ## Setup semantics
 
-`setup` runs in all three sandboxes (model, checks, baseline; see [sandbox-boundaries.md](sandbox-boundaries.md)). Explore runs it in its model sandbox only and never opens a checks or baseline sandbox ([explore.md](explore.md#setup)).
+`setup` runs in every sandbox a run opens: model, checks, baseline and, for a browser review, review (see [sandbox-boundaries.md](sandbox-boundaries.md)). Explore runs it in its model sandbox only and never opens a checks or baseline sandbox ([explore.md](explore.md#setup)).
 
-- When: in file order, one command at a time. In the model sandbox, right after it is created and before any model call. In every checks sandbox, before that attempt's check commands. In the baseline checks sandbox, before the baseline's check commands. A checks sandbox is created fresh for every checks attempt (including the final checks after the reviewer's commit), so setup re-runs against the current head, for example after a correction that fixes a lockfile. Empty or absent `setup` runs nothing.
+- When: in file order, one command at a time. In the model sandbox, right after it is created and before any model call. In every checks sandbox, before that attempt's check commands. In the baseline checks sandbox, before the baseline's check commands. In the review sandbox of a browser review, when it opens. A checks sandbox is created fresh for every checks attempt (including the final checks after the reviewer's commit), so setup re-runs against the current head, for example after a correction that fixes a lockfile. Empty or absent `setup` runs nothing.
 - Shared worktree: the model and checks sandboxes share the task workspace, so files setup writes there are visible to later commands in both. The baseline sandbox has its own worktree at the starting commit and gets its own setup run.
 - Idempotent: setup runs again in the same worktree for each checks attempt, so a second run on an already set-up tree must succeed.
 - Gitignored artifacts: a setup that leaves tracked or unignored changes in the new worktree is refused with a message saying so (a non-retryable failure; the worktree and branch are discarded). `node_modules` and `.venv` are normally ignored already.

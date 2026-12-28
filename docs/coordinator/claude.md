@@ -11,13 +11,12 @@ probe and the remaining real acceptance gates.
 ## Factory requests
 
 The [factory_ops receiver](https://github.com/relomy/factory_ops/blob/main/docs/factory-receiver.md)
-runs `implement`, `explore` and `review` on Claude by default, and any request
+runs `implement`, `explore`, `review` and `update-branch` on Claude by default, and any request
 whose footer names a Claude model. The token lives in a private file on the
 runner, provisioned as below, and the repository variable
 `FACTORY_CLAUDE_TOKEN_FILE`, which the receiver reads, holds its absolute path.
-Until the workflow runner moves to the factory user (relomy/factory_ops#99), the runner is the operator's account and the variable
-names the operator's token file. The move changes the variable to the factory
-user's token, `/Users/factory/.factory-claude-auth/token`, without a PR.
+The runner is the factory user, so the variable names that account's token
+file, `/Users/factory/.factory-claude-auth/token`.
 
 ## Private provisioning
 
@@ -60,8 +59,7 @@ The reader checks and reads the same open file descriptor, without following a
 final-component symlink. Path containment and parent checks assume trusted
 private directories and a trusted same-user environment; they do not prevent
 concurrent ancestor replacement.
-Sandcastle retains the same agent options for the single same-session result
-repair. Neither the secret nor its input path is saved in execution configuration.
+Sandcastle keeps the same agent options for every resumed turn. Neither the secret nor its input path is saved in execution configuration.
 For supported task recovery, supply the private token file again; the saved
 requested provider/model remains authoritative, and conflicting overrides refuse.
 Failed standalone PR-head reviews still require a fresh run.
@@ -128,7 +126,7 @@ prose. Existing mounted Codex credential hardening is outside #164.
 
 Native Claude host sessions are captured under the task diagnostics directory's
 `claude-sessions/` (0700, files 0600). Native capture/import/resume and
-provider-specific user-message lookup retain both repair turns' prompt/run
+provider-specific user-message lookup retain every resumed turn's prompt/run
 evidence. Requested aliases stay authoritative; resolved assistant-model evidence
 is optional and becomes unknown on missing, malformed or conflicting records.
 Personal sessions are never searched or removed.

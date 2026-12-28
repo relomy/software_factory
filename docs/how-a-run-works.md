@@ -8,21 +8,22 @@ For people. It shows which agents start fresh and which get another prompt in th
 
 ## Who remembers what
 
-| Step                           | Fresh or same?       | What it is given                                                |
-| ------------------------------ | -------------------- | --------------------------------------------------------------- |
-| **Exploring an issue**         |                      |                                                                 |
-| Explorer                       | 🔵 Fresh             | The issue, its discussion and some of what they link to         |
-| **Writing the change**         |                      |                                                                 |
-| Implementer                    | 🔵 Fresh             | The issue and its discussion                                    |
-| Corrector                      | 🔵 Fresh every time  | The issue and what failed                                       |
-| Standards reviewer             | 🔵 Fresh             | The change; it reads the coding standards itself                |
-| Reviewer                       | 🔵 Fresh             | The issue, the pull request and the standards reviewer's report |
-| **Reviewing the pull request** |                      |                                                                 |
-| 1. Review                      | 🔵 Fresh             | The issue, the pull request and people's comments on both       |
-| 2. List                        | 🟢 Same conversation | A request to list what it found                                 |
-| 3. Settle                      | 🟢 Same conversation | The problems it suspects but hasn't confirmed                   |
-| 4. Fix                         | 🟢 Same conversation | The findings it confirmed                                       |
-| 5. Repair                      | 🟢 Same conversation | The checks its fixes broke                                      |
+| Step                           | Fresh or same?       | What it is given                                                    |
+| ------------------------------ | -------------------- | ------------------------------------------------------------------- |
+| **Exploring an issue**         |                      |                                                                     |
+| Explorer                       | 🔵 Fresh             | The issue, its discussion and some of what they link to             |
+| **Writing the change**         |                      |                                                                     |
+| Implementer                    | 🔵 Fresh             | The issue and its discussion                                        |
+| Corrector                      | 🔵 Fresh every time  | The issue and what failed                                           |
+| Standards reviewer             | 🔵 Fresh             | The change; it reads the coding standards itself                    |
+| Reviewer                       | 🔵 Fresh             | The issue, the pull request and the standards reviewer's report     |
+| **Reviewing the pull request** |                      |                                                                     |
+| 1. Review                      | 🔵 Fresh             | The issue, the pull request and people's comments on both           |
+| 2. List                        | 🟢 Same conversation | A request to list what it found                                     |
+| 3. Settle                      | 🟢 Same conversation | The problems it suspects but hasn't confirmed                       |
+| 4. Fix                         | 🟢 Same conversation | The findings it confirmed                                           |
+| 5. Repair                      | 🟢 Same conversation | The checks its fixes broke                                          |
+| 6. Retake                      | 🟢 Same conversation | The problems it fixed, to take the screenshots again and check each |
 
 **One exception.** If an agent's answer is missing, unusable or incomplete, the coordinator may ask that same agent again, in the same conversation. This only gets the answer finished. It is not a new step.
 
