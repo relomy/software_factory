@@ -15,6 +15,7 @@ export type BaseOptions = {
   git: GitRun;
   root: string;
   baseRef?: string;
+  baseVariable?: string;
   startingCommit?: string;
   comparison?: string;
   snapshot?: "index" | "committed";
@@ -24,12 +25,27 @@ type ComparisonRequest =
   | { mode: "--check" | "--staged" }
   | { mode: "--committed"; revision: string };
 
+// The base the environment names: RATCHET_BASE_REF, then FACTORY_DIFF_BASE (the
+// commit a factory run repository, which has no remote, is compared with). An
+// empty value counts as unset. With neither, the default stays `origin/main`.
+export function namedBase(env: NodeJS.ProcessEnv = process.env): {
+  baseRef?: string;
+  baseVariable?: string;
+} {
+  for (const baseVariable of ["RATCHET_BASE_REF", "FACTORY_DIFF_BASE"]) {
+    const baseRef = env[baseVariable];
+    if (baseRef) return { baseRef, baseVariable };
+  }
+  return {};
+}
+
 export function readComparison(
   {
     git,
     root,
     baseRef = "origin/main",
-  }: Pick<BaseOptions, "git" | "root" | "baseRef">,
+    baseVariable,
+  }: Pick<BaseOptions, "git" | "root" | "baseRef" | "baseVariable">,
   request: ComparisonRequest,
 ) {
   const { mode } = request;
@@ -44,7 +60,14 @@ export function readComparison(
     : mode === "--staged"
       ? "index"
       : undefined;
-  const options: BaseOptions = { git, root, baseRef, comparison, snapshot };
+  const options: BaseOptions = {
+    git,
+    root,
+    baseRef,
+    baseVariable,
+    comparison,
+    snapshot,
+  };
   const base = resolveBase(options);
   const baseAllowance = allowanceAt(options, base);
   const renames = renamesSince(options, base);
@@ -232,13 +255,18 @@ function resolveBase(options: BaseOptions): string | undefined {
       baseRef + "^{commit}",
     );
   } catch {
+    if (options.baseVariable) {
+      throw new BaseAllowanceError(
+        `ratchet: ${options.baseVariable}=${baseRef} does not resolve to a commit; set it to a ref or commit that exists`,
+      );
+    }
     if (!git("remote").trim()) return starting;
   }
   try {
     return git("merge-base", starting, baseRef).trim();
   } catch {
     throw new BaseAllowanceError(
-      `ratchet: cannot find a merge-base with ${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`,
+      `ratchet: cannot find a merge-base with ${options.baseVariable ? `${options.baseVariable}=` : ""}${baseRef}; fetch history (git fetch --unshallow origin) or set RATCHET_BASE_REF to a ref that exists`,
     );
   }
 }

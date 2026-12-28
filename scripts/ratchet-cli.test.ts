@@ -8,12 +8,16 @@ import {
   fixture,
   lines,
   ok,
+  withoutBaseVariables,
 } from "./test-support/ratchet-rule-fixture.ts";
 
 const cli = join(import.meta.dirname, "ratchet-cli.ts");
 
 function run(...args: string[]) {
-  return spawnSync("node", [cli, ...args], { encoding: "utf8" });
+  return spawnSync("node", [cli, ...args], {
+    encoding: "utf8",
+    env: withoutBaseVariables(),
+  });
 }
 
 test("a missing file argument exits 2 before oxlint runs and leaves the allowance unchanged", (t) => {

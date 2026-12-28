@@ -52,7 +52,8 @@ the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
 - **Which tree:** the check reads the worktree for default and scoped runs, the
   index for `--staged`, and `HEAD` for `--committed <comparison-revision>`.
   Partially staged files use their staged content under `--staged`.
-- **Compared with:** the merge-base with `RATCHET_BASE_REF` for default and
+- **Compared with:** the merge-base with the first of `RATCHET_BASE_REF`,
+  `FACTORY_DIFF_BASE` and `origin/main` for default and
   scoped runs, `HEAD` for `--staged`, and the merge-base of the comparison
   revision and `HEAD` for `--committed` (`resolveBase` in
   `scripts/ratchet-base-allowance.ts`). On a pull request that is the point
@@ -121,7 +122,9 @@ Allowance admits no JavaScript. Running `--init` preserves those entries.
 Pre-commit checks the index against HEAD even when only the Allowance changed.
 Intent-to-add paths enter the inventory when their contents are staged.
 Default local lint also checks for Allowance growth against the merge-base
-with `origin/main` when that ref is available.
+with the first of `RATCHET_BASE_REF`, `FACTORY_DIFF_BASE` and `origin/main`; a
+base named by either variable must resolve, or lint fails naming the variable.
+With neither set, `origin/main` is used when that ref is available.
 CI checks the committed tree against the pull request base or the pre-push
 default-branch tip. Run the CI lint check locally with
 `npm run lint -- --committed <comparison-revision>`.
