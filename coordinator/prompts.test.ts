@@ -135,7 +135,7 @@ test("implementation and review prompts include the pinned PR template", async (
   }
 });
 
-test("implementation and review prompts hand closure to the coordinator and keep issue references optional", async () => {
+test("implementation and review prompts hand closure to the coordinator", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
     const built = await buildPhasePrompt(phase, task, context, []);
