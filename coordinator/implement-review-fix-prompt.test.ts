@@ -28,7 +28,7 @@ test("the implement review fix prompt runs the configured checks once after the 
     text.indexOf("run again any proof command") <
       text.indexOf("run all the configured checks once"),
   );
-  assert.match(text, /A turn that made no commit does not run them\./u);
+  assert.match(text, /A turn that made no commit does not run the checks\./u);
 });
 
 test("the implement review fix prompt says what to do when a check fails", async () => {
@@ -41,11 +41,31 @@ test("the implement review fix prompt says what to do when a check fails", async
   assert.match(text, /run all the configured checks again/u);
   assert.match(
     text,
-    /cannot be made to pass, revert the fix that broke them with a new commit, run the configured checks again, and leave that finding unresolved, with the reason/u,
+    /If you cannot make them pass within that limit, revert the fix that broke them with a new commit, run the configured checks again, and leave that finding unresolved, with the reason/u,
   );
   assert.match(
     text,
     /If no fix caused the failure, undo nothing: the coordinator's final checks decide\./u,
+  );
+});
+
+test("the implement review fix prompt allows two repair attempts in the whole turn", async () => {
+  const text = await prReviewFollowUp("implement-review-fix", values);
+  assert.match(
+    text,
+    /A repair attempt is one repair commit and its check runs; this whole turn gets at most two\./u,
+  );
+});
+
+test("the implement review fix prompt re-runs the quoted proofs after a later repair or revert", async () => {
+  const text = await prReviewFollowUp("implement-review-fix", values);
+  assert.match(
+    text,
+    /Once the checks pass, or only a failure no fix caused is left, run the quoted proof commands again if you committed a repair or a revert since they last ran, and treat a changed or failing result as above\./u,
+  );
+  assert.match(
+    text,
+    /After a revert for a failing proof, run all the configured checks again, under the same rules\./u,
   );
 });
 
