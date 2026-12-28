@@ -252,11 +252,15 @@ test("a signal that arrives while the checks' sandbox closes saves the run's end
         await close({
           close: async () => {
             controller.abort(new Error("Received SIGTERM"));
-            // The save is asynchronous: give it the time a close takes.
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            const saved = readJson(readFileSync(recordPath(context), "utf8"));
-            assert.ok(isRecord(saved));
-            status = saved.status;
+            // The save is asynchronous. The limit is well inside the close's own window.
+            const limit = Date.now() + 20_000;
+            do {
+              // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the pause.
+              await new Promise((resolve) => setTimeout(resolve, 10));
+              const saved = readJson(readFileSync(recordPath(context), "utf8"));
+              assert.ok(isRecord(saved));
+              status = saved.status;
+            } while (status === "running" && Date.now() < limit);
           },
         });
         return { passed: true };
