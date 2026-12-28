@@ -47,7 +47,9 @@ test("a description the factory owns is offered to the fix turn, and a correctio
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, { describable: true });
+      const result = await harness.run(undefined, {
+        descriptionCorrectable: true,
+      });
       assert.match(at(harness.prompts, 1), /prSummary/u);
       assert.match(at(harness.prompts, 1), /## Summary/u);
       assert.doesNotMatch(
@@ -98,7 +100,9 @@ test("a correction that comes with a fix commit is kept with it", () =>
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, { describable: true });
+      const result = await harness.run(undefined, {
+        descriptionCorrectable: true,
+      });
       assert.equal(result.head, FIXED);
       assert.equal(result.prSummary, DESCRIPTION.prSummary);
     },
@@ -120,7 +124,9 @@ test("a description that breaks the text rules gets one correction turn, and the
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, { describable: true });
+      const result = await harness.run(undefined, {
+        descriptionCorrectable: true,
+      });
       assert.equal(harness.prompts.length, 3);
       assert.match(
         at(harness.prompts, 2),
@@ -148,7 +154,9 @@ test("a correction is dropped with the fix commits that are discarded", () =>
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, { describable: true });
+      const result = await harness.run(undefined, {
+        descriptionCorrectable: true,
+      });
       assert.equal(result.prSummary, undefined);
       assert.equal(result.head, harness.head);
     },
@@ -166,7 +174,9 @@ test("a fix turn that reports no description leaves the result without one", () 
       ],
     },
     async (harness) => {
-      const result = await harness.run(undefined, { describable: true });
+      const result = await harness.run(undefined, {
+        descriptionCorrectable: true,
+      });
       assert.equal(result.prSummary, undefined);
     },
   ));

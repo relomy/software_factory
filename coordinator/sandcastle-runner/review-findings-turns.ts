@@ -57,7 +57,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
       | "recordReviewList"
       | "visualRecheck"
       | "prReview"
-      | "describable"
+      | "descriptionCorrectable"
     >;
     resume: (from: Turn, prompt: string, name: ReviewTurnName) => Promise<Turn>;
     // Saves the evidence of each of these turns once it returned.
@@ -68,7 +68,7 @@ export async function settleAndFix<Turn extends ResumedTurn>(
   const fixValues = fixArguments(followUp);
   const implement = context.prReview ? undefined : fixValues;
   const describable =
-    context.prReview && context.describable ? fixValues : undefined;
+    context.prReview && context.descriptionCorrectable ? fixValues : undefined;
   const common = {
     beforeHead,
     signal,

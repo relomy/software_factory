@@ -81,7 +81,7 @@ interface TurnsContext
       | "deadlineAt"
       | "recordReviewDiscard"
       | "visualRecheck"
-      | "describable"
+      | "descriptionCorrectable"
     > {
   observation: unknown;
   signal?: AbortSignal;

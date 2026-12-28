@@ -20,9 +20,9 @@ async function describableFor(edit: (body: string) => string) {
   await environment(async ({ work, prHead, comparisonFor, stateDirectory }) => {
     const opened = pullRequest(prHead, comparisonFor());
     const runner = {
-      async run(phase: string, given: { describable?: boolean }) {
+      async run(phase: string, given: { descriptionCorrectable?: boolean }) {
         if (phase === "checks") return { result: "passed" };
-        seen = given.describable;
+        seen = given.descriptionCorrectable;
         return {
           result: "reviewed",
           prReview: true,

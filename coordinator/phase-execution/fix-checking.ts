@@ -73,7 +73,7 @@ export function makeFixChecking({
     // owns the pull request and its text still has the hash the factory wrote, ADR 0019), and, when the run has a
     // checker, the checks on its fix commits.
     reviewContext: (review: HistoryEntry) => ({
-      describable:
+      descriptionCorrectable:
         state.pullRequestReview?.factoryOwned !== false &&
         isFactoryText(state.publication?.pullRequest?.body),
       ...(checkFixes
