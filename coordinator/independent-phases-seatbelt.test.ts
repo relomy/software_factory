@@ -124,7 +124,8 @@ async function withNativeRun(body: (run: NativeRun) => Promise<void>) {
         recordedRepositories.push({ ...metadata });
       },
     });
-    const [runRepository] = recordedRepositories;
+    // The first record precedes initialization; the last one is the usable repository.
+    const runRepository = recordedRepositories.at(-1);
     assert.ok(runRepository);
     const cacheDirectory = await sharedCacheDirectory();
     const makeRunner = (
