@@ -154,7 +154,7 @@ test(
           if (!isRecord(error)) return false;
           const changes = error.sourceGitChanges;
           if (!Array.isArray(changes)) return false;
-          const [first]: unknown[] = changes;
+          const first: unknown = changes[0];
           return (
             changes.length === 1 &&
             typeof first === "string" &&

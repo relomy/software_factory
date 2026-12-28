@@ -1545,9 +1545,6 @@
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
   },
-  "coordinator/source-git-seatbelt.test.ts": {
-    "typescript(no-unsafe-assignment)": 1
-  },
   "coordinator/standards-review-record.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
