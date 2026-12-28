@@ -27,7 +27,7 @@ The state directory holds run state and the lease; see [coordinator/README.md](.
 
 - `run --issue <number> --repo <checkout>` fetches the issue title, body and comments once on the host and builds the request in memory. It needs no task file.
 - The coordinator resolves the repository's `main` tip at run start; that is the starting commit.
-- The implementation branch derives from the task id (`factory/<task id>`) and cannot be overridden.
+- The implementation branch derives from the task id (`factory/<task id>`) and cannot be overridden. A manual `run --task` or `run --review-pr` run takes its branch from `--branch`, and `review --pr` and `update-branch` use the pull request's head branch.
 - Issue task ids are sanitized and shortened deterministically when needed.
 - `--no-writers` runs the whole local workflow with no GitHub writes and gives the task a `-dry` id suffix.
 - `--task <path>` runs a local task starting directly at implementation, adds no GitHub assumption, and cannot be combined with `--issue`.

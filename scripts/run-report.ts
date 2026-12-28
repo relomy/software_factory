@@ -28,8 +28,8 @@ export type { ReadSizes, RunGh };
 
 // Where factory time and tokens go, how long requests waited, and what each step catches (#1284, #1072), whether runs
 // lost the prompt cache and what a change of a given size costs (#1454). Run on demand: it reads the run records the
-// ended-run report comments carry (GLOSSARY.md "Run record") and the pull requests' changed files from GitHub, keeps
-// nothing, and prints a report.
+// ended-run report comments carry (coordinator/README.md "Run record") and the pull requests' changed files from
+// GitHub, keeps nothing, and prints a report.
 //   node scripts/run-report.ts --repo owner/name [--repo ...] --since YYYY-MM-DD [--until YYYY-MM-DD]
 // Missing data is shown as "not recorded", never zero; the checks phase runs no model, so its tokens are "not
 // applicable". Severity is the reviewer's own word (`required` / `optional`), not a must-fix rating.
