@@ -188,6 +188,8 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
         if (!plan.skipped) {
           plan.skipped = `cache held: ${skipped.directory} skipped`;
           plan.paths = [];
+          // The directories that keep the other run are what keeps this one too.
+          if (skipped.held) plan.held = skipped.held;
           changed = true;
         }
     }
@@ -458,6 +460,7 @@ export async function pruneFinishedRun({
     );
     const plan = byRecord.find((item) => item.directory === run);
     if (!plan) return;
+    if (!plan.skipped) await pairCaches(join(directory, "cache"), byRecord);
     if (plan.skipped) {
       if (plan.held)
         stderr(
@@ -465,8 +468,6 @@ export async function pruneFinishedRun({
         );
       return;
     }
-    await pairCaches(join(directory, "cache"), byRecord);
-    if (plan.skipped) return;
     const failures = await removePlanPaths(
       plan,
       remove,

@@ -373,6 +373,39 @@ test(
 );
 
 test(
+  "run-end cleanup of a later run of the task names the directory that keeps an earlier run's output",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const earlier = await addRun(state, {
+        task: "done",
+        directory: "done-1",
+        archivedAs: "first",
+      });
+      const later = await addRun(state, { task: "done" });
+      await addCache(state, "done");
+      const unreadable = join(earlier.repository, "node_modules", "locked");
+      await mkdir(unreadable);
+      await chmod(unreadable, 0);
+      try {
+        const lines = await finishRunLines(state, later);
+        assert.equal(lines.length, 1, lines.join("\n"));
+        assert.ok(
+          lines[0]?.includes(`${unreadable} cannot be listed`),
+          lines[0],
+        );
+        assert.ok(lines[0]?.includes(later.runDirectory), lines[0]);
+        assert.equal(
+          await exists(join(later.repository, "node_modules")),
+          true,
+        );
+      } finally {
+        await restore([unreadable]);
+      }
+    }),
+);
+
+test(
   "an unreadable dependency directory skips its run and the other runs still prune",
   NOT_ROOT,
   () =>
