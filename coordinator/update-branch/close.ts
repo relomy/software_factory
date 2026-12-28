@@ -53,8 +53,8 @@ export async function closeAfterStop(
     saveStop: () => Promise<unknown>;
   },
 ) {
-  let early: Promise<unknown> | undefined;
-  const save = () => (early ??= saveStop());
+  let savedStop: Promise<unknown> | undefined;
+  const save = () => (savedStop ??= saveStop());
   const onStop = () => void save().catch(() => undefined);
   signal?.addEventListener("abort", onStop, { once: true });
   try {
@@ -64,7 +64,7 @@ export async function closeAfterStop(
       await closeKeepingLease(execution, lease, saved, options);
     } finally {
       signal?.removeEventListener("abort", onStop);
-      await early;
+      await savedStop;
     }
   }
 }

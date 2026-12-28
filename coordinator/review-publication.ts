@@ -235,7 +235,7 @@ export function makeFinalReview({
       publication: publication as CompleteArgs["publication"],
       task,
       state: state as CompleteArgs["state"],
-      onPush: beforePush(statePath, state, signal),
+      onPush: onPushChecking(statePath, state, signal),
       screenshots,
       screenshotsCommit,
       unmetNote,
@@ -304,7 +304,7 @@ export function makePublish({
       task,
       state,
       recovery: resumePublication,
-      onPush: beforePush(statePath, state, signal),
+      onPush: onPushChecking(statePath, state, signal),
     });
     state.events.push({
       type: "draft-pull-request-published",
@@ -321,7 +321,7 @@ export function makePublish({
 // The `onPush` of a publication: called when validation is done and the push is next, and again once it is done.
 // Validation cannot be cancelled, so a stop that arrived during it is caught by the first call; a push that has begun is
 // not interrupted, so the second does not look.
-function beforePush(
+function onPushChecking(
   statePath: string,
   state: SavedRun,
   signal: AbortSignal | undefined,
