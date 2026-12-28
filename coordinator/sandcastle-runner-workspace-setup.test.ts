@@ -127,7 +127,7 @@ test("the generated hooks reach the task worktree before setup runs, and the out
 });
 
 test("the source checkout gets a self-ignoring .sandcastle/.gitignore before the first worktree, and the outcome is recorded and diagnosed", async () => {
-  let ignoreFile!: string;
+  let ignoreFile = "";
   let existedAtWorktree;
   const { fixture: testFixture, runner } = await realGitRunner({
     setup: [],

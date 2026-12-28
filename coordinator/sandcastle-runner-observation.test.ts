@@ -119,7 +119,7 @@ async function implementationRun(
   { rollout }: { rollout: boolean },
 ) {
   const facts: Fact[] = [];
-  let rolloutPath!: string;
+  let rolloutPath = "";
   const harness = await agentPhaseHarness(async () => {
     if (rollout)
       await writeFile(
