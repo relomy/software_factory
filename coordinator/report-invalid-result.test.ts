@@ -154,6 +154,30 @@ test("a continuation line says what the model's turn lacked and quotes the actua
   assert.doesNotMatch(invalid, /no <factory-result> block|no readable result/);
 });
 
+test("a prose review's continuation prints no resumed-once line, and the saved state keeps it", () => {
+  const continuation = {
+    kind: "prose",
+    reason: "the review is prose, and its findings are listed in a later turn",
+    evidence: [],
+  };
+  const state: RunReportState = {
+    taskId: "report-task",
+    status: "completed",
+    history: [
+      {
+        phase: "review",
+        status: "completed",
+        continuation,
+        result: { result: "reviewed", reviewedHead: "2".repeat(40) },
+      },
+    ],
+  };
+  const body = buildRunReport(state);
+  assert.doesNotMatch(body, /resumed once/u);
+  assert.doesNotMatch(body, /no <factory-result> block/u);
+  assert.deepEqual(state.history?.[0]?.continuation, continuation);
+});
+
 test("an implementation invalid-result report says the result report was unusable and keeps the raw block, evidence, head, checks and commands", () => {
   const head = "3".repeat(40);
   const { raw, error, ...state } = invalidResultState({ head });

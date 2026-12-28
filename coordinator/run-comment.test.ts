@@ -578,11 +578,54 @@ test("a token line says how many phases reported when some did not", () => {
   };
   assert.equal(
     tokensLine(cost),
-    "Tokens: 1k in (0 cached) · 500 out · peak context 1k (1 of 3 phases reported)",
+    "Tokens: 1k in (0 cached) · 500 out · peak context 1k (1 of 2 phases reported)",
   );
   assert.doesNotMatch(
     tokensLine({ ...cost, phases: [cost.phases[0]!] }),
     /phases reported/u,
+  );
+});
+
+test("a token line does not count checks, which run no model, so a run whose model phases all reported has no count", () => {
+  const tokens = {
+    input: 1000,
+    output: 500,
+    cacheRead: 0,
+    cacheWrite: 0,
+    peakContext: 1000,
+  };
+  const line = tokensLine({
+    run: tokens,
+    phases: [
+      { name: "implementation", attempt: 1, tokens },
+      { name: "review", attempt: 1, tokens },
+      { name: "checks", attempt: 1, tokens: "not-reported" },
+    ],
+  });
+  assert.equal(line, "Tokens: 1k in (0 cached) · 500 out · peak context 1k");
+  assert.doesNotMatch(line, /phases reported/u);
+});
+
+test("a token line still counts a model phase that did not report, beside checks", () => {
+  const tokens = {
+    input: 1000,
+    output: 500,
+    cacheRead: 0,
+    cacheWrite: 0,
+    peakContext: 1000,
+  };
+  const line = tokensLine({
+    run: tokens,
+    phases: [
+      { name: "implementation", attempt: 1, tokens },
+      { name: "review", attempt: 1, tokens: "not-reported" },
+      { name: "checks", attempt: 1, tokens: "not-reported" },
+      { name: "checks", attempt: 2, tokens: "not-reported" },
+    ],
+  });
+  assert.equal(
+    line,
+    "Tokens: 1k in (0 cached) · 500 out · peak context 1k (1 of 2 phases reported)",
   );
 });
 
