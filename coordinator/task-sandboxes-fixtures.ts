@@ -1,4 +1,10 @@
+import type { SetupFailure } from "./sandbox-setup.ts";
 import { openTaskSandboxes, type TaskWorktree } from "./task-sandboxes.ts";
+
+// What a failed setup open throws: the error, carrying the failed command (`setupError` in sandbox-setup.ts).
+export interface SetupFailureError extends Error {
+  setupFailure: SetupFailure;
+}
 
 type ExecOptions = { onLine(line: string): void };
 type Exec = (

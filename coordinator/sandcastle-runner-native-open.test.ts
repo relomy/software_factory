@@ -7,15 +7,12 @@ import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { isRecord } from "../scripts/test-support/json-reader.ts";
 import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
+import type { SetupFailureError } from "./task-sandboxes-fixtures.ts";
 import {
   nativeFixture,
   nativeRunner,
   setupSandbox,
 } from "./sandcastle-runner-native-fixtures.ts";
-
-interface SetupFailureError extends Error {
-  setupFailure: { command: string; exitCode: number };
-}
 
 function tmpdirFromCommand(command: string | undefined) {
   const match = command?.match(/^TMPDIR='([^']+)'/);

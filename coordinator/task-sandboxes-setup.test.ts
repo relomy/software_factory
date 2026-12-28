@@ -2,12 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hostPreparationFailureOf } from "./sandbox-setup.ts";
 import { openTaskSandboxes } from "./task-sandboxes.ts";
-import { recorder } from "./task-sandboxes-fixtures.ts";
+import { recorder, type SetupFailureError } from "./task-sandboxes-fixtures.ts";
 import type { SetupDiagnostic } from "./sandbox-setup.ts";
-
-interface SetupFailureError extends Error {
-  setupFailure: unknown;
-}
 
 type OpenRequest = Parameters<
   typeof openTaskSandboxes<
