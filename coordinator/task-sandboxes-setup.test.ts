@@ -39,7 +39,8 @@ test("successful setup records stdout and stderr so non-fatal sandbox errors rem
   const records: SetupDiagnostic[] = [];
   const { request } = recorder({
     exec: async (_command, options) => {
-      options?.onLine("installed dependencies");
+      assert.ok(options);
+      options.onLine("installed dependencies");
       return {
         exitCode: 0,
         stdout: "installed dependencies",
@@ -155,7 +156,8 @@ test("large setup output is captured once instead of writing one diagnostic even
   const records: SetupDiagnostic[] = [];
   const { request } = recorder({
     exec: async (_command, options) => {
-      for (const line of output.split("\n")) options?.onLine(line);
+      assert.ok(options);
+      for (const line of output.split("\n")) options.onLine(line);
       return { exitCode: 0, stdout: output, stderr: "" };
     },
   });
@@ -268,8 +270,9 @@ test("a setup command over the time limit fails the open with the partial output
   const records: SetupDiagnostic[] = [];
   const { events, request } = recorder({
     exec: (_command, options) => {
-      options?.onLine("installing dependencies");
-      options?.onLine("still installing");
+      assert.ok(options);
+      options.onLine("installing dependencies");
+      options.onLine("still installing");
       return new Promise(() => {});
     },
   });
