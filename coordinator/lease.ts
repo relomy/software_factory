@@ -114,6 +114,8 @@ export class LeaseHeldError extends Error {
   readonly holder: string | undefined;
   /** A lease kept with a `cleanupError` is never released by its holder, so waiting for it is futile. */
   readonly retained: boolean;
+  /** The lease file could not be read: it may be a moment from its content being written, or may be damaged. */
+  readonly unreadable: boolean;
   constructor(
     holder: Awaited<ReturnType<typeof describeHolder>>,
     foundPath: string,
@@ -125,6 +127,7 @@ export class LeaseHeldError extends Error {
     );
     this.holder = holder.taskId;
     this.retained = holder.retained;
+    this.unreadable = holder.text === UNREADABLE;
   }
 }
 
@@ -137,6 +140,9 @@ export interface LeaseWait {
   pollMs: number;
   holder?: string;
 }
+
+/** How long a wait for one holder's lease looks again at a lease file it cannot read, which may be mid-write. */
+const UNREADABLE_GRACE_MS = 1000;
 
 /** The task id `prune` takes the whole-directory lease under. */
 export const PRUNE_LEASE_OWNER = "prune";
@@ -166,10 +172,18 @@ export async function acquireLease(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each attempt follows the wait before it.
       return await acquireOnce(stateDirectory, taskId, repository);
     } catch (error) {
+      // A lease file is created empty and written a moment later, so one that cannot be read is looked at again for a
+      // short grace; a lease that stays unreadable is damaged and is refused as before.
+      const mayBeMidWrite =
+        error instanceof LeaseHeldError &&
+        error.unreadable &&
+        waited + wait.pollMs <= UNREADABLE_GRACE_MS;
       if (
         !(error instanceof LeaseHeldError) ||
         error.retained ||
-        (wait.holder !== undefined && error.holder !== wait.holder) ||
+        (wait.holder !== undefined &&
+          error.holder !== wait.holder &&
+          !mayBeMidWrite) ||
         waited + wait.pollMs > wait.limitMs
       )
         throw error;

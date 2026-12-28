@@ -3,7 +3,7 @@
 // lease. A lease retained with a cleanup error is never waited for. Fixture state directories only.
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import {
@@ -112,4 +112,30 @@ test("prune refuses a --wait that is not a positive whole number of seconds", ()
       assert.equal(result.exitCode, 2);
       assert.match(result.errorText, /--wait <seconds>/u);
     }
+  }));
+
+test("a lease file that is still being written is waited for, and one that stays unreadable is refused after a short grace", () =>
+  withPruneState(async ({ stateDirectory }) => {
+    const path = join(stateDirectory, "active-task.lock");
+    await writeFile(path, "");
+    const starting = acquireLease(stateDirectory, "task", "o/n", SHORT);
+    await delay(60);
+    await writeFile(
+      path,
+      JSON.stringify({ taskId: PRUNE_LEASE_OWNER, pid: 1, token: "t" }),
+    );
+    await delay(60);
+    await rm(path);
+    const lease = await starting;
+    await releaseLease(lease, "task");
+    await writeFile(path, "");
+    const started = Date.now();
+    await assert.rejects(
+      acquireLease(stateDirectory, "task", "o/n", {
+        ...SHORT,
+        limitMs: 60_000,
+      }),
+      /cannot be read/u,
+    );
+    assert.ok(Date.now() - started < 10_000);
   }));
