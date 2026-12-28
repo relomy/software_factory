@@ -4,7 +4,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import {
+import fsPromises, {
   chmod,
   mkdir,
   mkdtemp,
@@ -14,6 +14,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -134,3 +135,29 @@ test("a removal that still fails is reported as partly pruned and the other runs
       await restore([bad.repository]);
     }
   }));
+
+test("a directory whose emptying fails is put back to the mode it had", async () => {
+  const root = await mkdtemp(join(tmpdir(), "factory-prune-readonly-"));
+  const folder = join(root, "folder");
+  const stuck = await readOnlyTree(folder);
+  const [outer = "", inner = ""] = stuck;
+  const folderMode = await mode(folder);
+  const { unlink } = fsPromises;
+  // A removal that cannot be made to fail by mode alone: the owner can always open the directory up.
+  fsPromises.unlink = async (path) => {
+    if (String(path) === join(inner, "g")) throw new Error("EBUSY injected");
+    return unlink(path);
+  };
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(removeEntry(folder), /EBUSY injected/u);
+    assert.equal(await mode(inner), 0o500);
+    assert.equal(await mode(outer), 0o500);
+    assert.equal(await mode(folder), folderMode);
+  } finally {
+    fsPromises.unlink = unlink;
+    syncBuiltinESMExports();
+    await restore([...stuck, folder]);
+    await rm(root, { recursive: true, force: true });
+  }
+});

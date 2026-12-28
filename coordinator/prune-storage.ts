@@ -32,19 +32,26 @@ export async function allocatedBytes(path: string, seen: Set<string>) {
 
 const OWNER_ACCESS = 0o700;
 
-// Removes a tree without following links, opening up a read-only directory it is about to empty, and without leaving the filesystem it started on.
+// Removes a tree without following links, opening up a read-only directory it is about to empty (and putting it back if
+// it stays), and without leaving the filesystem it started on.
 async function removeTree(path: string, device: number): Promise<void> {
   const stats = await lstat(path);
   if (stats.dev !== device)
     throw new Error("crosses a filesystem boundary; left in place");
   if (!stats.isDirectory()) return unlink(path);
   // Emptying a directory needs its owner's read, write and search bits; a directory of another user fails here.
-  if ((stats.mode & OWNER_ACCESS) !== OWNER_ACCESS)
-    await chmod(path, stats.mode | OWNER_ACCESS);
-  for (const name of await readdir(path))
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.
-    await removeTree(join(path, name), device);
-  await rmdir(path);
+  const opened = (stats.mode & OWNER_ACCESS) !== OWNER_ACCESS;
+  if (opened) await chmod(path, stats.mode | OWNER_ACCESS);
+  try {
+    for (const name of await readdir(path))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Remove one entry at a time.
+      await removeTree(join(path, name), device);
+    await rmdir(path);
+  } catch (error) {
+    // A directory that stays is left with the mode it had.
+    if (opened) await chmod(path, stats.mode).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function removeEntry(path: string) {
