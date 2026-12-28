@@ -149,6 +149,16 @@ const onRange =
   }) =>
     read(runRepository?.repositoryPath ?? repositoryPath, ancestor, commit);
 
+function isGitRunRepository(value: unknown): value is GitRunRepository {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "repositoryPath" in value &&
+    typeof value.repositoryPath === "string" &&
+    value.repositoryPath !== ""
+  );
+}
+
 // Retains `commit` under a ref of the run repository, so it stays reachable until the publication is recovered.
 const retainCommitWith =
   (run: ReturnType<typeof createGuardedGit>) =>
@@ -159,8 +169,10 @@ const retainCommitWith =
     runRepository: unknown;
     commit: string;
   }) => {
+    if (!isGitRunRepository(runRepository))
+      throw new Error("Retaining a commit requires a run repository path");
     const ref = `refs/factory/publication/${commit}`;
-    const home = (runRepository as GitRunRepository).repositoryPath;
+    const home = runRepository.repositoryPath;
     const existing = await run(
       ["for-each-ref", "--format=%(objectname)", ref],
       home,

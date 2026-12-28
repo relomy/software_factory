@@ -146,3 +146,17 @@ test("review completion with no remote branch to lease against fails instead of 
     );
     assert.equal(git(remote, "branch", "--list", "factory/*"), "");
   }));
+
+test("retention refuses a run repository with no path instead of writing in the source checkout", () =>
+  environment(async ({ work }) => {
+    const publisher = createGitPublisher({
+      secrets: () => [],
+      repositoryPath: work,
+    });
+    const commit = git(work, "rev-parse", "main");
+    await assert.rejects(
+      publisher.retainCommit({ runRepository: {}, commit }),
+      /run repository path/u,
+    );
+    assert.equal(git(work, "for-each-ref", "refs/factory/publication"), "");
+  }));
