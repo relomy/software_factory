@@ -8,10 +8,11 @@ import {
   readFileSync,
   rmSync,
   existsSync,
+  readdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { isRecord, readJson } from "./test-support/json-reader.ts";
 
 test("native runner stops a mutant at the first failing covering test file", async (t) => {
@@ -164,4 +165,55 @@ test("native runner gives each run its own HOME and TMPDIR, and removes them", a
   assert.notEqual(temporary, tmpdir());
   assert.equal(dirname(home), dirname(temporary));
   assert.equal(existsSync(dirname(home)), false);
+});
+
+test("native runner names the test files that left no coverage record", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "mutation-runner-coverage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  writeFileSync(
+    join(root, "scripts/silent.test.mjs"),
+    'import { test } from "node:test";\ntest("t", () => { process.removeAllListeners("exit"); });\n',
+  );
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
+  const runner = new NativeNodeRunner({ root, spawnProcess: spawn });
+  await runner.init();
+  const dry = await runner.dryRun();
+  assert.ok(dry.status === "error", JSON.stringify(dry));
+  assert.match(dry.errorMessage, /coverage records.*silent\.test\.mjs/);
+});
+
+// A full run starts enough processes for a process ID to come round again, so a
+// record named for the ID alone replaced an earlier worker's (#732).
+test("a coverage record never replaces one left under the same process ID", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "mutation-preload-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const storage = join(root, "coverage");
+  mkdirSync(storage);
+  const script = join(root, "reused.mjs");
+  writeFileSync(
+    script,
+    'import { writeFileSync } from "node:fs";\nwriteFileSync(`${process.env.MUTATION_COVERAGE_DIRECTORY}/${process.pid}.json`, "earlier");\n',
+  );
+  const run = spawnSync(
+    process.execPath,
+    [
+      `--import=${new URL("./mutation-node-preload.ts", import.meta.url).href}`,
+      script,
+    ],
+    {
+      env: {
+        ...process.env,
+        MUTATION_COVERAGE_DIRECTORY: storage,
+        NODE_TEST_CONTEXT: "child",
+      },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  const records = readdirSync(storage).map((name) =>
+    readFileSync(join(storage, name), "utf8"),
+  );
+  assert.equal(records.length, 2, records.join("\n"));
+  assert.ok(records.includes("earlier"));
 });

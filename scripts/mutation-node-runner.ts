@@ -228,13 +228,11 @@ export class NativeNodeRunner {
         if (files.includes(record.file))
           coverage.perTest[record.file] = record.coverage;
       }
-      if (
-        activeMutant === undefined &&
-        files.some((file) => !coverage.perTest[file])
-      )
+      const unrecorded = files.filter((file) => !coverage.perTest[file]);
+      if (activeMutant === undefined && unrecorded.length)
         return {
           status: "error",
-          errorMessage: "Missing native test-file coverage records",
+          errorMessage: `Missing native test-file coverage records: ${unrecorded.join(", ")}`,
         };
       return {
         status: "complete",
