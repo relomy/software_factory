@@ -2,7 +2,12 @@ import { lstat, realpath, statfs } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./state-directory.ts";
 import { errorMessageText } from "./error-output.ts";
-import { acquireLease, PRUNE_LEASE_OWNER, releaseLease } from "./lease.ts";
+import {
+  acquireLease,
+  LEASE_POLL_MS,
+  PRUNE_LEASE_OWNER,
+  releaseLease,
+} from "./lease.ts";
 import { isMissing } from "./missing-file.ts";
 import {
   allocatedBytes,
@@ -40,8 +45,6 @@ import {
 export const PRUNE_USAGE =
   "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run] [--wait <seconds>]";
 
-/** How often `prune --wait` looks again for a lease that is held. */
-const WAIT_POLL_MS = 1000;
 /** The free space of a filesystem, as `fs.statfs` reports it. */
 interface FreeSpace {
   bavail: number | bigint;
@@ -108,7 +111,7 @@ async function pruneRuns({
   stateDirectory = defaultStateDirectory(),
   dryRun = false,
   waitSeconds = 0,
-  waitPollMs = WAIT_POLL_MS,
+  waitPollMs = LEASE_POLL_MS,
   now = () => new Date(),
   statfs: readFreeSpace = statfs,
   remove = removeEntry,

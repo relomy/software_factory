@@ -147,10 +147,13 @@ const UNREADABLE_GRACE_MS = 1000;
 /** The task id `prune` takes the whole-directory lease under. */
 export const PRUNE_LEASE_OWNER = "prune";
 
+/** How often a wait looks again for a lease that is held. */
+export const LEASE_POLL_MS = 1000;
+
 /** What a run waits for `prune`'s lease: it ends within minutes, and a run that starts meanwhile proceeds after it. */
 export const WAIT_FOR_PRUNE: LeaseWait = {
   limitMs: 10 * 60 * 1000,
-  pollMs: 1000,
+  pollMs: LEASE_POLL_MS,
   holder: PRUNE_LEASE_OWNER,
 };
 
