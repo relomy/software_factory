@@ -7,6 +7,10 @@ a valid `.factory.json` on the default branch, which it never writes, and the
 shared [dispatch token file](dispatch-token.md), created once for every
 repository.
 
+The command does not set the repository's GitHub settings: apply them by hand,
+from [the settings guide](https://github.com/relomy/factory_ops/blob/main/docs/github-repo-settings.md)
+(in the private `factory_ops` repository, so the link needs access).
+
 `npm run onboard -- <owner/repo>` fixes what is missing or drifted among the
 factory's labels, the dispatch secret and the forwarder, after the same
 assessment as the check below, and marks each piece it changed as fixed. The App
