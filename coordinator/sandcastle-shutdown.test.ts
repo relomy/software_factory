@@ -31,11 +31,16 @@ async function signalled(signal: "SIGINT" | "SIGTERM", hold: boolean) {
   try {
     await waitForFile(`${marker}.ready`);
     proc.kill(signal);
-    // Held: the process must still be alive after the handler ran its teardown.
+    // Held: the process must still be alive after the handler ran its teardown, which a short wait shows. Not held:
+    // the process ends, and a loaded host may take long to show it, so that wait is long and ends when the process does.
+    let timer: NodeJS.Timeout | undefined;
     const early = await Promise.race([
       closed,
-      new Promise<"alive">((resolve) => setTimeout(resolve, 500, "alive")),
+      new Promise<"alive">((resolve) => {
+        timer = setTimeout(resolve, hold ? 500 : 60_000, "alive");
+      }),
     ]);
+    clearTimeout(timer);
     return { early, teardown: existsSync(marker) };
   } finally {
     proc.kill("SIGKILL");
