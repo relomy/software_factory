@@ -10,17 +10,34 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
+import type { RunTaskOptions } from "./run-task-types.ts";
+
+type HookRange = Parameters<NonNullable<RunTaskOptions["hookGate"]>>[0];
+
+interface RepositoryContext {
+  runRepository: { repositoryPath: string };
+  recordTaskWorkspace(path: string): Promise<unknown>;
+  currentHead: string;
+}
+
+// The `runRepository` record a run saved in its state file.
+const savedRepository = async (stateDirectory: string) => {
+  const { runRepository } = await read(stateDirectory);
+  assert.ok(isRecord(runRepository));
+  return runRepository;
+};
 
 test("a new run initializes its repository once, before any phase, and every phase runs in it", () =>
   withEnvironment(
     async ({ stateDirectory, source, startingCommit, metadata }) => {
-      const events = [];
-      const roots = [];
-      const gateRanges = [];
+      const events: string[] = [];
+      const roots: string[] = [];
+      const gateRanges: HookRange[] = [];
       const state = await runTask(
         task,
         {
-          async run(phase, context) {
+          async run(phase: string, context: RepositoryContext) {
             events.push(phase);
             roots.push(context.runRepository.repositoryPath);
             if (phase === "implementation") {
@@ -40,7 +57,7 @@ test("a new run initializes its repository once, before any phase, and every pha
             assert.equal(request.startingCommit, startingCommit);
             await request.record({ ...metadata, status: "initializing" });
             assert.equal(
-              (await read(stateDirectory)).runRepository.status,
+              (await savedRepository(stateDirectory)).status,
               "initializing",
             );
             await request.record(metadata);
@@ -48,7 +65,7 @@ test("a new run initializes its repository once, before any phase, and every pha
           },
           async hookGate(range) {
             gateRanges.push(range);
-            return { detected: false, evidence: [] };
+            return { detected: false, evidence: [], hookChanges: [] };
           },
         },
       );
@@ -60,13 +77,12 @@ test("a new run initializes its repository once, before any phase, and every pha
         "review",
       ]);
       assert.deepEqual(roots, Array(3).fill("/run/repository"));
-      assert.equal(state.runRepository.status, "initialized");
-      assert.equal(
-        state.runRepository.taskWorkspace,
-        "/run/repository/workspace",
-      );
+      const repository = state.runRepository;
+      assert.ok(repository);
+      assert.equal(repository.status, "initialized");
+      assert.equal(repository.taskWorkspace, "/run/repository/workspace");
       // The recorded head follows the run's head so a saved run reopens at what the phases produced.
-      assert.equal(state.runRepository.currentHead, editedHead);
+      assert.equal(repository.currentHead, editedHead);
       assert.deepEqual(gateRanges, [
         {
           base: startingCommit,
@@ -74,16 +90,13 @@ test("a new run initializes its repository once, before any phase, and every pha
           repositoryPath: "/run/repository",
         },
       ]);
-      assert.deepEqual(
-        (await read(stateDirectory)).runRepository,
-        state.runRepository,
-      );
+      assert.deepEqual(await savedRepository(stateDirectory), repository);
     },
   ));
 
 test("a failed initialization ends the run with its storage recorded and never starts a phase", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
-    const phases = [];
+    const phases: string[] = [];
     await assert.rejects(
       runTask(
         task,
@@ -109,9 +122,10 @@ test("a failed initialization ends the run with its storage recorded and never s
     assert.deepEqual(phases, []);
     const saved = await read(stateDirectory);
     assert.equal(saved.status, "failed");
-    assert.match(saved.error, /cannot be reproduced/u);
-    assert.equal(saved.runRepository.repositoryPath, "/run/repository");
-    assert.equal(saved.runRepository.status, "initializing");
+    assert.match(String(saved.error), /cannot be reproduced/u);
+    const repository = await savedRepository(stateDirectory);
+    assert.equal(repository.repositoryPath, "/run/repository");
+    assert.equal(repository.status, "initializing");
   }));
 
 test("a phase failure keeps the recorded run repository and its head", () =>
@@ -140,6 +154,7 @@ test("a phase failure keeps the recorded run repository and its head", () =>
     );
     const saved = await read(stateDirectory);
     assert.equal(saved.status, "failed");
-    assert.equal(saved.runRepository.currentHead, editedHead);
-    assert.equal(saved.runRepository.status, "initialized");
+    const repository = await savedRepository(stateDirectory);
+    assert.equal(repository.currentHead, editedHead);
+    assert.equal(repository.status, "initialized");
   }));

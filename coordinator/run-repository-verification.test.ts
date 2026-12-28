@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import {
   initializeRunRepository,
   reopenRunRepository,
@@ -14,7 +14,7 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-async function sourceWith(t, files = {}) {
+async function sourceWith(t: TestContext, files: Record<string, string> = {}) {
   const root = await mkdtemp(join(tmpdir(), "factory-run-repo-verify-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = createScratchRepo(join(root, "source"));
@@ -30,7 +30,7 @@ async function sourceWith(t, files = {}) {
   return { root, source, startingCommit: git(source, "rev-parse", "HEAD") };
 }
 
-const initialize = (f) =>
+const initialize = (f: Awaited<ReturnType<typeof sourceWith>>) =>
   initializeRunRepository({
     sourcePath: f.source,
     startingCommit: f.startingCommit,
@@ -45,8 +45,8 @@ const initialize = (f) =>
 test("a per-phase reopen skips the full object check that initialization and recovery run", async (t) => {
   const f = await sourceWith(t);
   const storage = await initialize(f);
-  const calls = [];
-  const spy = (cwd, ...args) => {
+  const calls: (string | undefined)[] = [];
+  const spy = (cwd: string, ...args: string[]) => {
     calls.push(args[0]);
     return git(cwd, ...args);
   };

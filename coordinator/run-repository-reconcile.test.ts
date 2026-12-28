@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import {
   initializeRunRepository,
   reconcileRunRepository,
@@ -14,7 +14,7 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "factory-reconcile-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = createScratchRepo(join(root, "source"));
@@ -36,7 +36,7 @@ async function fixture(t) {
   git(repo, "config", "user.email", "factory@example.invalid");
   git(repo, "config", "user.name", "Factory Test");
   // The task ref is what a model's commit moves; the detached checkout moves with it as in a task worktree.
-  const commit = async (text) => {
+  const commit = async (text: string) => {
     await writeFile(join(repo, "f.txt"), text);
     git(repo, "commit", "-q", "-am", text.trim());
     const head = git(repo, "rev-parse", "HEAD");

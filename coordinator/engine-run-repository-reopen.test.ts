@@ -12,18 +12,40 @@ import {
   task,
   withEnvironment,
 } from "./engine-run-repository-fixtures.ts";
+import type { RunTaskOptions } from "./run-task-types.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
+
+interface RepositoryContext {
+  runRepository: { repositoryPath: string };
+  currentHead: string;
+}
+
+type HookRange = Parameters<NonNullable<RunTaskOptions["hookGate"]>>[0];
+
+// A reopened run repository: the saved record, which names the head it is at.
+const reopenSaved = (saved: unknown) => {
+  assert.ok(isRecord(saved));
+  const { currentHead } = saved;
+  assert.ok(typeof currentHead === "string");
+  return { ...saved, currentHead };
+};
 
 test("a saved independent run is recovered by reopening its recorded repository and resumes at the exact head without a model phase", () =>
   withEnvironment(
     async ({ stateDirectory, source, startingCommit, metadata }) => {
-      await savedFailedRun({ stateDirectory, source, metadata });
-      const reopened = [];
-      const calls = [];
-      const roots = [];
+      await savedFailedRun({
+        stateDirectory,
+        source,
+        startingCommit,
+        metadata,
+      });
+      const reopened: Record<string, unknown>[] = [];
+      const calls: string[] = [];
+      const roots: string[] = [];
       const state = await runTask(
         { ...task, input: { head: startingCommit } },
         {
-          async run(phase, context) {
+          async run(phase: string, context: RepositoryContext) {
             calls.push(phase);
             roots.push(context.runRepository.repositoryPath);
             assert.equal(context.currentHead, editedHead);
@@ -36,22 +58,25 @@ test("a saved independent run is recovered by reopening its recorded repository 
           coordinatorIdentity,
           resumeChecks: true,
           reopenRunRepository(saved) {
-            reopened.push(saved);
-            return saved;
+            const repository = reopenSaved(saved);
+            reopened.push(repository);
+            return repository;
           },
-          async hookGate(range) {
+          async hookGate(range: HookRange) {
             assert.equal(range.repositoryPath, "/run/repository");
-            return { detected: false, evidence: [] };
+            return { detected: false, evidence: [], hookChanges: [] };
           },
         },
       );
 
       assert.equal(reopened.length, 1);
-      assert.equal(reopened[0].currentHead, editedHead);
-      assert.equal(reopened[0].taskWorkspace, "/run/repository/workspace");
+      const [first] = reopened;
+      assert.ok(first);
+      assert.equal(first.currentHead, editedHead);
+      assert.equal(first.taskWorkspace, "/run/repository/workspace");
       assert.deepEqual(calls, ["checks", "review"]);
       assert.deepEqual(roots, ["/run/repository", "/run/repository"]);
-      assert.equal(state.runRepository.currentHead, editedHead);
+      assert.equal(state.runRepository?.currentHead, editedHead);
       assert.ok(
         state.events.some(
           (event) => event.type === "resume" && event.operation === "checks",
@@ -63,9 +88,14 @@ test("a saved independent run is recovered by reopening its recorded repository 
 test("recovery that cannot reopen the recorded repository fails actionably and leaves the saved run untouched", () =>
   withEnvironment(
     async ({ stateDirectory, source, startingCommit, metadata }) => {
-      const path = await savedFailedRun({ stateDirectory, source, metadata });
+      const path = await savedFailedRun({
+        stateDirectory,
+        source,
+        startingCommit,
+        metadata,
+      });
       const before = await readFile(path, "utf8");
-      const resume = (extra) =>
+      const resume = (extra: RunTaskOptions) =>
         runTask(
           { ...task, input: { head: startingCommit } },
           {
@@ -95,11 +125,13 @@ test("recovery that cannot reopen the recorded repository fails actionably and l
       assert.equal(await readFile(path, "utf8"), before);
 
       // The saved run's own record is internally inconsistent: refuse rather than choose a head.
-      const inconsistent = JSON.parse(before);
+      const inconsistent = readJson(before);
+      assert.ok(isRecord(inconsistent));
+      assert.ok(isRecord(inconsistent.runRepository));
       inconsistent.runRepository.currentHead = startingCommit;
       await writeFile(path, JSON.stringify(inconsistent));
       await assert.rejects(
-        resume({ reopenRunRepository: (saved) => saved }),
+        resume({ reopenRunRepository: reopenSaved }),
         /records head .* but the run's head is/u,
       );
       assert.equal(await readFile(path, "utf8"), JSON.stringify(inconsistent));
@@ -138,7 +170,7 @@ test("an interrupted initialization or a non-resumable independent run is refuse
             {
               coordinatorIdentity,
               ...extra,
-              reopenRunRepository: (saved) => saved,
+              reopenRunRepository: reopenSaved,
             },
           ),
           /run repository at \/run\/repository .*retained untouched/su,
