@@ -318,7 +318,7 @@ export type FixReport =
       // stands unresolved with `droppedReason`.
       dropped?: readonly string[];
       droppedReason?: string;
-      // The corrected pull request text the fix turn gave (the implement run's review only), kept with the commits.
+      // The corrected pull request text the fix turn gave (the implement run's review, or a pull request review's of text that is still the factory's own, ADR 0019), kept with the commits.
       description?: DescriptionFields;
       // Why the text it gave could not be used, even after one correction: the old description stays, and a finding
       // the turn fixed with no commit (a description-only fix) stands unresolved with this reason.
