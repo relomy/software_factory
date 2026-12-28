@@ -7,7 +7,7 @@ import test from "node:test";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("npm keeps npx install prompts disabled in each project root", () => {
-  // npm sets npm_execpath; a direct `node scripts/run-unit-tests.mjs` run uses npm from PATH.
+  // npm sets npm_execpath; a direct `node scripts/run-unit-tests.ts` run uses npm from PATH.
   const npmCli = process.env.npm_execpath;
   const [command, prefix] = npmCli ? [process.execPath, [npmCli]] : ["npm", []];
 

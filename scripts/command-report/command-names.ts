@@ -8,7 +8,7 @@
 // printed; a word that is not listed shows as `<name>`:
 //   - the program, when it is a listed one or a script inside the repository, else `<other command>`;
 //   - its subcommand, npm script, tool or script path (`npm run check`, `git diff`,
-//     `node scripts/run-unit-tests.mjs`); a script outside the repository is `<script>`;
+//     `node scripts/run-unit-tests.ts`); a script outside the repository is `<script>`;
 //   - `<test>` for any number of test files, `<inline>` for code given on the command line or on standard input,
 //     `<file>` for the other arguments of a quick command; a slow command's other arguments are dropped, except that
 //     `<computed>` marks one the shell works out (`$(...)` or a variable);
