@@ -51,8 +51,8 @@ test("the checks phase is guarded: a check that moves a source branch fails the 
       }),
       (error: SourceGitError) =>
         error.sourceGitChanges.length === 1 &&
-        /^refs\/tags\/planted: created at /.test(
-          error.sourceGitChanges[0] ?? "",
+        error.sourceGitChanges.some((line) =>
+          /^refs\/tags\/planted: created at /.test(line),
         ),
     );
     assert.deepEqual(notes, [`refs/remotes/origin/main: created at ${head}`]);
@@ -118,8 +118,8 @@ test("a model phase that changes the source repository's refs fails with the dif
       harness.runner.run("implementation", harness.context),
       (error: SourceGitError) =>
         error.sourceGitChanges.length === 1 &&
-        /^refs\/tags\/planted: created at [0-9a-f]{40}$/.test(
-          error.sourceGitChanges[0] ?? "",
+        error.sourceGitChanges.some((line) =>
+          /^refs\/tags\/planted: created at [0-9a-f]{40}$/.test(line),
         ),
     );
     // Reported, not restored.
