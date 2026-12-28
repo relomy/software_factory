@@ -446,14 +446,14 @@ test("review-browser.md says a synthetic before needs the base faked too, and to
   );
 });
 
-const PROCEDURE_SENTENCE =
+const FIX_TEST_PROCEDURE_AND_RERUN_TEXT =
   "For each fix, add a test that fails without it where a test is practical, and see it fail. If the repository documents a procedure for this kind of change, follow that procedure instead. After your last fix, run again any proof command whose result the pull request description quotes.";
 
 test("the implement review fix prompt defers to a documented procedure and re-runs quoted proofs", async () => {
   const text = await prReviewFollowUp("implement-review-fix", {
     confirmedFindings: "1. x",
   });
-  assert.ok(text.includes(PROCEDURE_SENTENCE));
+  assert.ok(text.includes(FIX_TEST_PROCEDURE_AND_RERUN_TEXT));
   assert.match(
     text,
     /correct the quoted result with `prSummary`, `prEvidence` and `prMergeDanger`\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
@@ -464,7 +464,7 @@ test("the pr review fix prompt defers to a documented procedure and re-runs quot
   const text = await prReviewFollowUp("pr-review-fix", {
     confirmedFindings: "1. x",
   });
-  assert.ok(text.includes(PROCEDURE_SENTENCE));
+  assert.ok(text.includes(FIX_TEST_PROCEDURE_AND_RERUN_TEXT));
   assert.match(
     text,
     /cannot edit the description\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
