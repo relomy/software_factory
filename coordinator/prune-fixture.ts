@@ -27,6 +27,10 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
+/** The end every fixture record carries unless a test sets another, and the clock a fixture `prune` reads. */
+export const FIXTURE_END = "2026-12-21T10:00:00.000Z";
+export const FIXTURE_NOW = "2026-12-21T11:00:00.000Z";
+
 export interface PruneState {
   stateDirectory: string;
 }
@@ -131,6 +135,7 @@ export async function addRun(
     },
     publication: { pullRequest: { number: 7 }, commit: head },
     report: { status: "published" },
+    finishedAt: FIXTURE_END,
   };
   parseSavedRun(saved, { taskId: task, origin: "loaded" });
   parseRecordedRunRepository(saved.runRepository);
@@ -194,6 +199,7 @@ export async function prune(
   const exitCode = await runPruneCommand(
     ["--state-dir", state.stateDirectory, ...args],
     {
+      now: () => new Date(FIXTURE_NOW),
       ...dependencies,
       stdout: (line) => out.push(line),
       stderr: (line) => err.push(line),
