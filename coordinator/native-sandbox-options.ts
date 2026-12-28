@@ -8,7 +8,7 @@ import type { IssueImages } from "./issue-images.ts";
 import { containsPath } from "./run-repository.ts";
 
 // A host path made visible inside the sandbox at `sandboxPath`; read-only when `readonly` is set.
-interface SandboxMount {
+export interface SandboxMount {
   hostPath: string;
   sandboxPath: string;
   readonly?: boolean;

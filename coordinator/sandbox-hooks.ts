@@ -20,6 +20,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { resolveHooksDirectory } from "./hook-gate.ts";
 import { errorMessageText } from "./error-output.ts";
 import { isMissing } from "./missing-file.ts";
+import type { RunRepositoryGit } from "./run-repository.ts";
 
 // -> { outcome: "copied", directory, files }
 //  | { outcome: "present", directory, location: "worktree" | "git-directory" }
@@ -28,12 +29,11 @@ import { isMissing } from "./missing-file.ts";
 //    (`generated: false`: the configured hooks directory was never generated in the source checkout)
 // (`describeSandboxHooks` also takes { outcome: "not-run" }, which the run summary reports when the sandbox never
 // opened and so nothing was provisioned.)
-// `git` is `(cwd, ...args) => trimmed stdout`, throwing on a non-zero exit.
-type Git = (cwd: string, ...args: string[]) => string;
+// `git` returns the trimmed stdout and throws on a non-zero exit.
 interface HooksFacts {
   sourcePath: string;
   worktreePath: string;
-  git: Git;
+  git: RunRepositoryGit;
 }
 // The outcomes above share `outcome`; each carries only the fields listed for it.
 export type HooksResult = {
@@ -230,7 +230,7 @@ async function listFiles(directory: string) {
 }
 
 // `git check-ignore -q` fails for a path git does not ignore; a tracked path is never ignored.
-function allIgnored(git: Git, topLevel: string, paths: string[]) {
+function allIgnored(git: RunRepositoryGit, topLevel: string, paths: string[]) {
   return paths.every((path) => {
     try {
       git(topLevel, "check-ignore", "-q", "--", path);

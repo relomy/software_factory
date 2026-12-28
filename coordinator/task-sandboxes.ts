@@ -1,6 +1,7 @@
 import type { BeforeFailure } from "./before-reasons.ts";
 import { closeExecution } from "./execution-cleanup.ts";
 import { errorMessageText } from "./error-output.ts";
+import type { SandboxMount } from "./native-sandbox-options.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import { sandboxToolPathSwap } from "./sandbox-tool-path.ts";
 import {
@@ -17,9 +18,8 @@ import { shellQuote } from "./shell-quote.ts";
 
 type SetupPreparer = ReturnType<typeof privateGitSetup>;
 type PreparedSetup = NonNullable<Awaited<ReturnType<SetupPreparer>>>;
-type Mount = { hostPath: string; sandboxPath: string; readonly?: boolean };
 // What `open` reads of a sandbox's options and adds to; the rest passes through to `sandboxProvider`.
-type MountedOptions = object & { mounts?: Mount[] };
+type MountedOptions = object & { mounts?: SandboxMount[] };
 type SetupSandbox = Parameters<typeof runSetupCommand>[0];
 export type OpenSandbox = SetupSandbox & object;
 // A worktree as this module reads it: `worktreePath` is absent for one that has no path of its own.
@@ -191,7 +191,7 @@ export async function openTaskSandboxes<
           cwd: on.worktreePath ?? cwd,
           revision,
           signal,
-          sandboxRoots: options.mounts?.map((mount: Mount) => mount.hostPath),
+          sandboxRoots: options.mounts?.map((mount) => mount.hostPath),
         });
       } catch (error) {
         // Tagged so a caller that can go on without setup knows the host failed, not the sandbox or the model.
@@ -569,7 +569,7 @@ export async function openTaskSandboxes<
             await baseline.close();
           } finally {
             await discardWorktree?.({
-              worktreePath: baseline.worktreePath!,
+              worktreePath: baseline.worktreePath,
               branch: baselineBranch,
             });
           }
@@ -613,7 +613,7 @@ export async function openTaskSandboxes<
       if (!preserveWorktree) await attempt(() => worktree.close());
       if (discard && !preserveWorktree && failures.length === 0)
         await attempt(async () =>
-          discardWorktree?.({ worktreePath: worktree.worktreePath!, branch }),
+          discardWorktree?.({ worktreePath: worktree.worktreePath, branch }),
         );
       if (failures.length > 0) throw failures[0];
     },
