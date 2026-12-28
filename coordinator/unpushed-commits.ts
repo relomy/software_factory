@@ -105,6 +105,16 @@ interface RescueState {
   unpushedCommits?: UnpushedCommits;
 }
 
+/** "1 commit" or "N commits": how the note and both reports count the commits. */
+export function describeCommits(commits: readonly unknown[]) {
+  return `${commits.length} commit${commits.length === 1 ? "" : "s"}`;
+}
+
+/** One commit as the note and both reports list it: its short sha and its subject. */
+export function commitLine({ sha, subject }: UnpushedCommit) {
+  return `${sha.slice(0, 7)} ${subject}`;
+}
+
 export function unpushedCommitsMarker(taskId: string) {
   return `<!-- software-factory-unpushed-commits:${taskId} -->`;
 }
@@ -113,9 +123,9 @@ function noteBody(marker: string, commits: UnpushedCommit[]) {
   return [
     marker,
     "",
-    `The run reached its deadline with ${commits.length} commit${commits.length === 1 ? "" : "s"} that had not been pushed. They are now on this branch. They have not passed the coordinator's final checks or the hook gate, and the pull request stays a draft. CI tests them.`,
+    `The run reached its deadline with ${describeCommits(commits)} that had not been pushed. They are now on this branch. They have not passed the coordinator's final checks or the hook gate, and the pull request stays a draft. CI tests them.`,
     "",
-    ...commits.map(({ sha, subject }) => `- ${sha.slice(0, 7)} ${subject}`),
+    ...commits.map((commit) => `- ${commitLine(commit)}`),
     "",
   ].join("\n");
 }

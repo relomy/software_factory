@@ -18,7 +18,11 @@ import {
   reviewHadNoSource,
 } from "../review-no-source.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "../workflow-files-need-human.ts";
-import type { UnpushedCommits } from "../unpushed-commits.ts";
+import {
+  commitLine,
+  describeCommits,
+  type UnpushedCommits,
+} from "../unpushed-commits.ts";
 
 /** The fields of the ended run the summary reads. */
 export interface HumanSummaryState extends SavedReviewState {
@@ -153,7 +157,7 @@ function timedOutWithCommits({
   commits,
   push,
 }: UnpushedCommits): Required<Pick<Ending, "items">> & Ending {
-  const count = `${commits.length} commit${commits.length === 1 ? "" : "s"}`;
+  const count = describeCommits(commits);
   const pushed = push.status === "pushed";
   return {
     outcome: pushed
@@ -162,7 +166,7 @@ function timedOutWithCommits({
     action: pushed
       ? "Read the commits below on the draft pull request, and let CI test them, before re-running the task."
       : "Read the commits below in the workspace named in the details, and push them yourself, before re-running the task.",
-    items: commits.map(({ sha, subject }) => `${sha.slice(0, 7)} ${subject}`),
+    items: commits.map(commitLine),
   };
 }
 

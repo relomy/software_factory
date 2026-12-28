@@ -5,7 +5,11 @@ import type { RunHandoff } from "../handoff-tier.ts";
 import { describeCheckTimeout } from "../check-timeout.ts";
 import { codeSpan, inertLine } from "../markers.ts";
 import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
-import type { UnpushedCommits } from "../unpushed-commits.ts";
+import {
+  commitLine,
+  describeCommits,
+  type UnpushedCommits,
+} from "../unpushed-commits.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
@@ -174,9 +178,10 @@ function unpushedCommitLines({
 }: UnpushedCommits) {
   const where = `branch ${branch}, ref ${taskRef}${workspace ? `, workspace ${workspace}` : ""}`;
   return [
-    `- ${commits.length} commit${commits.length === 1 ? "" : "s"} left on the task branch at the deadline (${where}). They have not passed the final checks or the hook gate, and are not counted as fixes:`,
+    `- ${describeCommits(commits)} left on the task branch at the deadline (${where}). They have not passed the final checks or the hook gate, and are not counted as fixes:`,
     ...commits.map(
-      ({ sha, subject }) => `  - ${sha.slice(0, 7)} ${inertLine(subject)}`,
+      ({ sha, subject }) =>
+        `  - ${commitLine({ sha, subject: inertLine(subject) })}`,
     ),
     push.status === "pushed"
       ? `- The commits were pushed to the draft pull request, which stays a draft.${note?.status === "failed" ? ` The note on it could not be posted: ${inertLine(note.error)}` : ""}`
