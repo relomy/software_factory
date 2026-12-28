@@ -43,11 +43,9 @@ async function finalize(
   run: Awaited<ReturnType<typeof addExplore>>,
   {
     failRemoval,
-    onInterrupt = () => {},
     observeRemoval = () => {},
   }: {
     failRemoval?: string;
-    onInterrupt?: () => void;
     observeRemoval?: () => void;
   } = {},
 ) {
@@ -72,7 +70,6 @@ async function finalize(
         writeFile(path, contents),
       evidenceDirectory: join(run.runDirectory, "explore-evidence"),
       deadline: setTimeout(() => {}, 0),
-      onInterrupt,
       directory: state.stateDirectory,
       id,
       removeRunOutput: async (path: string) => {
@@ -134,28 +131,4 @@ test("a failing removal at the end of an Explore run is one stderr line and chan
     assert.equal(result.leaseAfter, true);
     assert.ok(await exists(cache));
     assert.equal(result.explore.terminationReason, "normal");
-  }));
-
-test("an interrupt signal during the end-of-run removal is still handled, not left to kill the process", () =>
-  withPruneState(async (state) => {
-    const run = await addExplore(state, "explore-s", {
-      finalEndedAt: "2026-12-21T10:00:00.000Z",
-    });
-    await addCache(state, "explore-s");
-    const onInterrupt = () => {};
-    process.once("SIGINT", onInterrupt);
-    process.once("SIGTERM", onInterrupt);
-    const during: boolean[] = [];
-    const result = await finalize(state, "explore-s", run, {
-      onInterrupt,
-      observeRemoval: () =>
-        during.push(
-          process.listeners("SIGINT").includes(onInterrupt) &&
-            process.listeners("SIGTERM").includes(onInterrupt),
-        ),
-    });
-    assert.ok(result.removed.length > 0);
-    assert.ok(during.length > 0 && during.every(Boolean));
-    assert.equal(process.listeners("SIGINT").includes(onInterrupt), false);
-    assert.equal(process.listeners("SIGTERM").includes(onInterrupt), false);
   }));

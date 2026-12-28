@@ -124,6 +124,16 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
         await new Promise((resolve) => setTimeout(resolve, 50));
       assert.equal(alive(slow), false, "the slow step was stopped");
       assert.deepEqual(await listLeases(canonical), []);
+      assert.equal(
+        existsSync(join(shared, "sandbox.teardown")),
+        true,
+        "Sandcastle's own teardown still ran",
+      );
+      assert.equal(
+        readFileSync(join(shared, "close.log"), "utf8"),
+        "closed\n",
+        "the close ran once",
+      );
       assert.deepEqual(
         JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
         ["bug", "agent:needs-attention"],
@@ -156,6 +166,82 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+test("SIGINT, then SIGTERM while the cleanup is still running, ends the command once: one close, the lease released", async () => {
+  const root = mkdtempSync(join(tmpdir(), "update-branch-signal-"));
+  const processes: ReturnType<typeof spawn>[] = [];
+  try {
+    const context = scenario(root);
+    context.onPullRequest({ "a.txt": seedWith(3, "pull request line") });
+    context.onBase({
+      "b.txt": "base\n",
+      ".factory.json": JSON.stringify({ checks: ["true"] }),
+    });
+    context.clone();
+    const home = join(root, "home");
+    const canonical = join(
+      home,
+      ".local",
+      "share",
+      "software-factory",
+      "coordinator",
+    );
+    mkdirSync(canonical, { recursive: true });
+    const shared = join(root, "shared");
+    mkdirSync(shared);
+    writeFileSync(join(shared, "labels.json"), JSON.stringify(["bug"]));
+    const proc = spawn(
+      process.execPath,
+      [
+        child,
+        "--pr",
+        "7",
+        "--repo",
+        context.checkout,
+        "--runner",
+        "sandcastle",
+        "--claude-token-file",
+        "/unused",
+      ],
+      {
+        env: childEnv({
+          ...process.env,
+          HOME: home,
+          UB_SHARED: shared,
+          UB_ORIGIN: context.origin,
+          UB_BRANCH: PR_BRANCH,
+        }),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    processes.push(proc);
+    let stderr = "";
+    proc.stderr.on("data", (chunk) => (stderr += chunk));
+    const closed = new Promise<number | null>((resolve) =>
+      proc.on("close", resolve),
+    );
+    await Promise.race([
+      waitForFile(join(shared, "checks.started")),
+      closed.then((exit) => {
+        throw new Error(`the command ended early (${exit}): ${stderr}`);
+      }),
+    ]);
+    proc.kill("SIGINT");
+    // The close is under way (it takes 600 ms) when the second signal arrives.
+    await waitForFile(join(shared, "close.log"));
+    proc.kill("SIGTERM");
+    assert.equal(await closed, 3, stderr);
+    assert.equal(readFileSync(join(shared, "close.log"), "utf8"), "closed\n");
+    assert.deepEqual(await listLeases(canonical), []);
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
+      ["bug", "agent:needs-attention"],
+    );
+  } finally {
+    for (const proc of processes) proc.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 // The deadline and the end of the run, in-process through the same command with a mocked clock.
 function commandDependencies(

@@ -181,13 +181,16 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@ai-hero/sandcastle@0.18.0': be64e1a8c8b92252a10c5a9c57486a5ab4fd5685b8a28a32d1b032209fb25de7
+
 importers:
 
   .:
     dependencies:
       '@ai-hero/sandcastle':
         specifier: 0.18.0
-        version: 0.18.0
+        version: 0.18.0(patch_hash=be64e1a8c8b92252a10c5a9c57486a5ab4fd5685b8a28a32d1b032209fb25de7)
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
@@ -244,7 +247,7 @@ packages:
 
 snapshots:
 
-  '@ai-hero/sandcastle@0.18.0':
+  '@ai-hero/sandcastle@0.18.0(patch_hash=be64e1a8c8b92252a10c5a9c57486a5ab4fd5685b8a28a32d1b032209fb25de7)':
     dependencies:
       '@clack/prompts': 1.8.1
       '@standard-schema/spec': 1.1.0

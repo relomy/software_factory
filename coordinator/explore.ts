@@ -34,6 +34,7 @@ import { runExploreInvestigation } from "./explore/investigation.ts";
 import { handleExploreFailure } from "./explore/failure.ts";
 import { finalizeExplore } from "./explore/finalization.ts";
 import { withStopCode } from "./stop-code.ts";
+import { claimProcessExit } from "./run-abort.ts";
 import { writeRunRecordOutput } from "./actions-summary.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
@@ -141,6 +142,29 @@ function boundedBy(signal: AbortSignal): ExploreRun["bounded"] {
   };
 }
 
+// The interrupt handlers cover the whole lease, from before it is taken to after it is released, and claim the process
+// exit from Sandcastle's handler (`run-abort.ts`): a signal in any gap aborts the run, and the run's own cleanup ends it.
+function installExploreInterrupt() {
+  const controller = new AbortController();
+  const onInterrupt = () => controller.abort(new Error("Explore interrupted"));
+  process.once("SIGINT", onInterrupt);
+  process.once("SIGTERM", onInterrupt);
+  const releaseExit = claimProcessExit();
+  return {
+    controller,
+    removeInterruptHandlers() {
+      process.off("SIGINT", onInterrupt);
+      process.off("SIGTERM", onInterrupt);
+      releaseExit();
+    },
+  };
+}
+
+const rethrowAfter = (cleanup: () => void) => (error: unknown) => {
+  cleanup();
+  throw error;
+};
+
 export async function runExploreCommand(
   args: string[],
   {
@@ -168,7 +192,10 @@ export async function runExploreCommand(
       ownLease,
     );
   const { head, id, directory } = await startOrReport(options, reportUnstarted);
-  const lease = await acquireLease(directory, id, repo);
+  const { controller, removeInterruptHandlers } = installExploreInterrupt();
+  const lease = await acquireLease(directory, id, repo).catch(
+    rethrowAfter(removeInterruptHandlers),
+  );
   // Set once the managed admission has passed (a refusal of it chose no label) and until the investigation starts.
   let settingUp = false;
   let lifecycle;
@@ -177,6 +204,7 @@ export async function runExploreCommand(
   const progress = createProgress();
   // The whole acquired region releases the lease, including fallible diagnostics, directory and state setup.
   try {
+    controller.signal.throwIfAborted();
     const statePath = join(directory, `${id}.json`);
     // Issue activity is decided under the lease, before anything is saved: an unsafe managed admission is refused.
     let activityGithub: Awaited<ReturnType<typeof createGithub>> | undefined;
@@ -201,6 +229,8 @@ export async function runExploreCommand(
         saveRecord(path, `${JSON.stringify(record, null, 2)}\n`),
     });
     settingUp = true;
+    // A signal during admission: the run ends here, and `reportUnstarted` releases what admission took.
+    controller.signal.throwIfAborted();
     lifecycle = createProcessDiagnostics({
       diagnosticsDirectory: join(directory, "diagnostics", id),
       taskId: id,
@@ -239,7 +269,6 @@ export async function runExploreCommand(
       renderReport,
       renderDeadlineReport,
     } = createExplorePersistence({ state, options, directory, id, head });
-    const controller = new AbortController();
     const signal = hostAccess
       ? AbortSignal.any([controller.signal, hostAccess.signal])
       : controller.signal;
@@ -253,10 +282,6 @@ export async function runExploreCommand(
         ),
       );
     }, options.deadlineMinutes * 60_000);
-    const onInterrupt = () =>
-      controller.abort(new Error("Explore interrupted"));
-    process.once("SIGINT", onInterrupt);
-    process.once("SIGTERM", onInterrupt);
     const bounded = boundedBy(signal);
     // From here the run's own lifecycle ends its label (`finalizeExplore`).
     settingUp = false;
@@ -310,7 +335,6 @@ export async function runExploreCommand(
         saveRecord,
         evidenceDirectory,
         deadline,
-        onInterrupt,
         directory,
         id,
       });
@@ -319,7 +343,7 @@ export async function runExploreCommand(
     if (settingUp) await reportUnstarted(true);
     throw error;
   } finally {
-    await releaseLease(lease, id);
+    await releaseLease(lease, id).finally(removeInterruptHandlers);
   }
   // A published run still fails on an error after its publication, such as a candidate that was not filed.
   const exitCode =

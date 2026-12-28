@@ -4,6 +4,36 @@
 // when the run ends, which removes the handlers and the timer.
 import { withStopCode } from "./stop-code.ts";
 
+// Sandcastle's own SIGINT and SIGTERM handler (patched, `coordinator/patches/`, docs/coordinator/run-ends.md) runs its
+// teardowns and ends the process at once. While this count is above zero it still runs them but leaves the exit to the
+// coordinator, whose cleanup is asynchronous. A count on `globalThis` and not a listener check: a `once` listener is
+// removed before Sandcastle's handler runs.
+const OWNS_EXIT = Symbol.for("software-factory.coordinator-owns-exit");
+
+/** Claims the process exit from Sandcastle's signal handler until the returned function is called. */
+export function claimProcessExit() {
+  const count = () => {
+    const value: unknown = Object.getOwnPropertyDescriptor(
+      globalThis,
+      OWNS_EXIT,
+    )?.value;
+    return typeof value === "number" ? value : 0;
+  };
+  const set = (value: number) =>
+    Object.defineProperty(globalThis, OWNS_EXIT, {
+      value,
+      writable: true,
+      configurable: true,
+    });
+  set(count() + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    set(count() - 1);
+  };
+}
+
 export type StopSignal = "SIGINT" | "SIGTERM";
 
 export function installRunAbort({
@@ -23,6 +53,7 @@ export function installRunAbort({
   const onTerminate = received("SIGTERM");
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
+  const releaseExit = claimProcessExit();
   const deadline = setTimeout(
     () =>
       controller.abort(
@@ -36,6 +67,7 @@ export function installRunAbort({
       clearTimeout(deadline);
       process.off("SIGINT", onInterrupt);
       process.off("SIGTERM", onTerminate);
+      releaseExit();
     },
   };
 }
