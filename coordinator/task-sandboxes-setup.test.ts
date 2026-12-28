@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hostPreparationFailureOf } from "./sandbox-setup.ts";
 import { openTaskSandboxes } from "./task-sandboxes.ts";
-import { recorder, type SetupFailureError } from "./task-sandboxes-fixtures.ts";
+import { recorder, isSetupFailureError } from "./task-sandboxes-fixtures.ts";
 import type { SetupDiagnostic } from "./sandbox-setup.ts";
 
 type OpenRequest = Parameters<
@@ -216,7 +216,8 @@ test("a failing setup command stops the rest, closes the sandbox and worktree, a
       setupCommands: ["npm ci", "npm run build", "never runs"],
       setupTimeoutMs: 300_000,
     }),
-    (error: SetupFailureError) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.match(error.message, /npm run build/);
       assert.match(error.message, /exit code 7/);
       assert.deepEqual(error.setupFailure, {
@@ -279,7 +280,8 @@ test("a setup command over the time limit fails the open with the partial output
       setupTimeoutMs: 5,
       recordSetup: (record) => records.push(record),
     }),
-    (error: SetupFailureError) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.match(error.message, /npm ci/);
       assert.match(error.message, /5ms/);
       assert.deepEqual(error.setupFailure, {

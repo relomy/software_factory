@@ -7,7 +7,7 @@ import test from "node:test";
 import { resolveCommandLineToolsGit } from "./host-git-tool.ts";
 import { isRecord } from "../scripts/test-support/json-reader.ts";
 import { noModelTurnScripted } from "./sandcastle-runner-fakes.ts";
-import type { SetupFailureError } from "./task-sandboxes-fixtures.ts";
+import { isSetupFailureError } from "./task-sandboxes-fixtures.ts";
 import {
   nativeFixture,
   nativeRunner,
@@ -266,7 +266,8 @@ test("fixture: a failing setup command leaves no open sandbox", async () => {
     });
     await assert.rejects(
       runPhase(runner, "implementation", {}),
-      (error: SetupFailureError) => {
+      (error: unknown) => {
+        assert.ok(isSetupFailureError(error));
         assert.equal(error.setupFailure.command, "npm ci");
         assert.equal(error.setupFailure.exitCode, 9);
         return true;

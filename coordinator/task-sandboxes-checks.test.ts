@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openTaskSandboxes } from "./task-sandboxes.ts";
-import { recorder, type SetupFailureError } from "./task-sandboxes-fixtures.ts";
+import { recorder, isSetupFailureError } from "./task-sandboxes-fixtures.ts";
 
 test("each checks attempt opens a new checks sandbox and runs the setup in it again, so setup sees the current head", async () => {
   const { events, request } = recorder();
@@ -63,7 +63,8 @@ test("a checks setup failure closes that sandbox, names the command, skips use, 
   events.length = 0;
   await assert.rejects(
     sandboxes.withChecks(async () => events.push("use")),
-    (error: SetupFailureError) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.match(error.message, /checks sandbox/);
       assert.deepEqual(error.setupFailure, {
         command: "npm ci",
@@ -108,7 +109,8 @@ test("a baseline setup failure closes the sandbox, worktree and branch, skips us
   events.length = 0;
   await assert.rejects(
     sandboxes.withBaselineChecks("def", async () => events.push("use")),
-    (error: SetupFailureError) => {
+    (error: unknown) => {
+      assert.ok(isSetupFailureError(error));
       assert.equal(error.setupFailure.command, "npm ci");
       assert.equal(error.setupFailure.exitCode, 4);
       return true;

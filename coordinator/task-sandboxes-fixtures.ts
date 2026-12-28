@@ -1,3 +1,4 @@
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 import { openTaskSandboxes, type TaskWorktree } from "./task-sandboxes.ts";
 
@@ -5,6 +6,15 @@ import { openTaskSandboxes, type TaskWorktree } from "./task-sandboxes.ts";
 export interface SetupFailureError extends Error {
   setupFailure: SetupFailure;
 }
+
+// A guard for a rejection from a failed setup open: an error whose `setupFailure` names the failed command.
+export const isSetupFailureError = (
+  error: unknown,
+): error is SetupFailureError =>
+  error instanceof Error &&
+  "setupFailure" in error &&
+  isRecord(error.setupFailure) &&
+  typeof error.setupFailure.command === "string";
 
 type ExecOptions = { onLine(line: string): void };
 type Exec = (
