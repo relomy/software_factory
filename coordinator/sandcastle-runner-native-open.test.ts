@@ -17,7 +17,7 @@ interface SetupFailureError extends Error {
   setupFailure: { command: string; exitCode: number };
 }
 
-function tempOf(command: string | undefined) {
+function tmpdirFromCommand(command: string | undefined) {
   const match = command?.match(/^TMPDIR='([^']+)'/);
   assert.ok(match?.[1]);
   return match[1];
@@ -151,7 +151,7 @@ test("native execution retains temporary directories and permits repeated succes
     const checkCommand = sandbox.commands.find((command) =>
       /TMPDIR=.* true$/.test(command),
     );
-    const checkTemp = tempOf(checkCommand);
+    const checkTemp = tmpdirFromCommand(checkCommand);
     await runner.close();
     await runner.close();
     assert.ok((await stat(agentTemp)).isDirectory());
@@ -175,7 +175,7 @@ test("fixture execution removes check temporary directories and closes", async (
     const command = sandbox.commands.find((value) =>
       /TMPDIR=.* true$/.test(value),
     );
-    const directory = tempOf(command);
+    const directory = tmpdirFromCommand(command);
     await assert.rejects(stat(directory), { code: "ENOENT" });
     await runner.close();
   } finally {
