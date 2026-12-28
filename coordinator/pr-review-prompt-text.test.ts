@@ -470,3 +470,12 @@ test("the pr review fix prompt defers to a documented procedure and re-runs quot
     /cannot edit the description\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
   );
 });
+
+const PROOF_FAILED_BEFORE_SENTENCE =
+  "A proof that already failed before your first fix was broken by none of them: undo nothing.";
+
+for (const name of ["implement-review-fix", "pr-review-fix"] as const)
+  test(`the ${name} prompt undoes nothing when the proof already failed before the first fix`, async () => {
+    const text = await prReviewFollowUp(name, { confirmedFindings: "1. x" });
+    assert.ok(text.includes(PROOF_FAILED_BEFORE_SENTENCE));
+  });
