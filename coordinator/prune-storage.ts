@@ -1,5 +1,6 @@
-// The filesystem side of `prune`: measuring a tree, removing one without following links, checking a path stays inside
-// the directory it belongs to, and the keep list of paths in a run directory that no removal reaches.
+// The filesystem side of `prune`: measuring a tree, removing one without following links (and giving the owner access to
+// a read-only directory it is about to empty), checking a path stays inside the directory it belongs to, and the keep
+// list of paths in a run directory that no removal reaches.
 import {
   chmod,
   lstat,
