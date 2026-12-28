@@ -43,13 +43,6 @@ interface HookRange {
   repositoryPath?: string;
 }
 
-// What the gate answers; a gate may leave `hookChanges` out, as the report reads it as optional.
-type HookGateResult = Omit<
-  Awaited<ReturnType<typeof checkCommitHooks>>,
-  "hookChanges"
-> &
-  Partial<Pick<Awaited<ReturnType<typeof checkCommitHooks>>, "hookChanges">>;
-
 type NoticeArgs = Parameters<typeof notifyFinalChecksFailed>[0];
 
 interface CheckCorrectionScope {
@@ -58,7 +51,7 @@ interface CheckCorrectionScope {
   state: SavedRun;
   statePath: string;
   signal?: AbortSignal;
-  hookGate?: (range: HookRange) => Promise<HookGateResult>;
+  hookGate?: (range: HookRange) => ReturnType<typeof checkCommitHooks>;
   publication: unknown;
   phase: PhaseCall;
   phaseObservation: (phase: string, attempt: number | undefined) => unknown;

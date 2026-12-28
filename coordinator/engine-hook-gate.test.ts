@@ -55,7 +55,7 @@ test("the hook gate runs once over the whole range, before review, and records n
     const { state, calls } = await hookGateRun({
       async gate(range: Parameters<HookGate>[0]) {
         gateCalls.push(range);
-        return { detected: false, evidence: [] };
+        return { detected: false, evidence: [], hookChanges: [] };
       },
     })(stateDirectory);
 
@@ -64,7 +64,11 @@ test("the hook gate runs once over the whole range, before review, and records n
     assert.deepEqual(gateCalls, [
       { base: task.input.head, head: "3".repeat(40) },
     ]);
-    assert.deepEqual(state.hookBypass, { detected: false, evidence: [] });
+    assert.deepEqual(state.hookBypass, {
+      detected: false,
+      evidence: [],
+      hookChanges: [],
+    });
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -98,7 +102,7 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
   try {
     const { state, calls } = await hookGateRun({
       async gate() {
-        return { detected: true, evidence };
+        return { detected: true, evidence, hookChanges: [] };
       },
     })(stateDirectory);
 
@@ -111,7 +115,11 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
       "correction",
       "checks",
     ]);
-    assert.deepEqual(state.hookBypass, { detected: true, evidence });
+    assert.deepEqual(state.hookBypass, {
+      detected: true,
+      evidence,
+      hookChanges: [],
+    });
     assert.equal(state.correctionCycles, 2);
     const body = reportBody(state.report);
     assert.match(body, /hook bypass/i);
@@ -120,7 +128,11 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
     assert.ok(isRecord(saved));
-    assert.deepEqual(saved.hookBypass, { detected: true, evidence });
+    assert.deepEqual(saved.hookBypass, {
+      detected: true,
+      evidence,
+      hookChanges: [],
+    });
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -156,6 +168,7 @@ for (const provider of ["codex", "claude"])
           hookGate: async () => ({
             detected: hookFailed,
             evidence: hookFailed ? ["hook rejection"] : [],
+            hookChanges: [],
           }),
         },
       );
