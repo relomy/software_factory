@@ -9,6 +9,7 @@ import { admitActivity, type ActivityRequest } from "./activity.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
+import { closeExecution, type ClosableExecution } from "./execution-cleanup.ts";
 import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { codeSpan } from "./markers.ts";
@@ -99,7 +100,14 @@ export interface UpdateBranchDependencies {
   /** Runs the target's setup and checks on a merge commit; `baseTip` is where the target's commands come from. */
   runChecks(
     commit: string,
-    context: { baseTip: string; runId: string; signal?: AbortSignal },
+    context: {
+      baseTip: string;
+      runId: string;
+      signal?: AbortSignal;
+      /** Closes the checks' execution, which the checks always do. A stopped run saves its end first, as a close can
+       * outlast a CI runner's grace period. */
+      close(execution: ClosableExecution & object): Promise<void>;
+    },
   ): Promise<{ passed: boolean; detail?: string }>;
   /** The model phase for a conflict; absent where no model phase is available, which ends the run `needs-human`. */
   resolveConflict?(request: ConflictRequest): Promise<ConflictAnswer>;
@@ -257,6 +265,45 @@ interface SavedUpdateBranch extends Record<string, unknown> {
   runId: string;
   /** `running` from admission until the end, which saves the outcome in its place. */
   status?: string;
+}
+
+/** The run's record with its end in place of `running`; changed in place, never copied. */
+function endedRecord(
+  saved: SavedUpdateBranch,
+  end: UpdateBranchEnd,
+  dependencies: UpdateBranchDependencies,
+  pullRequest: number,
+  facts: { head?: string; baseTip?: string },
+  phases: string[],
+) {
+  const conflictResolved =
+    end.outcome === "updated" && end.conflicted.length > 0;
+  // The end replaces `running` with the outcome: an ended record has no engine status.
+  delete saved.status;
+  return Object.assign(saved, {
+    repo: dependencies.repo,
+    pullRequest,
+    startingCommit: facts.head,
+    baseTip: facts.baseTip,
+    phases,
+    ...(dependencies.modelSelection && {
+      executionConfig: {
+        modelSelection: dependencies.modelSelection,
+        modelSelectionSource: dependencies.modelSelectionSource,
+      },
+    }),
+    updateBranch: { conflictResolved, outcome: end.outcome },
+    // As the engine saves it: visible, never silent, `none` recorded explicitly.
+    ...(dependencies.writerIdentity && {
+      writerIdentity: {
+        mode: dependencies.writerIdentity.mode,
+        login:
+          dependencies.writerIdentity.mode === "none"
+            ? null
+            : (dependencies.writerIdentity.login ?? null),
+      },
+    }),
+  });
 }
 
 interface Ended {
@@ -457,6 +504,7 @@ async function update({
       baseTip,
       runId,
       signal,
+      close: closeChecks,
     });
     // Green checks of a stopped run are not a reason to push.
     checkpoint();
@@ -507,36 +555,30 @@ async function update({
     }
   }
 
-  async function conclude({ end }: Ended) {
-    const conflictResolved =
-      end.outcome === "updated" && end.conflicted.length > 0;
-    // The end replaces `running` with the outcome: an ended record has no engine status.
-    delete saved.status;
-    const state = Object.assign(saved, {
-      repo: dependencies.repo,
-      pullRequest: pullRequest.number,
-      startingCommit: facts.head,
-      baseTip: facts.baseTip,
+  // The close of the checks' execution. A stopped run saves its end first: the close and the sweep after it can outlast
+  // the seconds a CI runner gives after a signal, and the record must not say `running` then.
+  async function closeChecks(execution: ClosableExecution & object) {
+    if (signal?.aborted) await saveEnd(stoppedEnd());
+    await closeExecution(execution);
+  }
+
+  // Replaces `running` with the end in the run's record, and saves it.
+  async function saveEnd({ end }: Ended) {
+    const state = endedRecord(
+      saved,
+      end,
+      dependencies,
+      pullRequest.number,
+      facts,
       phases,
-      ...(dependencies.modelSelection && {
-        executionConfig: {
-          modelSelection: dependencies.modelSelection,
-          modelSelectionSource: dependencies.modelSelectionSource,
-        },
-      }),
-      updateBranch: { conflictResolved, outcome: end.outcome },
-      // As the engine saves it: visible, never silent, `none` recorded explicitly.
-      ...(dependencies.writerIdentity && {
-        writerIdentity: {
-          mode: dependencies.writerIdentity.mode,
-          login:
-            dependencies.writerIdentity.mode === "none"
-              ? null
-              : (dependencies.writerIdentity.login ?? null),
-        },
-      }),
-    });
+    );
     await persist(join(stateDirectory, `${runId}.json`), state);
+    return state;
+  }
+
+  async function conclude(result: Ended) {
+    const { end } = result;
+    const state = await saveEnd(result);
     const record = composeRunRecord(state);
     try {
       await dependencies.tracker.createComment(

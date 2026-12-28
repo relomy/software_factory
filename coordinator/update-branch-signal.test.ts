@@ -247,6 +247,7 @@ test("SIGINT, then SIGTERM while the cleanup is still running, ends the command 
 function commandDependencies(
   context: ReturnType<typeof scenario>,
   runChecks: (signal?: AbortSignal) => Promise<unknown>,
+  close: () => Promise<unknown> = () => Promise.resolve(),
 ) {
   const { tracker } = context.dependencies();
   const labels = new Set<string>();
@@ -275,7 +276,7 @@ function commandDependencies(
         Promise.resolve({
           run: (_phase: string, { signal }: { signal?: AbortSignal }) =>
             runChecks(signal),
-          close: () => Promise.resolve(),
+          close,
         })) as never,
     },
   };
@@ -362,4 +363,80 @@ test("a run that ends on its own leaves no signal handlers or deadline timer beh
     );
     assert.equal(await runUpdateBranchCommand(args, dependencies), 0);
     assert.deepEqual(handlers(), baseline);
+  }));
+
+// A signal that stops the run while the checks' sandbox closes: the run's end is saved before the close. In-process through the command, with the real signal handlers.
+function canonicalOf() {
+  const home = process.env.HOME;
+  assert.ok(home);
+  return join(home, ".local", "share", "software-factory", "coordinator");
+}
+
+interface SavedRecord {
+  kind?: string;
+  status?: string;
+  updateBranch?: { outcome: string };
+}
+
+const isSavedRecord = (value: unknown): value is SavedRecord =>
+  typeof value === "object" && value !== null;
+
+function savedUpdateBranch(): SavedRecord {
+  const directory = canonicalOf();
+  for (const name of readdirSync(directory).filter((file) =>
+    file.endsWith(".json"),
+  )) {
+    const saved: unknown = JSON.parse(
+      readFileSync(join(directory, name), "utf8"),
+    );
+    if (isSavedRecord(saved) && saved.kind === "update-branch") return saved;
+  }
+  throw new Error("no saved update-branch record");
+}
+
+/** Runs the command to its checks, sends SIGINT there, and runs `whileClosing` once the sandbox close has begun. */
+async function stoppedDuringChecks(
+  context: ReturnType<typeof scenario>,
+  args: string[],
+  close: () => Promise<unknown>,
+  whileClosing: () => void = () => {},
+) {
+  const checking = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  const { dependencies } = commandDependencies(
+    context,
+    (signal) =>
+      new Promise((_resolve, reject) => {
+        assert.ok(signal);
+        signal.addEventListener("abort", () => reject(signal.reason));
+        checking.resolve();
+      }),
+    () => {
+      closing.resolve();
+      return close();
+    },
+  );
+  const done = runUpdateBranchCommand(args, dependencies);
+  await checking.promise;
+  process.emit("SIGINT");
+  await closing.promise;
+  whileClosing();
+  return done;
+}
+
+test("a signal saves the run's end before the sandbox close begins", () =>
+  withCommandScenario(async (context, args) => {
+    let atClose: SavedRecord | undefined;
+    const code = await stoppedDuringChecks(context, args, () => {
+      atClose = savedUpdateBranch();
+      return Promise.resolve();
+    });
+    assert.equal(code, 3);
+    assert.equal(
+      atClose?.status,
+      undefined,
+      "the record no longer says running",
+    );
+    assert.equal(atClose?.updateBranch?.outcome, "needs-human");
+    assert.deepEqual(await listLeases(canonicalOf()), []);
   }));
