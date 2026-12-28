@@ -5,6 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import {
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -150,9 +151,25 @@ const lifecycleRunIds = async (stateDir: string, taskId: unknown) =>
       ),
       "utf8",
     ),
-  )
-    .filter(isRecord)
-    .map((line) => line.runId);
+  ).map((line) => {
+    assert.ok(isRecord(line), "a lifecycle line is a record");
+    return line.runId;
+  });
+
+test("lifecycleRunIds rejects a lifecycle line that is not a record", async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), "factory-run-id-lines-"));
+  try {
+    const directory = join(stateDir, "diagnostics", "task-one");
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, "coordinator-lifecycle.jsonl"),
+      '{"runId":"a"}\nnull\n{"runId":"a"}\n',
+    );
+    await assert.rejects(lifecycleRunIds(stateDir, "task-one"), /record/u);
+  } finally {
+    await rm(stateDir, { recursive: true, force: true });
+  }
+});
 
 // The line the factory workflow's `grep -E '"(runId|taskId)"'` matches.
 const WORKFLOW_PATTERN = /"(runId|taskId)"/u;
