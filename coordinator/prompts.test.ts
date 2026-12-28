@@ -454,19 +454,19 @@ test("the review's findings prompt carries the standards review's answer as data
   assert.doesNotMatch(findings, /Mysterious Name|Shotgun Surgery/u);
 });
 
-test("the findings prompt makes a breach a required standards finding, a fix smell an optional one, and says what to do without a standards review", async () => {
+test("the findings prompt defines a finding with its three examples of notes, makes a breach a required standards finding, a fix smell an optional one, and says what to do without a standards review", async () => {
   const findings = await prReviewFollowUp("implement-review-findings");
   assert.match(
     findings,
-    /Each breach it reports becomes one confirmed `required` finding with axis `standards`, unless no change on this branch can meet it[^.]*\. Each smell it marks \*\*fix\*\* becomes one confirmed `optional` finding with axis `standards`\. Leave out each smell it marks \*\*leave\*\*\./u,
+    /A finding is something to change on this branch, or something the owner must check before merging it\. Anything else stays in your text above as a note for the owner, such as the order the work was done in, how its commits are split, or a step the issue leaves for after the merge or deployment\./u,
   );
   assert.match(
     findings,
-    /When it says no standards review is available, add nothing from it/u,
+    /Each breach it reports that is a finding becomes one confirmed `required` finding with axis `standards`\. Each smell it marks \*\*fix\*\* becomes one confirmed `optional` finding with axis `standards`\. Leave out each smell it marks \*\*leave\*\*\. When it says no standards review is available, add nothing from it\./u,
   );
   assert.match(
     findings,
-    /Leave out a point that no change on this branch can meet/u,
+    /`findings` holds one entry for each finding among the points that are not met, the points you could not settle and the standards review's results\. A point you could not settle is a finding only when it can be checked before merging\. It is `\[\]` when there are none\./u,
   );
 });
 

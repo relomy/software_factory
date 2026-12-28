@@ -323,11 +323,11 @@ test("the result example in each implement review follow-up is accepted by the r
   }
 });
 
-test("a standards breach is required unless no change on the branch can meet it", async () => {
+test("a finding is a change on the branch or a check by the owner before merging; anything else is a note", async () => {
   const text = await prReviewFollowUp("implement-review-findings");
   assert.match(
     text,
-    /Each breach it reports becomes one confirmed `required` finding with axis `standards`, unless no change on this branch can meet it, such as one about the order the work was done in or how its commits are split: that breach stays in your text above as a note for the owner and is not a finding\./u,
+    /A finding is something to change on this branch, or something the owner must check before merging it\. Anything else stays in your text above as a note/u,
   );
 });
 
