@@ -14,6 +14,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { main, makePhaseRunner } from "./cli.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
+import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
+import type { Writers } from "./execution-inputs.ts";
 import { issueTaskId } from "./issue-task.ts";
 import { runStorageDirectory } from "./run-storage-directory.ts";
 import {
@@ -21,8 +24,27 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 
+interface IssueComment {
+  id: number;
+  issue: number;
+  body: string;
+}
+interface Paths {
+  root: string;
+  repo: string;
+  stateDir: string;
+  taskId: string;
+  head: string;
+  oldRuntime: string;
+}
+
+const asRecord = (value: unknown): Record<string, unknown> => {
+  assert.ok(isRecord(value));
+  return value;
+};
+
 const oldRun = "123e4567-e89b-12d3-a456-426614174000";
-const routeArgs = (repo, stateDir) => [
+const routeArgs = (repo: string, stateDir: string) => [
   "run",
   "--issue",
   "1",
@@ -38,29 +60,30 @@ const routeArgs = (repo, stateDir) => [
   "--codex-home",
   join(stateDir, "codex"),
 ];
-const ENDED_STATUS = {
+const ENDED_STATUS: Record<string, string> = {
   question: "needs-human",
   "pre-existing": "checks-failed",
   failed: "failed",
 };
-const earlyFailures = {
+const earlyFailures: Record<string, RegExp> = {
   writer: /writer failed/,
   runner: /runner failed/,
   lease: /lock|lease/i,
 };
 
 // The writer's issue comment transport, as the production tracker offers it: `comments` is what is on the issue.
-function commentTracker(comments = []) {
-  const labels = [];
+function commentTracker(comments: IssueComment[] = []) {
+  const labels: unknown[] = [];
   return {
     comments,
     labels,
     tracker: {
-      addIssueLabel: async (request) => {
+      lockConversation: async (): Promise<"locked"> => "locked",
+      addIssueLabel: async (request: unknown) => {
         labels.push(request);
       },
       listComments: async () => comments,
-      createComment: async (issue, body) => {
+      createComment: async (issue: number, body: string) => {
         comments.push({ id: comments.length + 1, issue, body });
         return { id: comments.length };
       },
@@ -68,7 +91,7 @@ function commentTracker(comments = []) {
   };
 }
 
-async function fixture(body, kind) {
+async function fixture(body: (paths: Paths) => Promise<void>, kind: string) {
   if (Object.hasOwn(earlyFailures, kind)) kind = "question";
   const root = join(
     await realpath(tmpdir()),
@@ -145,14 +168,14 @@ async function fixture(body, kind) {
 for (const kind of ["question", "pre-existing", "failed"])
   test(`route-saved-state archives ${kind} and starts a current-config retry`, () =>
     fixture(async ({ repo, stateDir, taskId, head, oldRuntime }) => {
-      let runnerOptions;
-      let correlation;
-      let runner;
+      let runnerOptions!: Parameters<typeof makePhaseRunner>[0];
+      let correlation!: NonNullable<Parameters<typeof makePhaseRunner>[5]>;
+      let runner!: Awaited<ReturnType<typeof makePhaseRunner>>;
       const log = console.log;
       const error = console.error;
       console.log = () => {};
       console.error = () => {};
-      let result;
+      let result: number | undefined;
       try {
         result = await main(routeArgs(repo, stateDir), {
           coordinatorIdentity,
@@ -165,9 +188,10 @@ for (const kind of ["question", "pre-existing", "failed"])
                 : ["old comment", "new comment"],
           }),
           createWriters: async () => ({
+            tracker: commentTracker().tracker,
             identity: { mode: "gh-fallback", login: "test" },
             report: { local: true },
-            publication: {},
+            publication: { git: {} },
           }),
           createPhaseRunner: async (...runnerArgs) => {
             runnerOptions = runnerArgs[0];
@@ -175,13 +199,15 @@ for (const kind of ["question", "pre-existing", "failed"])
             runner = await makePhaseRunner(...runnerArgs);
             // The routed runner, with its one model phase scripted: every other member delegates to it.
             const routed = runner;
+            assert.ok(routed instanceof SandcastlePhaseRunner);
             return {
               reportsReadiness: routed.reportsReadiness,
               run: async (phase) => {
                 assert.equal(phase, "implementation");
                 return { result: "question", questions: ["Need a decision"] };
               },
-              close: (...args) => routed.close(...args),
+              close: (...args: Parameters<typeof routed.close>) =>
+                routed.close(...args),
             };
           },
         });
@@ -194,21 +220,21 @@ for (const kind of ["question", "pre-existing", "failed"])
         provider: "codex",
         model: "new-model",
       });
-      const saved = JSON.parse(
-        await readFile(join(stateDir, `${taskId}.json`), "utf8"),
+      const saved = asRecord(
+        readJson(await readFile(join(stateDir, `${taskId}.json`), "utf8")),
       );
+      const savedConfig = asRecord(saved.executionConfig);
       assert.equal(saved.status, "needs-human");
+      assert.ok(runner instanceof SandcastlePhaseRunner);
       assert.equal(runner.model, "new-model");
       assert.deepEqual(runner.checks, ["true"]);
-      assert.equal(saved.executionConfig.model, "new-model");
-      assert.deepEqual(
-        saved.executionConfig.modelSelection,
-        runner.modelSelection,
-      );
-      assert.deepEqual(saved.executionConfig.checkCommands, ["true"]);
-      assert.equal(saved.executionConfig.factoryConfigCommit, head);
+      assert.equal(savedConfig.model, "new-model");
+      assert.deepEqual(savedConfig.modelSelection, runner.modelSelection);
+      assert.deepEqual(savedConfig.checkCommands, ["true"]);
+      assert.equal(savedConfig.factoryConfigCommit, head);
       assert.equal(saved.startingCommit, head);
-      assert.equal(saved.retryOf.status, ENDED_STATUS[kind]);
+      assert.equal(asRecord(saved.retryOf).status, ENDED_STATUS[kind]);
+      assert.ok(correlation.runId);
       const runtime = runStorageDirectory({
         stateDirectory: stateDir,
         taskId,
@@ -216,7 +242,7 @@ for (const kind of ["question", "pre-existing", "failed"])
         retry: true,
       });
       assert.equal(
-        saved.runRepository.repositoryPath,
+        asRecord(saved.runRepository).repositoryPath,
         join(runtime, "repository"),
       );
       assert.equal(correlation.retry, true);
@@ -226,8 +252,15 @@ for (const kind of ["question", "pre-existing", "failed"])
       assert.ok(!oldRuntime.startsWith(`${runtime}/`));
       const archived = await readdir(join(stateDir, "archive", taskId));
       assert.deepEqual(archived, [`${oldRun}.json`]);
-      const archivedState = JSON.parse(
-        await readFile(join(stateDir, "archive", taskId, archived[0]), "utf8"),
+      const [archivedName] = archived;
+      assert.ok(archivedName);
+      const archivedState = asRecord(
+        readJson(
+          await readFile(
+            join(stateDir, "archive", taskId, archivedName),
+            "utf8",
+          ),
+        ),
       );
       assert.equal(archivedState.status, ENDED_STATUS[kind]);
     }, kind));
@@ -242,7 +275,10 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
       const early = earlyFailures[kind];
       if (kind === "lease")
         await writeFile(join(stateDir, "active-task.lock"), "{}");
-      const changed = JSON.stringify({ ...JSON.parse(before), runNumber: 3 });
+      const changed = JSON.stringify({
+        ...asRecord(readJson(before.toString())),
+        runNumber: 3,
+      });
       const summaryPath = join(stateDir, "summary.md");
       const { tracker, comments } = commentTracker();
       const previous = {
@@ -265,9 +301,12 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
                   ? ["old comment", "new comment"]
                   : ["old comment"],
             }),
-            createWriters: () => {
+            createWriters: async () => {
               if (kind === "writer") throw new Error("writer failed");
-              return { identity: { mode: "gh-fallback" }, tracker };
+              return {
+                identity: { mode: "gh-fallback", login: null },
+                tracker,
+              };
             },
             createPhaseRunner: async () => {
               if (kind === "runner") throw new Error("runner failed");
@@ -301,15 +340,17 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
         }
         // The refusal leaves one marked comment on the issue, and its closed code matches the summary's.
         assert.equal(comments.length, 1);
+        const [comment] = comments;
+        assert.ok(comment);
         // It goes on the requested issue, and its marker names the saved run it was refused against.
-        assert.equal(comments[0].issue, 1);
+        assert.equal(comment.issue, 1);
         assert.ok(
-          comments[0].body.includes(
+          comment.body.includes(
             `software-factory-request-refusal:${taskId}:${oldRun}:`,
           ),
         );
         assert.ok(
-          comments[0].body.includes(
+          comment.body.includes(
             `Refusal: \`${race ? "cap-reached" : "no-new-input"}\``,
           ),
         );
@@ -329,7 +370,7 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
           ["GITHUB_ACTIONS", previous.actions],
           ["GITHUB_STEP_SUMMARY", previous.summary],
           ["FACTORY_ACTIONS_SUMMARY", previous.enabled],
-        ]) {
+        ] satisfies [string, string | undefined][]) {
           if (value === undefined) delete process.env[key];
           else process.env[key] = value;
         }
@@ -338,9 +379,9 @@ for (const kind of [...refusals, ...Object.keys(earlyFailures)])
 
 // A `no-new` fixture is refused with `no-new-input`: the saved request's comments are unchanged.
 const refuse = (
-  { repo, stateDir },
-  createWriters,
-  fetchIssue = async () => ({
+  { repo, stateDir }: Pick<Paths, "repo" | "stateDir">,
+  createWriters: NonNullable<Parameters<typeof main>[1]>["createWriters"],
+  fetchIssue: () => Promise<unknown> = async () => ({
     title: "Task",
     body: "Do it",
     comments: ["old comment"],
@@ -357,10 +398,10 @@ const refuse = (
     }),
   });
 
-async function quietly(body) {
+async function quietly(body: (logged: unknown[]) => Promise<void>) {
   const error = console.error;
-  const logged = [];
-  console.error = (message) => logged.push(message);
+  const logged: unknown[] = [];
+  console.error = (message: unknown) => logged.push(message);
   try {
     return await body(logged);
   } finally {
@@ -371,14 +412,19 @@ async function quietly(body) {
 test("a repeated refused request leaves one comment on the issue", () =>
   fixture(async (paths) => {
     const { tracker, comments } = commentTracker();
-    const writers = () => ({ identity: { mode: "gh-fallback" }, tracker });
+    const writers = async (): Promise<Writers> => ({
+      identity: { mode: "gh-fallback", login: null },
+      tracker,
+    });
     await quietly(async () => {
       await assert.rejects(refuse(paths, writers), /post a comment/);
       await assert.rejects(refuse(paths, writers), /post a comment/);
     });
     assert.equal(comments.length, 1);
-    assert.equal(comments[0].issue, 1);
-    assert.match(comments[0].body, /^<!-- software-factory-request-refusal:/u);
+    const [comment] = comments;
+    assert.ok(comment);
+    assert.equal(comment.issue, 1);
+    assert.match(comment.body, /^<!-- software-factory-request-refusal:/u);
   }, "no-new"));
 
 test("a refused request whose writers cannot open posts nothing and fails with its reason", () =>
@@ -406,6 +452,7 @@ test("a refusal comment that fails to post is not retried through another write 
   fixture(async (paths) => {
     let posts = 0;
     const tracker = {
+      lockConversation: async (): Promise<"locked"> => "locked",
       listComments: async () => [],
       createComment: async () => {
         posts += 1;
@@ -414,7 +461,10 @@ test("a refusal comment that fails to post is not retried through another write 
     };
     await quietly(async () => {
       await assert.rejects(
-        refuse(paths, () => ({ identity: { mode: "gh-fallback" }, tracker })),
+        refuse(paths, async () => ({
+          identity: { mode: "gh-fallback", login: null },
+          tracker,
+        })),
         /post a comment on the issue/,
       );
     });
@@ -449,7 +499,12 @@ for (const [input, breakInput, fetchIssue, error] of [
     undefined,
     /Cannot resolve main to a commit/u,
   ],
-])
+] satisfies [
+  string,
+  (paths: Paths) => Promise<unknown>,
+  (() => Promise<unknown>) | undefined,
+  RegExp,
+][])
   test(`a request whose ${input} cannot be read adds only the attention label`, () =>
     fixture(async (paths) => {
       await breakInput(paths);
@@ -458,7 +513,10 @@ for (const [input, breakInput, fetchIssue, error] of [
         await assert.rejects(
           refuse(
             paths,
-            () => ({ identity: { mode: "gh-fallback" }, tracker }),
+            async () => ({
+              identity: { mode: "gh-fallback", login: null },
+              tracker,
+            }),
             fetchIssue,
           ),
           error,

@@ -5,7 +5,7 @@ import { ABANDON_USAGE } from "./abandon.ts";
 import { PRUNE_USAGE } from "./prune.ts";
 import { main } from "./cli.ts";
 
-const commandUsage = (usage) =>
+const commandUsage = (usage: string) =>
   usage.replace("Usage: node coordinator/cli.ts ", "");
 
 test("retired run options are unknown", async () => {
@@ -29,7 +29,7 @@ test("run option errors preserve recognition and missing-value ordering", async 
     ["--issue", "--issue requires a value"],
     ["--review-pr", "--review-pr requires a pull request number"],
     ["--intervention", "--intervention requires a short operator note"],
-  ]) {
+  ] satisfies [string, string][]) {
     for (const tail of [[], ["--unknown"]]) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
       await assert.rejects(main(["run", option, ...tail]), { message });
@@ -89,7 +89,7 @@ test("retired readiness commands return the ordinary usage", async () => {
     ["readiness", "continue"],
   ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    await assert.rejects(main(args), (error) => {
+    await assert.rejects(main(args), (error: Error) => {
       assert.match(error.message, /^Usage:/);
       assert.doesNotMatch(error.message, /\breadiness\b/);
       assert.match(error.message, /\brun --task\b/);
@@ -108,7 +108,7 @@ test("abandon usage says --expected-run-id is required when status shows a run i
 test("the top-level usage carries each command's full usage, including --expected-run-id and --state-dir", async () => {
   const error = await main(["unknown-command"]).then(
     () => undefined,
-    (thrown) => thrown,
+    (thrown: { message?: unknown }) => thrown,
   );
   const message = String(error?.message);
   assert.ok(message.includes(commandUsage(ABANDON_USAGE)), message);

@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { main } from "./cli.ts";
 import { runTask, loadTask } from "./engine.ts";
 import { FixturePhaseRunner } from "./fixture-runner.ts";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 const root = process.cwd();
 test("run --task fixture exits with its review question and saves no readiness mode", async () => {
   const directory = await mkdtemp(join(tmpdir(), "retirement-cli-fixture-"));
@@ -24,15 +25,19 @@ test("run --task fixture exits with its review question and saves no readiness m
       { cwd: root, encoding: "utf8" },
     );
     assert.equal(result.status, 3, result.stderr);
-    const summary = JSON.parse(result.stdout);
+    const summary = readJson(result.stdout);
+    assert.ok(isRecord(summary));
     assert.equal(summary.status, "needs-human");
     assert.deepEqual(summary.questions, [
       "Which of these two fixture behaviors is intended?",
     ]);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(directory, "fixture-human-question.json"), "utf8"),
     );
+    assert.ok(isRecord(saved));
+    assert.ok(Array.isArray(saved.history) && isRecord(saved.history[0]));
     assert.equal(saved.history[0].phase, "implementation");
+    assert.ok(isRecord(saved.executionConfig));
     assert.equal(Object.hasOwn(saved.executionConfig, "readinessOnly"), false);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -74,7 +79,7 @@ test("task fixture begins at implementation and retains the review question", as
     const state = await runTask(task, new FixturePhaseRunner(), dir, {
       coordinatorIdentity: { commit: "a" },
     });
-    assert.equal(state.history[0].phase, "implementation");
+    assert.equal(state.history[0]?.phase, "implementation");
     assert.ok(state.history.every((x) => x.phase !== "readiness"));
     assert.equal(state.status, "needs-human");
     assert.deepEqual(state.questions, [
@@ -114,7 +119,7 @@ for (const mode of ["legacy", "parent", "changed"])
       const path = join(dir, "legacy.json");
       await writeFile(path, JSON.stringify(state));
       const runner = {
-        async run(phase, context) {
+        async run(phase: string, context: { currentHead: string }) {
           assert.notEqual(mode, "parent");
           return phase === "checks"
             ? { result: "passed" }
