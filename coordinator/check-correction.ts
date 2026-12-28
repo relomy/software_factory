@@ -48,7 +48,7 @@ type HookGateResult = Omit<
   Awaited<ReturnType<typeof checkCommitHooks>>,
   "hookChanges"
 > &
-  Partial<Awaited<ReturnType<typeof checkCommitHooks>>>;
+  Partial<Pick<Awaited<ReturnType<typeof checkCommitHooks>>, "hookChanges">>;
 
 type NoticeArgs = Parameters<typeof notifyFinalChecksFailed>[0];
 
