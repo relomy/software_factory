@@ -188,6 +188,7 @@ for (const kind of ["question", "pre-existing", "failed"])
                 : ["old comment", "new comment"],
           }),
           createWriters: async () => ({
+            // Never read by this test: `Writers` requires a tracker.
             tracker: commentTracker().tracker,
             identity: { mode: "gh-fallback", login: "test" },
             report: { local: true },
