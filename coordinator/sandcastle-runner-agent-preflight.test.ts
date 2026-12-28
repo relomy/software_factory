@@ -1,16 +1,18 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import type { Stats } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
 
 test("the implementation agent gets task-owned, owner-only temporary settings removed after the phase", async () => {
-  let seen;
-  let agentEnv;
+  let seen: Stats | { mode: number; isDirectory: boolean } | undefined;
+  let agentEnv: Record<string, string> | undefined;
   const harness = await agentPhaseHarness(async ({ agent }) => {
     agentEnv = agent.env;
+    assert.ok(agentEnv?.TMPDIR);
     seen = await stat(agentEnv.TMPDIR);
     seen = { mode: seen.mode & 0o777, isDirectory: seen.isDirectory() };
     return {
@@ -22,6 +24,8 @@ test("the implementation agent gets task-owned, owner-only temporary settings re
   });
   try {
     await harness.runner.run("implementation", harness.context);
+    assert.ok(agentEnv?.TMPDIR);
+    assert.ok(agentEnv.TMPPREFIX);
     assert.ok(
       agentEnv.TMPDIR.startsWith(join(harness.runtimeDirectory, "tmp")),
       agentEnv.TMPDIR,
@@ -35,9 +39,9 @@ test("the implementation agent gets task-owned, owner-only temporary settings re
 });
 
 test("a preflight probe runs git status and a zsh heredoc with task temporary settings before the model", async () => {
-  let tmpdirAtModel;
+  let tmpdirAtModel: string | undefined;
   const harness = await agentPhaseHarness(async ({ agent }) => {
-    tmpdirAtModel = agent.env.TMPDIR;
+    tmpdirAtModel = agent.env?.TMPDIR;
     return {
       stdout:
         '<factory-result>{"result":"question","questions":["q"]}</factory-result>',
@@ -48,18 +52,17 @@ test("a preflight probe runs git status and a zsh heredoc with task temporary se
   try {
     await harness.runner.run("implementation", harness.context);
     assert.equal(harness.execCommands.length, 2);
-    assert.match(
-      harness.execCommands[0],
-      /^TMPDIR='[^']+' TMPPREFIX='[^']+' git status/,
-    );
-    assert.match(
-      harness.execCommands[1],
-      /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /,
-    );
-    assert.match(harness.execCommands[1], /cat > .*heredoc-probe.* <</);
-    assert.match(harness.execCommands[1], /cat .*heredoc-probe.* && rm /);
+    const [gitStatus, heredoc] = harness.execCommands;
+    assert.ok(gitStatus);
+    assert.ok(heredoc);
+    assert.match(gitStatus, /^TMPDIR='[^']+' TMPPREFIX='[^']+' git status/);
+    assert.match(heredoc, /^TMPDIR='[^']+' TMPPREFIX='[^']+' zsh -c /);
+    assert.match(heredoc, /cat > .*heredoc-probe.* <</);
+    assert.match(heredoc, /cat .*heredoc-probe.* && rm /);
+    assert.ok(tmpdirAtModel);
+    const modelTmpdir = tmpdirAtModel;
     assert.ok(
-      harness.execCommands.every((command) => command.includes(tmpdirAtModel)),
+      harness.execCommands.every((command) => command.includes(modelTmpdir)),
     );
   } finally {
     await harness.cleanup();
@@ -84,7 +87,7 @@ test("a failing probe stops the run before the model with an error naming the pr
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => {
+      (error: Error) => {
         assert.match(error.message, /preflight probe "git status" failed/);
         assert.match(
           error.message,
@@ -127,7 +130,7 @@ test("a failing probe stops the run before the model with an error naming the pr
 });
 
 test("the runner announces readiness for the first turn after the probe and before the model", async () => {
-  const order = [];
+  const order: string[] = [];
   const harness = await agentPhaseHarness(async () => {
     order.push("model");
     return {
@@ -146,7 +149,9 @@ test("the runner announces readiness for the first turn after the probe and befo
     assert.equal(harness.runner.reportsReadiness, true);
     await harness.runner.run("implementation", {
       ...harness.context,
-      readyForFirstTurn: async () => order.push("ready"),
+      readyForFirstTurn: async () => {
+        order.push("ready");
+      },
     });
     assert.deepEqual(order, ["probe", "probe", "ready", "model"]);
   } finally {
@@ -168,7 +173,9 @@ test("a failing probe never announces readiness", async () => {
     await assert.rejects(
       harness.runner.run("implementation", {
         ...harness.context,
-        readyForFirstTurn: async () => (announced += 1),
+        readyForFirstTurn: async () => {
+          announced += 1;
+        },
       }),
       /preflight probe/,
     );
@@ -189,7 +196,9 @@ test("an API-key preflight rejection never announces readiness", async () => {
     await assert.rejects(
       harness.runner.run("implementation", {
         ...harness.context,
-        readyForFirstTurn: async () => (announced += 1),
+        readyForFirstTurn: async () => {
+          announced += 1;
+        },
       }),
       /disallowed provider configuration/,
     );

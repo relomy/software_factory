@@ -5,6 +5,7 @@ import {
   isStandardsEvidence,
 } from "./agent-phase-harness.ts";
 import type { Provider } from "./agent-phase-harness.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
 
 type Harness = Awaited<ReturnType<typeof agentPhaseHarness>>;
@@ -188,4 +189,13 @@ export function asString(value: unknown): string {
 // The prompt of the resume call at `index`.
 export function resumePrompt(harness: { calls: Call[] }, index: number) {
   return asString(resumePrompts(harness)[index]?.prompt);
+}
+
+// How many evidence artifacts the last continuation record names.
+export function lastContinuationEvidenceCount(harness: {
+  continuations: unknown[];
+}) {
+  const evidence = asRecord(harness.continuations.at(-1)).evidence;
+  assert.ok(Array.isArray(evidence), "the continuation names no evidence");
+  return evidence.length;
 }

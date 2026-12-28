@@ -4,13 +4,18 @@ import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
+import { isRecord } from "../scripts/test-support/json-reader.ts";
 import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
+import { asRecord } from "./sandcastle-runner-fakes.ts";
 import {
+  asString,
   CONTINUATION_PROMPT,
   committingTurn,
   continuationHarness,
   fixture,
   IMPLEMENTED,
+  lastContinuationEvidenceCount,
+  resumePrompt,
   resumePrompts,
 } from "./sandcastle-runner-turn-fixtures.ts";
 
@@ -31,9 +36,9 @@ test("a turn without a result block is resumed once, and the resumed turn's resu
     });
     const resumes = harness.calls.filter((call) => call.kind === "resume");
     assert.equal(resumes.length, 1);
-    assert.equal(resumes[0].prompt, CONTINUATION_PROMPT);
+    assert.equal(resumePrompt(harness, 0), CONTINUATION_PROMPT);
     assert.match(
-      resumes[0].resumeOptions.logging.path,
+      asString(asRecord(asRecord(resumes[0]?.resumeOptions).logging).path),
       /check-retention-test-implementation-1-continuation\.raw\.log$/,
     );
     assert.deepEqual(harness.continuations.at(-1), {
@@ -45,9 +50,11 @@ test("a turn without a result block is resumed once, and the resumed turn's resu
       ],
     });
     // Each turn's returned run is its own evidence artifact.
-    const returned = harness.evidence.filter((item) => item.returned);
+    const returned = harness.evidence
+      .filter(isRecord)
+      .filter((item) => item.returned);
     assert.deepEqual(
-      returned.map((item) => item.returned.stdout),
+      returned.map((item) => asRecord(item.returned).stdout),
       ["I will move on to the fixes next.", IMPLEMENTED],
     );
   } finally {
@@ -68,7 +75,7 @@ test("a commit from the first turn still counts when the resumed turn only repor
   });
   try {
     const result = await harness.runner.run("implementation", harness.context);
-    assert.equal(result.head, harness.committed);
+    assert.equal(asRecord(result).head, harness.committed);
   } finally {
     await harness.cleanup();
   }
@@ -84,9 +91,9 @@ test("a turn with no block is resumed with the unchanged prompt and its evidence
     await harness.runner.run("implementation", harness.context);
     const resumes = resumePrompts(harness);
     assert.equal(resumes.length, 1);
-    assert.equal(resumes[0].prompt, CONTINUATION_PROMPT);
-    assert.equal(harness.continuations[0].kind, "missing");
-    assert.deepEqual(harness.evidence[0].resultRead, {
+    assert.equal(resumePrompt(harness, 0), CONTINUATION_PROMPT);
+    assert.equal(asRecord(harness.continuations[0]).kind, "missing");
+    assert.deepEqual(asRecord(harness.evidence[0]).resultRead, {
       kind: "missing",
       error: "Agent output contained no <factory-result> block",
       blocks: [],
@@ -132,7 +139,7 @@ test("a resumed turn that still has no result fails the phase as before, keeps t
   try {
     await assert.rejects(
       harness.runner.run("implementation", harness.context),
-      (error) => {
+      (error: Error & { modelWork: { head: string } }) => {
         assert.match(error.message, /contained no <factory-result> block/);
         assert.match(
           error.message,
@@ -150,7 +157,7 @@ test("a resumed turn that still has no result fails the phase as before, keeps t
       harness.calls.filter((call) => call.kind === "resume").length,
       1,
     );
-    assert.equal(harness.continuations.at(-1).evidence.length, 2);
+    assert.equal(lastContinuationEvidenceCount(harness), 2);
   } finally {
     await harness.cleanup();
   }
@@ -194,24 +201,32 @@ for (const provider of PROVIDERS) {
           ? { provider: "codex", model: "gpt-6-luna" }
           : allowedModelSelection(DEFAULT_MODELS.review);
       const [run, resume] = harness.calls;
+      assert.ok(run);
+      assert.ok(resume);
+      assert.ok(run.options);
       assert.equal(run.options.agent.captureSessions, true);
+      assert.ok(run.options.agent.buildInteractiveArgs);
       assert.ok(
         run.options.agent.buildInteractiveArgs({}).includes(expected.model),
       );
       assert.equal(
-        harness.evidence.filter((item) => item.returnedState === "available")
-          .length,
+        harness.evidence
+          .filter(isRecord)
+          .filter((item) => item.returnedState === "available").length,
         2,
       );
-      for (const item of harness.evidence.filter(
-        (candidateItem) => candidateItem.returnedState === "available",
-      ))
+      for (const item of harness.evidence
+        .filter(isRecord)
+        .filter((candidateItem) => candidateItem.returnedState === "available"))
         assert.deepEqual(item.modelSelection, expected);
       assert.equal(run.options.maxIterations, 1);
       // Sandcastle replays the first turn's options, agent included, for the resume; only the prompt and logging change.
-      assert.deepEqual(Object.keys(resume.resumeOptions), ["logging"]);
+      assert.deepEqual(Object.keys(asRecord(resume.resumeOptions)), [
+        "logging",
+      ]);
       assert.ok(run.tempDirectoryExists);
       assert.ok(resume.tempDirectoryExists);
+      assert.ok(run.options.agent.env?.TMPDIR);
       await assert.rejects(stat(run.options.agent.env.TMPDIR), {
         code: "ENOENT",
       });
@@ -235,7 +250,7 @@ for (const provider of PROVIDERS) {
         harness.runner.run("implementation", harness.context),
         /Resuming the model after a turn with no valid result failed/,
       );
-      assert.deepEqual(harness.evidence.at(-1).modelCommands, {
+      assert.deepEqual(asRecord(harness.evidence.at(-1)).modelCommands, {
         commands: [],
         unavailable: true,
       });
