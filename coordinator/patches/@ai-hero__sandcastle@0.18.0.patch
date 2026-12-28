@@ -1,0 +1,14 @@
+diff --git a/dist/chunk-EXYXBRCX.js b/dist/chunk-EXYXBRCX.js
+index ff1c77f07be0ccab9c89dcf2dc7caa9364e819a5..a61c5255059d86292505acadcf9e2264b994ada5 100644
+--- a/dist/chunk-EXYXBRCX.js
++++ b/dist/chunk-EXYXBRCX.js
+@@ -19,6 +19,9 @@ var handleExit = () => {
+ var handleSignal = () => {
+   detachListeners();
+   runTeardowns();
++  if (globalThis[Symbol.for("software-factory.coordinator-owns-exit")] > 0) {
++    return;
++  }
+   process.exit(1);
+ };
+ var attachListeners = () => {

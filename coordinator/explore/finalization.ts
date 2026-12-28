@@ -1,4 +1,4 @@
-// The finalization of an Explore run: stops the deadline timer and the signal handlers, closes the execution,
+// The finalization of an Explore run: stops the deadline timer, closes the execution,
 // records the retained run head, saves the final outcome with its end fact, then removes a successfully finished run's dependency output and ends the activity label.
 // Private to `coordinator/explore.ts`.
 import { lstatSync } from "node:fs";
@@ -18,23 +18,12 @@ type FinalizationRun = Pick<
   | "saveRecord"
   | "evidenceDirectory"
   | "deadline"
-  | "onInterrupt"
   | "directory"
   | "id"
 > & { removeRunOutput?: (path: string) => Promise<void> };
 
-// The interrupt handlers stay until the end, removal included: with none, a signal there kills the process and leaves
-// the lease behind.
+// The interrupt handlers belong to `runExploreCommand`, which keeps them until after the lease is released.
 export async function finalizeExplore(run: FinalizationRun) {
-  try {
-    await finalizeRun(run);
-  } finally {
-    process.off("SIGINT", run.onInterrupt);
-    process.off("SIGTERM", run.onInterrupt);
-  }
-}
-
-async function finalizeRun(run: FinalizationRun) {
   const {
     state,
     progress,

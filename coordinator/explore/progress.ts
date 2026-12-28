@@ -201,7 +201,6 @@ export interface ExploreRun extends ExplorePersistence {
     finalize: () => Promise<unknown>;
   };
   deadline: ReturnType<typeof setTimeout>;
-  onInterrupt: () => void;
 }
 
 /** Saves the run's end once, before its first report is rendered, so every report of the run and its job output give the

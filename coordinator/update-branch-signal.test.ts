@@ -19,6 +19,7 @@ import { join } from "node:path";
 import test, { mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { childEnv } from "../scripts/test-support/child-env.ts";
+import { CLEANUP_TIMEOUT_MS } from "./execution-cleanup.ts";
 import { listLeases } from "./lease.ts";
 import { assertCanonicalAdmission } from "./activity.ts";
 import { waitForFile } from "./file-barrier.ts";
@@ -124,6 +125,16 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
         await new Promise((resolve) => setTimeout(resolve, 50));
       assert.equal(alive(slow), false, "the slow step was stopped");
       assert.deepEqual(await listLeases(canonical), []);
+      assert.equal(
+        existsSync(join(shared, "sandbox.teardown")),
+        true,
+        "Sandcastle's own teardown still ran",
+      );
+      assert.equal(
+        readFileSync(join(shared, "close.log"), "utf8"),
+        "closed\n",
+        "the close ran once",
+      );
       assert.deepEqual(
         JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
         ["bug", "agent:needs-attention"],
@@ -157,10 +168,87 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
     }
   });
 
+test("SIGINT, then SIGTERM while the cleanup is still running, ends the command once: one close, the lease released", async () => {
+  const root = mkdtempSync(join(tmpdir(), "update-branch-signal-"));
+  const processes: ReturnType<typeof spawn>[] = [];
+  try {
+    const context = scenario(root);
+    context.onPullRequest({ "a.txt": seedWith(3, "pull request line") });
+    context.onBase({
+      "b.txt": "base\n",
+      ".factory.json": JSON.stringify({ checks: ["true"] }),
+    });
+    context.clone();
+    const home = join(root, "home");
+    const canonical = join(
+      home,
+      ".local",
+      "share",
+      "software-factory",
+      "coordinator",
+    );
+    mkdirSync(canonical, { recursive: true });
+    const shared = join(root, "shared");
+    mkdirSync(shared);
+    writeFileSync(join(shared, "labels.json"), JSON.stringify(["bug"]));
+    const proc = spawn(
+      process.execPath,
+      [
+        child,
+        "--pr",
+        "7",
+        "--repo",
+        context.checkout,
+        "--runner",
+        "sandcastle",
+        "--claude-token-file",
+        "/unused",
+      ],
+      {
+        env: childEnv({
+          ...process.env,
+          HOME: home,
+          UB_SHARED: shared,
+          UB_ORIGIN: context.origin,
+          UB_BRANCH: PR_BRANCH,
+        }),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    processes.push(proc);
+    let stderr = "";
+    proc.stderr.on("data", (chunk) => (stderr += chunk));
+    const closed = new Promise<number | null>((resolve) =>
+      proc.on("close", resolve),
+    );
+    await Promise.race([
+      waitForFile(join(shared, "checks.started")),
+      closed.then((exit) => {
+        throw new Error(`the command ended early (${exit}): ${stderr}`);
+      }),
+    ]);
+    proc.kill("SIGINT");
+    // The close is under way (it takes 600 ms) when the second signal arrives.
+    await waitForFile(join(shared, "close.log"));
+    proc.kill("SIGTERM");
+    assert.equal(await closed, 3, stderr);
+    assert.equal(readFileSync(join(shared, "close.log"), "utf8"), "closed\n");
+    assert.deepEqual(await listLeases(canonical), []);
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(shared, "labels.json"), "utf8")),
+      ["bug", "agent:needs-attention"],
+    );
+  } finally {
+    for (const proc of processes) proc.kill("SIGKILL");
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // The deadline and the end of the run, in-process through the same command with a mocked clock.
 function commandDependencies(
   context: ReturnType<typeof scenario>,
   runChecks: (signal?: AbortSignal) => Promise<unknown>,
+  close: () => Promise<unknown> = () => Promise.resolve(),
 ) {
   const { tracker } = context.dependencies();
   const labels = new Set<string>();
@@ -189,7 +277,7 @@ function commandDependencies(
         Promise.resolve({
           run: (_phase: string, { signal }: { signal?: AbortSignal }) =>
             runChecks(signal),
-          close: () => Promise.resolve(),
+          close,
         })) as never,
     },
   };
@@ -276,4 +364,125 @@ test("a run that ends on its own leaves no signal handlers or deadline timer beh
     );
     assert.equal(await runUpdateBranchCommand(args, dependencies), 0);
     assert.deepEqual(handlers(), baseline);
+  }));
+
+// A signal that stops the run while the checks' sandbox closes: the run's end is saved before the close, and a close
+// that is not confirmed keeps the lease (ADR 0008). In-process through the command, with the real signal handlers.
+function canonicalOf() {
+  const home = process.env.HOME;
+  assert.ok(home);
+  return join(home, ".local", "share", "software-factory", "coordinator");
+}
+
+interface SavedRecord {
+  kind?: string;
+  status?: string;
+  cleanupError?: string;
+  updateBranch?: { outcome: string };
+}
+
+const isSavedRecord = (value: unknown): value is SavedRecord =>
+  typeof value === "object" && value !== null;
+
+function savedUpdateBranch(): SavedRecord {
+  const directory = canonicalOf();
+  for (const name of readdirSync(directory).filter((file) =>
+    file.endsWith(".json"),
+  )) {
+    const saved: unknown = JSON.parse(
+      readFileSync(join(directory, name), "utf8"),
+    );
+    if (isSavedRecord(saved) && saved.kind === "update-branch") return saved;
+  }
+  throw new Error("no saved update-branch record");
+}
+
+/** Runs the command to its checks, sends SIGINT there, and runs `whileClosing` once the sandbox close has begun. */
+async function stoppedDuringChecks(
+  context: ReturnType<typeof scenario>,
+  args: string[],
+  close: () => Promise<unknown>,
+  whileClosing: () => void = () => {},
+) {
+  const checking = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  const { dependencies } = commandDependencies(
+    context,
+    (signal) =>
+      new Promise((_resolve, reject) => {
+        assert.ok(signal);
+        signal.addEventListener("abort", () => reject(signal.reason));
+        checking.resolve();
+      }),
+    () => {
+      closing.resolve();
+      return close();
+    },
+  );
+  const done = runUpdateBranchCommand(args, dependencies);
+  await checking.promise;
+  process.emit("SIGINT");
+  await closing.promise;
+  whileClosing();
+  return done;
+}
+
+test("a signal saves the run's end before the sandbox close begins", () =>
+  withCommandScenario(async (context, args) => {
+    let atClose: SavedRecord | undefined;
+    const code = await stoppedDuringChecks(context, args, () => {
+      atClose = savedUpdateBranch();
+      return Promise.resolve();
+    });
+    assert.equal(code, 3);
+    assert.equal(
+      atClose?.status,
+      undefined,
+      "the record no longer says running",
+    );
+    assert.equal(atClose?.updateBranch?.outcome, "needs-human");
+    assert.deepEqual(await listLeases(canonicalOf()), []);
+  }));
+
+test("a close that fails after a signal keeps the lease with cleanupError", () =>
+  withCommandScenario(async (context, args) => {
+    const code = await stoppedDuringChecks(context, args, () =>
+      Promise.reject(new Error("sandbox termination unconfirmed")),
+    );
+    assert.equal(code, 3);
+    const leases = await listLeases(canonicalOf());
+    assert.equal(leases.length, 1);
+    assert.match(
+      leases[0]?.record?.cleanupError ?? "",
+      /sandbox termination unconfirmed/u,
+    );
+    const saved = savedUpdateBranch();
+    assert.equal(saved.updateBranch?.outcome, "needs-human");
+    assert.match(saved.cleanupError ?? "", /sandbox termination unconfirmed/u);
+  }));
+
+test("a close that times out after a signal keeps the lease with cleanupError", () =>
+  withCommandScenario(async (context, args) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const code = await stoppedDuringChecks(
+        context,
+        args,
+        () => new Promise(() => {}),
+        () => mock.timers.tick(CLEANUP_TIMEOUT_MS),
+      );
+      assert.equal(code, 3);
+    } finally {
+      mock.timers.reset();
+    }
+    const leases = await listLeases(canonicalOf());
+    assert.equal(leases.length, 1);
+    assert.match(
+      leases[0]?.record?.cleanupError ?? "",
+      /termination is unconfirmed/u,
+    );
+    assert.match(
+      savedUpdateBranch().cleanupError ?? "",
+      /termination is unconfirmed/u,
+    );
   }));

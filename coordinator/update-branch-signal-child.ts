@@ -5,6 +5,7 @@ import { spawn, execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitChildEnv } from "./git-env.ts";
+import { registerRealSandcastleShutdown } from "./sandcastle-shutdown-fixture.ts";
 import { runUpdateBranchCommand } from "./update-branch-command.ts";
 
 const shared = process.env.UB_SHARED!;
@@ -61,6 +62,11 @@ const tracker = {
 
 const identity = { mode: "gh-fallback" as const, login: "operator" };
 
+// An open sandbox: the real Sandcastle handlers are installed, and its teardown leaves a marker.
+await registerRealSandcastleShutdown(() =>
+  writeFileSync(join(shared, "sandbox.teardown"), ""),
+);
+
 const code = await runUpdateBranchCommand(process.argv.slice(2), {
   session: { mode: "gh-fallback", secrets: () => [] } as never,
   createWriters: async () => ({ tracker, identity }),
@@ -88,7 +94,11 @@ const code = await runUpdateBranchCommand(process.argv.slice(2), {
         );
         writeFileSync(join(shared, "checks.started"), "");
       }),
-    close: async () => undefined,
+    // A slow close, so a second signal can arrive while the cleanup is still running; each close is counted.
+    close: async () => {
+      appendFileSync(join(shared, "close.log"), "closed\n");
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    },
   }),
 });
 process.exitCode = code;

@@ -5,7 +5,6 @@ import { parseOptions, type CliOptions } from "./cli-options.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import { diffBaseOfSavedRun } from "./diff-base.ts";
 import { defaultStateDirectory } from "./engine.ts";
-import { closeExecution } from "./execution-cleanup.ts";
 import { loadConfig } from "./execution-inputs.ts";
 import type { ExecutionDeps, Writers } from "./execution-inputs.ts";
 import { hostGit, repositorySlug } from "./host-git.ts";
@@ -277,7 +276,7 @@ export async function runUpdateBranchCommand(
             })
           ).stdout,
         // The target's commands come from the base tip, never from the pull request, as a review's do.
-        runChecks: async (commit, { baseTip, runId, signal }) => {
+        runChecks: async (commit, { baseTip, runId, signal, close }) => {
           const commands = await loadConfig(repositoryPath, baseTip);
           const runner = await openChecksRunner({
             options,
@@ -303,7 +302,7 @@ export async function runUpdateBranchCommand(
               detail: checked.findings?.join("\n"),
             };
           } finally {
-            await closeExecution(runner);
+            await close(runner);
           }
         },
       },

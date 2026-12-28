@@ -1,2 +1,4 @@
 pmOnFail: error
 allowBuilds: {}
+patchedDependencies:
+  "@ai-hero/sandcastle@0.18.0": patches/@ai-hero__sandcastle@0.18.0.patch
