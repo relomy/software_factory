@@ -1,6 +1,6 @@
-// The failure handler of an Explore run: records how the investigation ended and, on the overall deadline, builds
-// the partial report from the latest usable draft and publishes it in a separate bounded window. Private to
-// `coordinator/explore.ts`.
+// The failure handler of an Explore run: records how the investigation ended and, on the overall deadline, publishes
+// in a separate bounded window the report of a finished investigation, or a partial one built from the latest usable
+// draft. Private to `coordinator/explore.ts`.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dropReviewFields } from "../architecture-review-result.ts";
@@ -77,45 +77,54 @@ export async function handleExploreFailure(
           `${state[field]} Before publishing, verify the previous execution and all its children stopped, then clear \`cleanupError\` from the saved record and remove the lease file that \`status\` lists (docs/coordinator/issue-activity.md#stranded-lock).`;
   }
   if (deadlineExpired && progress.stage !== "publication") {
+    // A finished investigation whose close the deadline passed during keeps its report: no draft replaces it.
+    const finished =
+      state.investigationOutcome === null ? undefined : state.report;
     let deadlineDraft: ExploreOutput | undefined;
-    try {
-      if (!lstatSync(draftDirectory).isDirectory())
-        // oxlint-disable-next-line eslint/preserve-caught-error -- This is a new draft-validation failure, independent of the outer investigation error.
-        throw new Error("Draft directory is not a directory");
-      const draftNames = readdirSync(draftDirectory)
-        .filter((name) => /^\d{4,}\.json$/u.test(name))
-        .sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)));
-      for (const name of draftNames) {
-        const path = join(draftDirectory, name);
-        try {
-          const stat = lstatSync(path);
-          if (!stat.isFile() || stat.size > 60_000) continue;
-          const draft = JSON.parse(readFileSync(path, "utf8")) as ExploreOutput;
-          const { architectureReview } = state;
-          if (
-            resultShapeError("exploration", draft, {
-              architectureReview,
-              areasOptional: true,
-            })
-          )
-            continue;
-          if (architectureReview) dropLeadFields(draft);
-          else dropReviewFields(draft);
-          retainExperiments(draft);
-          const report = renderReport(draft, true);
-          if (report.length > 60_000) continue;
-          state.latestDraft = path;
-          deadlineDraft = draft;
-          state.report = report;
-          break;
-        } catch {
-          // A write interrupted before its atomic rename is not a usable draft.
+    const deadlineReport = () =>
+      finished ?? renderDeadlineReport(deadlineDraft);
+    if (finished === undefined) {
+      try {
+        if (!lstatSync(draftDirectory).isDirectory())
+          // oxlint-disable-next-line eslint/preserve-caught-error -- This is a new draft-validation failure, independent of the outer investigation error.
+          throw new Error("Draft directory is not a directory");
+        const draftNames = readdirSync(draftDirectory)
+          .filter((name) => /^\d{4,}\.json$/u.test(name))
+          .sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)));
+        for (const name of draftNames) {
+          const path = join(draftDirectory, name);
+          try {
+            const stat = lstatSync(path);
+            if (!stat.isFile() || stat.size > 60_000) continue;
+            const draft = JSON.parse(
+              readFileSync(path, "utf8"),
+            ) as ExploreOutput;
+            const { architectureReview } = state;
+            if (
+              resultShapeError("exploration", draft, {
+                architectureReview,
+                areasOptional: true,
+              })
+            )
+              continue;
+            if (architectureReview) dropLeadFields(draft);
+            else dropReviewFields(draft);
+            retainExperiments(draft);
+            const report = renderReport(draft, true);
+            if (report.length > 60_000) continue;
+            state.latestDraft = path;
+            deadlineDraft = draft;
+            state.report = report;
+            break;
+          } catch {
+            // A write interrupted before its atomic rename is not a usable draft.
+          }
         }
+      } catch (caughtError) {
+        state.draftError = String(caughtError);
       }
-    } catch (caughtError) {
-      state.draftError = String(caughtError);
     }
-    state.report = renderDeadlineReport(deadlineDraft);
+    state.report = deadlineReport();
     save();
     try {
       await closeExecution(progress.runner, {
@@ -156,7 +165,11 @@ export async function handleExploreFailure(
           );
           publicationController.signal.throwIfAborted();
           state.writerIdentity = publisher.identity;
-          state.report = renderDeadlineReport(deadlineDraft);
+          state.report = deadlineReport();
+          if (state.report.length > 60_000)
+            throw new Error(
+              "Explore report exceeds GitHub comment size; saved locally without truncation",
+            );
           state.publication = { status: "publishing", attempts: 1 };
           save();
           return publisher.createComment(options.issue, state.report);
