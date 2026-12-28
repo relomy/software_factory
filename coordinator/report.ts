@@ -250,7 +250,9 @@ function renderRunReport(
     phases.push(
       `- ${entry.phase}: ${entry.status}${entry.error ? ` (${neutralizeMentions(entry.error)})` : ""}`,
     );
-    if (entry.continuation)
+    // A prose review's first turn is the designed flow (ADR 0019), not a fault: its findings come in a later turn. The
+    // saved continuation stays in the record.
+    if (entry.continuation && entry.continuation.kind !== "prose")
       phases.push(
         `  - The model was resumed once after ${continuationCause(entry.continuation.kind)} (${neutralizeMentions(entry.continuation.reason)}).`,
       );
