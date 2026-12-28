@@ -57,7 +57,7 @@ Publication reads the remote ref before pushing and verifies afterward that it p
 
 The tracker deduplicates review comments by marker, and confirms `bodyPresent` only when it posts the requested body or finds that exact body already present; an ID alone gives no body confirmation.
 
-The Git adapter awaits the idempotent `onPush` callback after preflight and hook validation and immediately before transport, so the coordinator persists that the outcome may be uncertain even if the command later fails; the coordinator also calls it when the remote already has the intended commit.
+The Git adapter awaits the idempotent `onPush` callback after preflight and hook validation and immediately before transport, so the coordinator persists that the outcome may be uncertain even if the command later fails; the coordinator also calls it when the remote already has the intended commit. A separate `beforePush` check runs only when there is a push to make, just before that callback, and throws to stop it: a run stopped during validation pushes nothing, and one with nothing to push goes on.
 
 ## Sandboxes
 

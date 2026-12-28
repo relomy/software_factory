@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -16,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { isRecord, readJson } from "../scripts/test-support/json-reader.ts";
 import { assertCanonicalAdmission } from "./activity.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { runUpdateBranch } from "./update-branch.ts";
@@ -230,4 +232,60 @@ test("a stopped run does not block the next one", () =>
     const next = await run(context, undefined);
     assert.equal(next.outcome, "updated");
     assert.deepEqual(context.labels, []);
+  }));
+
+const recordPath = (context: Context) => {
+  const name = readdirSync(context.state).find((file) =>
+    file.startsWith("update-branch-"),
+  );
+  assert.ok(name);
+  return join(context.state, name);
+};
+
+test("a signal that arrives while the checks' sandbox closes saves the run's end during the close", () =>
+  withScenario(async (context) => {
+    behind(context);
+    const controller = new AbortController();
+    let status: unknown = "unread";
+    await run(context, controller.signal, {
+      runChecks: async (_commit, { close }) => {
+        await close({
+          close: async () => {
+            controller.abort(new Error("Received SIGTERM"));
+            // The save is asynchronous. The limit is well inside the close's own window.
+            const limit = Date.now() + 20_000;
+            do {
+              // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the pause.
+              await new Promise((resolve) => setTimeout(resolve, 10));
+              const saved = readJson(readFileSync(recordPath(context), "utf8"));
+              assert.ok(isRecord(saved));
+              status = saved.status;
+            } while (status === "running" && Date.now() < limit);
+          },
+        });
+        return { passed: true };
+      },
+    });
+    assert.equal(status, undefined, "the record no longer says running");
+  }));
+
+test("a run whose end cannot be saved before the close still closes the checks' sandbox", () =>
+  withScenario(async (context) => {
+    behind(context);
+    const controller = new AbortController();
+    let closed = false;
+    await assert.rejects(
+      run(context, controller.signal, {
+        runChecks: async (_commit, { close }) => {
+          // A directory where the record is saved makes each save fail.
+          const path = recordPath(context);
+          rmSync(path);
+          mkdirSync(join(path, "blocked"), { recursive: true });
+          controller.abort(new Error("Received SIGTERM"));
+          await close({ close: () => void (closed = true) });
+          return { passed: true };
+        },
+      }),
+    );
+    assert.equal(closed, true, "the close ran although the save failed");
   }));

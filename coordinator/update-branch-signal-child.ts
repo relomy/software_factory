@@ -4,6 +4,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { waitForFile } from "./file-barrier.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { registerRealSandcastleShutdown } from "./sandcastle-shutdown-fixture.ts";
 import { runUpdateBranchCommand } from "./update-branch-command.ts";
@@ -62,6 +63,10 @@ const tracker = {
 
 const identity = { mode: "gh-fallback" as const, login: "operator" };
 
+// Each signal the process receives leaves a marker, so the test knows it arrived before it releases the close.
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.on(signal, () => writeFileSync(join(shared, `signal.${signal}`), ""));
+
 // An open sandbox: the real Sandcastle handlers are installed, and its teardown leaves a marker.
 await registerRealSandcastleShutdown(() =>
   writeFileSync(join(shared, "sandbox.teardown"), ""),
@@ -94,10 +99,11 @@ const code = await runUpdateBranchCommand(process.argv.slice(2), {
         );
         writeFileSync(join(shared, "checks.started"), "");
       }),
-    // A slow close, so a second signal can arrive while the cleanup is still running; each close is counted.
+    // A close held until the test creates `close.release`, so a second signal arrives while the cleanup is still
+    // running whatever the host's speed; each close is counted.
     close: async () => {
       appendFileSync(join(shared, "close.log"), "closed\n");
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await waitForFile(join(shared, "close.release"));
     },
   }),
 });

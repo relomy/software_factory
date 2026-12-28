@@ -16,6 +16,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import { closeExecution } from "./execution-cleanup.ts";
 import { hostGit } from "./host-git.ts";
 import { runUpdateBranch } from "./update-branch.ts";
 import { conflictResolver } from "./update-branch-conflict.ts";
@@ -361,6 +362,7 @@ test("the conflict phase is stopped when the run is stopped, and by its own dead
       baseTip: "2".repeat(40),
       signal: run.signal,
       files: [],
+      close: closeExecution,
     } as never),
     /stopped/u,
   );
@@ -389,6 +391,7 @@ test("the conflict phase's runner is swept after it closes, also when the phase 
       snapshot: "1".repeat(40),
       baseTip: "2".repeat(40),
       files: [],
+      close: closeExecution,
     } as never),
     /phase failed/u,
   );

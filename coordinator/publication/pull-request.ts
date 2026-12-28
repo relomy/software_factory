@@ -172,9 +172,24 @@ export function reviewedPullRequestBody({
   return `${text.trimEnd()}\n\n${superseded ? `${superseded}\n\n` : ""}${footer.trimStart()}`;
 }
 
+// The publisher calls the `onPush` it is given only just before transport, so the `beforePush` check is made there.
+function transportCallbacks(
+  onPush: (() => Promise<void>) | undefined,
+  beforePush: (() => void) | undefined,
+) {
+  if (!beforePush) return onPush ? { onPush } : {};
+  return {
+    onPush: async () => {
+      beforePush();
+      await onPush?.();
+    },
+  };
+}
+
 // See the publication adapter contract in docs/architecture.md.
 // Idempotent `onPush` records when a push could have happened: just before transport, or when the
 // remote already has the commit or the writer returns successfully.
+// `beforePush` runs only when there is a push to make, just before transport and before `onPush`; it throws to stop it.
 export async function publishDraftPullRequest({
   publication,
   task,
@@ -183,6 +198,7 @@ export async function publishDraftPullRequest({
   recovery = false,
   reportOnly = false,
   onPush = undefined as (() => Promise<void>) | undefined,
+  beforePush,
 }: {
   publication: Publication;
   task: PublishTask;
@@ -191,6 +207,7 @@ export async function publishDraftPullRequest({
   recovery?: boolean;
   reportOnly?: boolean;
   onPush?: () => Promise<void>;
+  beforePush?: (() => void) | undefined;
 }) {
   const { git, tracker, base = "main", closes, checkTitle } = publication;
   const prior = state.publication;
@@ -287,7 +304,7 @@ export async function publishDraftPullRequest({
       ...independent,
       ...(state.runRepository ? { setupCommands } : {}),
       ...(state.runRepository && runDiffBase ? { diffBase: runDiffBase } : {}),
-      ...(onPush ? { onPush } : {}),
+      ...transportCallbacks(onPush, beforePush),
     });
   }
   await onPush?.();

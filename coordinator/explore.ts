@@ -53,6 +53,9 @@ interface ExploreDependencies {
   canonicalDirectory?: string;
   writeRunRecord?: WriteRunRecord;
   timing?: RunTiming;
+  // The two end-of-run operations a signal can land in: the removal of a finished run's output and the lease's release.
+  removeRunOutput?: (path: string) => Promise<void>;
+  releaseLease?: typeof releaseLease;
 }
 
 // An operator's model flags, settled before the run starts: one that is refused is a usage error and leaves no label,
@@ -174,6 +177,15 @@ function installExploreInterrupt() {
   };
 }
 
+// A published run still fails on an error after its publication, such as a candidate that was not filed.
+function exitCodeOf(state: ExploreRunState) {
+  return state.terminationReason === "normal" &&
+    state.publication.status === "published" &&
+    !state.error
+    ? 0
+    : 1;
+}
+
 export async function runExploreCommand(
   args: string[],
   {
@@ -185,6 +197,8 @@ export async function runExploreCommand(
     canonicalDirectory = defaultStateDirectory(),
     writeRunRecord = writeRunRecordOutput,
     timing = startRunTiming(),
+    removeRunOutput,
+    releaseLease: release = releaseLease,
   }: ExploreDependencies,
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
@@ -345,21 +359,16 @@ export async function runExploreCommand(
         deadline,
         directory,
         id,
+        removeRunOutput,
       });
     }
   } catch (error) {
     if (settingUp) await reportUnstarted(true);
     throw error;
   } finally {
-    await releaseLease(lease, id).finally(removeInterruptHandlers);
+    await release(lease, id).finally(removeInterruptHandlers);
   }
-  // A published run still fails on an error after its publication, such as a candidate that was not filed.
-  const exitCode =
-    state.terminationReason === "normal" &&
-    state.publication.status === "published" &&
-    !state.error
-      ? 0
-      : 1;
+  const exitCode = exitCodeOf(state);
   lifecycle.record("run-ended", {
     exitCode,
     investigationOutcome: state.investigationOutcome,

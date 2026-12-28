@@ -10,6 +10,7 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import { closeExecution } from "./execution-cleanup.ts";
 import { makePhaseRunner } from "./cli.ts";
 import { parseOptions } from "./cli-options.ts";
 import { conflictPhase, openChecksRunner } from "./update-branch-command.ts";
@@ -64,6 +65,7 @@ test("the conflict phase's runner passes the real runner's validation", async ()
       runId: "update-branch-7-ab",
       snapshot: "1".repeat(40),
       baseTip,
+      close: closeExecution,
     } as never),
     new RegExp(STOPPED),
   );

@@ -58,6 +58,13 @@ interface ReviewFixtureOptions {
   reviewerMergesIn?: boolean;
   // The execution config both the first run and a resume record; a resume must match the saved one.
   executionConfig?: RunTaskOptions["executionConfig"];
+  // Run once publication validation would be done, just before the push: a stop that arrives during it.
+  duringValidation?: () => void;
+  // Run when publication reads the remote branch: a stop that arrives after the review, with or without a push to come.
+  duringRemoteRead?: () => void;
+  // Collects the pushed commits, for a test that also reads them when the run rejects.
+  pushes?: string[];
+  signal?: AbortSignal;
 }
 
 // A `reviewed` result names the head it reviewed, the one the review phase was given; the other results never do.
@@ -84,12 +91,15 @@ export async function runReview(
     reviewerBuildsOnHead = true,
     reviewerMergesIn = false,
     executionConfig,
+    duringValidation,
+    duringRemoteRead,
+    pushes = [],
+    signal,
   }: ReviewFixtureOptions = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "factory-stopped-review-"));
   const reports: string[] = [];
   const comments: string[] = [];
-  const pushes: string[] = [];
   let readied = 0;
   let resuming = false;
   const pullRequest = {
@@ -119,6 +129,7 @@ export async function runReview(
         return reviewerMergesIn;
       },
       async remoteBranchSha() {
+        duringRemoteRead?.();
         if (failPreflight) throw preflightError;
         return remote;
       },
@@ -131,6 +142,7 @@ export async function runReview(
         commit: string;
         onPush?: () => Promise<void>;
       }) {
+        duringValidation?.();
         await onPush?.();
         pushes.push(commit);
         remote = commit;
@@ -235,6 +247,7 @@ export async function runReview(
             dirtyDigest: null,
           },
           ...(executionConfig && { executionConfig }),
+          ...(signal && { signal }),
           ...(mode === "review" && {
             reviewPullRequest: {
               ...pullRequest,

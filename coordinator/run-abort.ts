@@ -1,6 +1,7 @@
 // The abort of a run that is stopped from outside: SIGINT, SIGTERM or the run's overall deadline. One definition for
 // every command that supervises a run (Review, Implement and `update-branch`), so a cancelled or overlong run is
-// stopped the same way. The caller passes `signal` to the work, which stops its child processes, and calls `dispose`
+// stopped the same way. Explore has its own handlers (`installExploreInterrupt` in `explore.ts`), which cover its lease
+// wait and its admission too; it uses only `claimProcessExit` from here. The caller passes `signal` to the work, which stops its child processes, and calls `dispose`
 // when the run ends, which removes the handlers and the timer.
 import { withStopCode } from "./stop-code.ts";
 

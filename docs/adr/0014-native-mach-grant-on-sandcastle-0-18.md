@@ -1,6 +1,6 @@
 # 0014: Native Mach grant on Sandcastle 0.18.0
 
-Status: accepted 2026-12-04 (operator decisions on [#707](https://github.com/relomy/software_factory/issues/707), [#709](https://github.com/relomy/software_factory/issues/709) and [#710](https://github.com/relomy/software_factory/issues/710)). Supersedes [ADR 0012](0012-patch-sandcastle-for-a-review-only-browser-grant.md).
+Status: accepted 2026-12-04 (operator decisions on [#707](https://github.com/relomy/software_factory/issues/707), [#709](https://github.com/relomy/software_factory/issues/709) and [#710](https://github.com/relomy/software_factory/issues/710)). Supersedes [ADR 0012](0012-patch-sandcastle-for-a-review-only-browser-grant.md). Amended 2026-12-28 ([#1448](https://github.com/relomy/software_factory/issues/1448)): this repository carries a patch to Sandcastle again, for its signal handler.
 
 ## Context
 
@@ -29,3 +29,7 @@ ADR 0012 patched `@ai-hero/sandcastle` 0.14.0 locally because `seatbelt()` had n
 - Provider env is still serialized into the launcher command line on 0.18.0 and is visible in `ps` (see `docs/coordinator/claude.md`).
 - [ADR 0008](0008-native-cleanup.md) is unchanged in effect: 0.14.1 also deletes the private directories on shutdown, and the kill path is unchanged.
 - Reverting the change that adopted this ADR restores the 0.14.0 pin and the patch.
+
+## Amending note 2026-12-28 ([#1448](https://github.com/relomy/software_factory/issues/1448))
+
+"No local patch to carry forward" no longer holds. This repository carries a patch to Sandcastle 0.18.0's signal handler, `coordinator/patches/@ai-hero__sandcastle@0.18.0.patch`, so that a cancelled run can finish its own cleanup ([run-ends.md](../coordinator/run-ends.md#a-cancelled-run)). It is unrelated to the grant, which stays Sandcastle's native `machServices`.
