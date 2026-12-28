@@ -52,7 +52,8 @@ the merge-base. There is nothing to seed, lower or migrate; `--init` writes `1`.
 - **Which tree:** the check reads the worktree for default and scoped runs, the
   index for `--staged`, and `HEAD` for `--committed <comparison-revision>`.
   Partially staged files use their staged content under `--staged`.
-- **Compared with:** the merge-base with `RATCHET_BASE_REF` for default and
+- **Compared with:** the merge-base with the first of `RATCHET_BASE_REF`,
+  `FACTORY_DIFF_BASE` and `origin/main` for default and
   scoped runs, `HEAD` for `--staged`, and the merge-base of the comparison
   revision and `HEAD` for `--committed` (`resolveBase` in
   `scripts/ratchet-base-allowance.ts`). On a pull request that is the point
