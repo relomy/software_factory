@@ -24,7 +24,8 @@ import {
 } from "./run-unit-tests/process-cleanup.ts";
 import { reportSpawns } from "./spawn-report.ts";
 
-export { directGitEnv, parseProcessLine };
+// The mutation runner places its test environment by the same rule.
+export { directGitEnv, isolatedRootParent, parseProcessLine, ROOT_PREFIX };
 
 const reporter = fileURLToPath(
   new URL("./test-summary-reporter.ts", import.meta.url),

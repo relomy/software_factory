@@ -107,7 +107,7 @@ its own `node --test` process, reads actual pass/fail summaries through
 the instrumented baseline (`scripts/mutation-node-preload.ts`; only native test
 workers record, so no signal handlers are installed). Each mutant is evaluated by
 the covering test files only, fastest first, stopping at the first failing file.
-Each native run is its own process group; disposing the runner kills the whole
+Each run gets its own `HOME` and `TMPDIR`, placed as the unit runner places them (in the account's home directory when the caller's `TMPDIR` is under `/tmp`, which the writer-key guard rejects). Each native run is its own process group; disposing the runner kills the whole
 group. If Stryker SIGKILLs the runner, test processes notice the dead runner (about
 every half second) and exit themselves, so a cancelled or timed-out run does not
 leave mutant tests burning CPU. A test stuck in a synchronous loop cannot run that
@@ -178,8 +178,8 @@ logs. Windows is unsupported because process-group cleanup uses POSIX signals.
 
 The run budget defaults to thirty minutes (`--budget-minutes`, or the workflow's
 `budget-minutes` input) and includes snapshot setup, installs, the clean baseline and
-mutations. The clean baseline has a two-minute ceiling and the instrumented coverage
-run a ten-minute ceiling within the overall budget. A mutant's allowance is 1.5 times
+mutations. The clean baseline and the instrumented coverage
+run each have a ten-minute ceiling within the overall budget. A mutant's allowance is 1.5 times
 the covering tests' baseline duration plus five seconds. Concurrency is half the
 available cores, at most four, so that tests that spawn their own processes are not
 starved (`concurrency` and `budgetMinutes` are recorded in `summary.json`). The

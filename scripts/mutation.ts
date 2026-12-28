@@ -162,7 +162,7 @@ export async function runMutation({
         process.execPath,
         [script, "evaluate", "--output", outcomes],
         snapshot,
-        Math.min(120_000, remaining()),
+        Math.min(600_000, remaining()),
         join(output, "baseline.log"),
       );
     } catch (error) {

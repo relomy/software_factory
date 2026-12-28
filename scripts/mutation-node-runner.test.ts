@@ -10,8 +10,9 @@ import {
   existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
+import { isRecord, readJson } from "./test-support/json-reader.ts";
 
 test("native runner stops a mutant at the first failing covering test file", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "mutation-runner-"));
@@ -137,3 +138,30 @@ test(
     );
   },
 );
+
+// The writer-key guard rejects /tmp, so the tests must not inherit a HOME or
+// TMPDIR from there: each run gets its own, as the unit runner does (#732).
+test("native runner gives each run its own HOME and TMPDIR, and removes them", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "mutation-runner-env-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  const seen = join(root, "seen.json");
+  writeFileSync(
+    join(root, "scripts/env.test.mjs"),
+    `import { test } from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\nimport { tmpdir } from "node:os";\ntest("env", () => { writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ home: process.env.HOME, temporary: tmpdir(), exist: existsSync(process.env.HOME) && existsSync(tmpdir()) })); });\n`,
+  );
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
+  const runner = new NativeNodeRunner({ root, spawnProcess: spawn });
+  await runner.init();
+  const dry = await runner.dryRun();
+  assert.equal(dry.status, "complete", JSON.stringify(dry));
+  const record = readJson(readFileSync(seen, "utf8"));
+  assert.ok(isRecord(record));
+  const { home, temporary, exist } = record;
+  assert.ok(typeof home === "string" && typeof temporary === "string");
+  assert.equal(exist, true);
+  assert.notEqual(home, process.env.HOME);
+  assert.notEqual(temporary, tmpdir());
+  assert.equal(dirname(home), dirname(temporary));
+  assert.equal(existsSync(dirname(home)), false);
+});

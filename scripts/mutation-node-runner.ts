@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -18,6 +19,7 @@ import type {
 } from "@stryker-mutator/api/test-runner";
 import type { CoverageData, MutantCoverage } from "@stryker-mutator/api/core";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { isolatedRootParent, ROOT_PREFIX } from "./run-unit-tests.ts";
 
 const reporter = fileURLToPath(
   new URL("./mutation-node-reporter.ts", import.meta.url),
@@ -133,13 +135,28 @@ export class NativeNodeRunner {
 
   async run(files: string[], activeMutant?: string): Promise<RunResult> {
     const storage = mkdtempSync(join(tmpdir(), "mutation-coverage-"));
+    let isolated: string | undefined;
     try {
       if (!files.length)
         return {
           status: "error",
           errorMessage: "No native test files selected",
         };
-      const env = gitChildEnv();
+      // Fixtures keep writer App keys under HOME, and the key guard rejects
+      // /tmp, so the tests do not inherit the caller's HOME or TMPDIR. The
+      // prefix lets a later unit run remove a root a killed runner left.
+      isolated = mkdtempSync(join(isolatedRootParent(), ROOT_PREFIX));
+      const home = join(isolated, "home");
+      const temporary = join(isolated, "tmp");
+      mkdirSync(home);
+      mkdirSync(temporary);
+      const env: NodeJS.ProcessEnv = {
+        ...gitChildEnv(),
+        HOME: home,
+        TEMP: temporary,
+        TMP: temporary,
+        TMPDIR: temporary,
+      };
       delete env.NODE_TEST_CONTEXT;
       delete env["__STRYKER_ACTIVE_MUTANT__"];
       if (activeMutant !== undefined)
@@ -234,6 +251,7 @@ export class NativeNodeRunner {
       return { status: "error", errorMessage: (error as Error).message };
     } finally {
       rmSync(storage, { recursive: true, force: true });
+      if (isolated) rmSync(isolated, { recursive: true, force: true });
     }
   }
 }
