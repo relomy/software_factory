@@ -2,12 +2,12 @@ name: CI
 
 on:
   pull_request:
-    # `edited` reruns the job when the title or body is fixed. A draft pull
-    # request is skipped (the `if:` on the job): a factory run opens a draft
-    # while it still runs its own review and checks on the same Mac, and a
-    # second full suite there doubles the load. `ready_for_review` starts CI
-    # when the draft is marked ready.
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    # No `edited`: the title and body are checked in pr-text.yml, so editing
+    # them does not rerun CI. A draft pull request is skipped (the `if:` on the
+    # job): a factory run opens a draft while it still runs its own review and
+    # checks on the same Mac, and a second full suite there doubles the load.
+    # `ready_for_review` starts CI when the draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -30,12 +30,8 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Read-only. The issue-reference step reads the pull request body
-    # (pull-requests) and looks up each referenced issue (issues).
     permissions:
       contents: read
-      issues: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
@@ -62,19 +58,7 @@ jobs:
           command -v pnpm
           pnpm --version
           command -v corepack || echo "corepack: not on PATH"
-      - name: Check issue references in the pull request body
-        # First, so a bad body fails in about a second instead of after the
-        # full run. Needs only node, not installed dependencies. Later steps
-        # are skipped when this one fails. Reads the body from the API, so
-        # re-running the job sees later body edits.
-        if: always() && github.event_name == 'pull_request'
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node scripts/pr-issue-references.ts
       - name: Install dependencies
-        id: install
         # Frozen with scripts off in both projects. Prettier and, on macOS,
         # the Seatbelt tests' husky install need the root; type-aware lint
         # resolves imports from the coordinator package.
@@ -105,16 +89,6 @@ jobs:
           if [ "$run_tests" = true ]; then
             npm run test:mutation-tool
           fi
-      - name: Check the title against the commit-subject format
-        # Last, so a bad title does not hide the lint and test results;
-        # !cancelled() runs it even when an earlier check failed. The bin comes
-        # from the installed ts-standard, hence the install condition. The title
-        # is untrusted text: pass it through the environment, never expand it
-        # inside `run`.
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.install.outcome == 'success' }}
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: npx --no-install ts-standard-commit-subject "$PR_TITLE"
 
   # The unit tests, split into parts that run in parallel, each on its own
   # runner. Each job works out its own part from the sorted file list

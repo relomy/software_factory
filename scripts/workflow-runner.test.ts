@@ -97,7 +97,7 @@ test("every workflow job runs on a hosted runner", () => {
   }
 });
 
-test("ci.yml, macos-seatbelt.yml and mutation.yml run on hosted runners only", () => {
+test("ci.yml, macos-seatbelt.yml, mutation.yml and pr-text.yml run on hosted runners only", () => {
   const directory = fileURLToPath(
     new URL("../.github/workflows", import.meta.url),
   );
@@ -110,6 +110,7 @@ test("ci.yml, macos-seatbelt.yml and mutation.yml run on hosted runners only", (
   ]);
   assert.deepEqual(runs("macos-seatbelt.yml"), ["macos-latest"]);
   assert.deepEqual(runs("mutation.yml"), ["ubuntu-latest"]);
+  assert.deepEqual(runs("pr-text.yml"), ["ubuntu-latest"]);
 });
 
 test("the macOS job selects the Command Line Tools before the tests", () => {
@@ -235,9 +236,10 @@ const WORKFLOW_INVENTORY = {
   "factory-dispatch.yml": ["dispatch"],
   "macos-seatbelt.yml": ["seatbelt"],
   "mutation.yml": ["mutation"],
+  "pr-text.yml": ["pr-text"],
 };
 const INVENTORY_RULE =
-  'docs/ci.md rule: "new CI checks are steps in the existing `ci.yml` job, not new jobs" (the advisory macOS `seatbelt` job in `macos-seatbelt.yml` is the one exception). Add a step to the `test` job in ci.yml instead; change WORKFLOW_INVENTORY only with the operator\'s approval in the PR.';
+  'docs/ci.md rule: "new CI checks are steps in the existing `ci.yml` job, not new jobs" (the exceptions are the macOS `seatbelt` job, the unit-test split and the `pr-text` job). Add a step to the `test` job in ci.yml instead; change WORKFLOW_INVENTORY only with the operator\'s approval in the PR.';
 
 // Job ids: the two-space-indented keys directly under the top-level `jobs:`.
 function jobIds(workflow: string) {
