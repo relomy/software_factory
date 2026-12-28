@@ -61,6 +61,8 @@ const BLOCKED = [
   "! cp a /tmp/b",
   "echo $(cp a /tmp/b)",
   "echo a >(tee /tmp/x)",
+  "# note\ncp a /tmp/b",
+  "echo a #x\ncp a /tmp/b",
 ];
 const ALLOWED = [
   'rg "/tmp" docs',
@@ -90,6 +92,14 @@ const ALLOWED = [
   "sudo ls /tmp",
   "cp a \\\n$TMPDIR/b",
   "ls /tmp",
+  // A `"` inside the heredoc of a `$(…)` in double quotes does not end the quote.
+  'git commit -m "$(cat <<\'EOF\'\nThe hook blocks "echo x > /tmp/f" writes\nEOF\n)"',
+  'gh pr create --body "$(cat <<\'EOF\'\nsay "hi"; cp a /tmp/b and it\'s done)\nEOF\n)" --title t',
+  'git commit -m "$(echo "x > /tmp/y")"',
+  // A comment is not a command.
+  "cp a b # note: /tmp > /tmp/x",
+  "# cp a /tmp/x\nls",
+  "echo ${#HOME} > $TMPDIR/x",
   "echo 'unterminated",
   "echo a > ''",
   "",

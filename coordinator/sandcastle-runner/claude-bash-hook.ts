@@ -91,6 +91,10 @@ function parse(command: string): Simple[] | undefined {
     } else if (char === "\\" && index + 1 < command.length) {
       current = append(current, command.charAt(index + 1), false);
       index += 2;
+    } else if (char === "#" && current === undefined && !redirect) {
+      // A comment runs to the end of the line; the newline still ends the command.
+      const end = command.indexOf("\n", index);
+      index = end === -1 ? command.length : end;
     } else if (char === "\n") {
       endSimple();
       index += 1;
@@ -176,11 +180,52 @@ function endsCommand(command: string, index: number) {
   );
 }
 
-// The index of the `"` that closes the double-quoted text opened at `open`, or -1.
+// The index of the `"` that closes the double-quoted text opened at `open`, or -1. A `$(…)` inside it is skipped whole:
+// its own quotes, heredoc text and `)` do not close the string.
 function closingDouble(command: string, open: number) {
   for (let index = open + 1; index < command.length; index += 1) {
     if (command.charAt(index) === "\\") index += 1;
-    else if (command.charAt(index) === '"') return index;
+    else if (command.startsWith("$(", index)) {
+      const after = closingSubstitution(command, index + 1);
+      if (after === -1) return -1;
+      index = after - 1;
+    } else if (command.charAt(index) === '"') return index;
+  }
+  return -1;
+}
+
+// The index after the `)` that closes the `(` at `open`, or -1: past nested parentheses, quoted text and heredoc bodies.
+function closingSubstitution(command: string, open: number) {
+  let depth = 0;
+  const pendingHeredocs: string[] = [];
+  let index = open;
+  while (index < command.length) {
+    const char = command.charAt(index);
+    if (char === "'" || char === '"') {
+      const close =
+        char === "'"
+          ? command.indexOf("'", index + 1)
+          : closingDouble(command, index);
+      if (close === -1) return -1;
+      index = close + 1;
+    } else if (char === "\\") index += 2;
+    else if (char === "\n") {
+      index += 1;
+      for (const delimiter of pendingHeredocs.splice(0))
+        index = skipHeredoc(command, index, delimiter);
+    } else if (opensHeredoc(command, index)) {
+      const found = heredocDelimiter(command.slice(index));
+      if (found === undefined) return -1;
+      pendingHeredocs.push(found.delimiter);
+      index += found.length;
+    } else {
+      index += 1;
+      if (char === "(") depth += 1;
+      else if (char === ")") {
+        depth -= 1;
+        if (depth === 0) return index;
+      }
+    }
   }
   return -1;
 }
