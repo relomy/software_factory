@@ -479,3 +479,15 @@ for (const name of ["implement-review-fix", "pr-review-fix"] as const)
     const text = await prReviewFollowUp(name, { confirmedFindings: "1. x" });
     assert.ok(text.includes(PROOF_FAILED_BEFORE_SENTENCE));
   });
+
+for (const name of [
+  "implement-review-fix",
+  "pr-review-fix-description",
+] as const)
+  test(`the ${name} prompt builds a later correction on the earlier one`, async () => {
+    const text = await prReviewFollowUp(name, { confirmedFindings: "1. x" });
+    assert.match(
+      text,
+      /If you already corrected it earlier in this session, start from that corrected text\./u,
+    );
+  });

@@ -6,6 +6,7 @@ import { readAgentResult } from "./agent-result-reading.ts";
 import {
   PR_REVIEW_FIX,
   fixOutcomes,
+  isDescriptionFix,
   numberedFindingsText,
   type FixReport,
   type ListedFinding,
@@ -115,25 +116,53 @@ async function attempt<Value>(
 const unresolved = (number: number, reason: string) =>
   ({ number, status: "unresolved", reason }) as const;
 
+// The first fix's outcomes, each fixed one with the commit it is credited to. The second fix's report is merged into
+// them, so what the first left open (which commit, whose description) is settled here.
+function firstSettled(first: Fixed, confirmed: readonly ListedFinding[]) {
+  const outcomes = new Map(first.outcomes);
+  // Once commits were dropped, an outcome that names no commit must stay unresolved, so it is not given the last kept one.
+  const lastCommit = first.dropped?.length ? undefined : first.commits.at(-1);
+  for (const [number, outcome] of outcomes) {
+    if (outcome.status !== "fixed" || outcome.commit) continue;
+    const finding = confirmed[number - 1];
+    const described = finding && isDescriptionFix(finding, outcome);
+    // A finding settled by the first fix's description is credited to no commit.
+    if (described && first.descriptionFailure)
+      outcomes.set(number, unresolved(number, first.descriptionFailure));
+    else if (lastCommit && !(described && first.description))
+      outcomes.set(number, { ...outcome, commit: lastCommit });
+  }
+  return outcomes;
+}
+
 // The first fix's report, with the problems the retake found still visible given the second fix's outcome, or the
 // second retake's.
 function merged(
   first: Fixed,
   second: FixReport,
-  still: readonly number[],
-  stillAgain: readonly number[] | undefined,
+  {
+    confirmed,
+    still,
+    stillAgain,
+  }: {
+    confirmed: readonly ListedFinding[];
+    still: readonly number[];
+    stillAgain: readonly number[] | undefined;
+  },
 ): FixReport {
-  const outcomes = new Map(first.outcomes);
-  // Once commits were dropped, an outcome that names no commit must stay unresolved, so it is not given the last kept one.
-  const lastCommit = first.dropped?.length ? undefined : first.commits.at(-1);
-  // Likewise for the second fix: its last commit stands in only when it dropped nothing.
+  const outcomes = firstSettled(first, confirmed);
+  // The second fix's last commit stands in only when it dropped nothing.
   const secondCommit =
     "failure" in second || second.dropped?.length
       ? undefined
       : second.commits.at(-1);
-  for (const [number, outcome] of outcomes)
-    if (outcome.status === "fixed" && !outcome.commit && lastCommit)
-      outcomes.set(number, { ...outcome, commit: lastCommit });
+  // Why a finding the second fix reports fixed, with no commit to credit, is not fixed.
+  const noCommit =
+    "failure" in second
+      ? undefined
+      : second.dropped?.length
+        ? (second.droppedReason ?? "Its fix commit was dropped.")
+        : second.descriptionFailure;
   for (const [index, number] of still.entries()) {
     if ("failure" in second) {
       outcomes.set(
@@ -166,6 +195,8 @@ function merged(
           "Still visible in the second retake, after a second fix.",
         ),
       );
+    else if (!outcome.commit && !secondCommit && noCommit)
+      outcomes.set(number, unresolved(number, noCommit));
     else
       outcomes.set(number, {
         ...outcome,
@@ -174,16 +205,18 @@ function merged(
       });
   }
   const after = "failure" in second ? undefined : second;
+  const description = after?.description ?? first.description;
   return {
     ...first,
     outcomes,
     commits: [...first.commits, ...(after?.commits ?? [])],
     ...(after?.dropped ? { dropped: after.dropped } : {}),
     ...(after?.droppedReason ? { droppedReason: after.droppedReason } : {}),
-    ...(after?.description ? { description: after.description } : {}),
-    ...(after?.descriptionFailure
-      ? { descriptionFailure: after.descriptionFailure }
-      : {}),
+    // The second fix's text builds on the first's (the prompt says so); the first's stays when the second gives none.
+    description,
+    descriptionFailure: description
+      ? undefined
+      : (after?.descriptionFailure ?? first.descriptionFailure),
   };
 }
 
@@ -234,5 +267,5 @@ export async function recheckFix(
       stillAgain = await stillVisibleAfterRetake(runner, still, retaking);
     if (!stillAgain) recheck.unchecked();
   }
-  return merged(fix, second, still, stillAgain);
+  return merged(fix, second, { confirmed, still, stillAgain });
 }

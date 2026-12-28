@@ -71,7 +71,7 @@ test("passing checks publish the branch from main and open one draft PR before r
     assert.ok(create.body.startsWith(prTextBody));
     assert.match(
       create.body,
-      /<!-- software-factory-run:issue-8 -->\n(?:Closes #8\n)?Starting commit: [a-f0-9]{40}\nHead: [a-f0-9]{40}\n$/u,
+      /<!-- software-factory-run:issue-8 -->\n<!-- software-factory-text:sha256:[0-9a-f]{64} -->\n(?:Closes #8\n)?Starting commit: [a-f0-9]{40}\nHead: [a-f0-9]{40}\n$/u,
     );
     assert.doesNotMatch(create.body, /Draft pull request for run/u);
     assert.match(create.body, /<!-- software-factory-run:issue-8 -->/);

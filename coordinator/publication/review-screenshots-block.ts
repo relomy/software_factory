@@ -248,6 +248,19 @@ export function existingReviewScreenshotsBlock(body: string) {
     : undefined;
 }
 
+/** `body` without its first complete Review screenshots block: the block's lines are removed, whatever surrounds them stays. */
+export function withoutReviewScreenshotsBlock(body: string) {
+  const lines = linesOf(body);
+  const span = blockSpan(lines);
+  if (!span) return body;
+  const first = lines.at(span.startAt);
+  const last = lines.at(span.endAt);
+  if (!first || !last) return body;
+  return (
+    body.slice(0, first.start) + body.slice(last.end).replace(/^\r?\n/u, "")
+  );
+}
+
 function placeBlock(body: string, shots: ReviewScreenshots) {
   const eol = body.includes("\r\n") ? "\r\n" : "\n";
   const lines = linesOf(body);

@@ -295,6 +295,19 @@ const auditCount = (
   kind: AuditFlagKind,
 ) => countFlags(flags, kind);
 
+/** The gate's record of what the review fixed: how many findings, and each one's severity and mistake type. */
+export function gateFixesOf(
+  findings: readonly ReviewFinding[],
+): Pick<ReviewGate, "fixed" | "fixes"> {
+  const fixes = findings
+    .filter((finding) => finding.disposition === "fixed")
+    .map((finding) => ({
+      severity: finding.severity,
+      mistakeType: finding.mistakeType ?? null,
+    }));
+  return { fixed: fixes.length, fixes };
+}
+
 export function reviewGateOf(
   review: ReviewFindingSet,
   repairs: number | null = null,
@@ -302,11 +315,7 @@ export function reviewGateOf(
   const outcome = reviewOutcome(review);
   return assembleReviewGate({
     findings: review.findings?.length ?? 0,
-    fixed: outcome.fixedFindings.length,
-    fixes: outcome.fixedFindings.map((finding) => ({
-      severity: finding.severity,
-      mistakeType: finding.mistakeType ?? null,
-    })),
+    ...gateFixesOf(review.findings ?? []),
     requiredUnresolved: outcome.unresolvedFindings.length,
     optionalDeclined: outcome.declinedFindings.filter(
       (finding) => finding.severity === "optional",

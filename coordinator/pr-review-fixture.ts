@@ -191,6 +191,12 @@ export function fakeTracker(events: unknown[], comments: string[] = []) {
       comments.push(args.body);
       return { id: 1, args };
     },
+    // The live body: the one `pullRequest` gives, for a pull request nobody edited.
+    async getPullRequest() {
+      return {
+        body: `Original body\n\n${runMarker("original-run")}\nCloses #39\nStarting commit: original\nHead: original\n`,
+      };
+    },
     async updatePullRequest(args: unknown) {
       events.push(["edit", args]);
     },

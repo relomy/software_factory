@@ -145,6 +145,11 @@ export async function runReview(
       async createDraftPullRequest() {
         return pullRequest;
       },
+      async getPullRequest() {
+        return {
+          body: `Text\n\n<!-- software-factory-run:${taskId} -->\nHead: ${start}\n`,
+        };
+      },
       async updatePullRequest() {
         if (failUpdate) throw updateError;
       },

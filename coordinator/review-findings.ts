@@ -132,8 +132,8 @@ export interface ReviewFindingSet {
   audit?: ReviewAudit;
   /** Set by the coordinator once it has assessed the review: the flags raised over the audit. Flag-only. */
   auditFlags?: readonly AuditFlag[];
-  /** A pull request review (`--review-pr`, ADR 0019): findings only, no criteria, audit or test files. Only a confirmed
-   * required finding holds, and the comment's lines differ. */
+  /** A pull request review (`--review-pr`, ADR 0019): findings, with no criteria, audit or test files. Only a
+   * confirmed required finding holds, and the comment's lines differ. */
   prReview?: boolean;
 }
 

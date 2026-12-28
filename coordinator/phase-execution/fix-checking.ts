@@ -2,6 +2,7 @@
 // phase inside the review leaves behind, and what the run records of a failed run. Private to
 // `coordinator/phase-execution.ts`.
 import { persist } from "../run-persistence.ts";
+import { isFactoryText } from "../publication.ts";
 import {
   fixChecksNote,
   type FixChecker,
@@ -68,10 +69,16 @@ export function makeFixChecking({
     // that times out stops its own sandbox only.
     checksContext: (phase: string) =>
       running && phase === "checks" ? { keepWorkspaceOnTimeout: true } : {},
-    // What the review phase's context carries for the checks on its fix commits; nothing when the run has no checker.
-    reviewContext: (review: HistoryEntry) =>
-      checkFixes
+    // What the pull request review phase's context carries: whether the fix turn may correct the description (the factory
+    // owns the pull request and its text still has the hash the factory wrote, ADR 0019), and, when the run has a
+    // checker, the checks on its fix commits.
+    reviewContext: (review: HistoryEntry) => ({
+      descriptionCorrectable:
+        state.pullRequestReview?.factoryOwned !== false &&
+        isFactoryText(state.publication?.pullRequest?.body),
+      ...(checkFixes
         ? { checkFixes: inReview(review), recordFixChecks: recordChecks }
-        : {},
+        : {}),
+    }),
   };
 }
