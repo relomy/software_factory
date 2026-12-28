@@ -72,3 +72,39 @@ test("a named base with no merge-base with HEAD fails naming the variable and va
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, new RegExp(`FACTORY_DIFF_BASE=${unrelated}`));
 });
+
+test("a named base does not change --committed", (t) => {
+  const { base, check } = grownSinceBase(t);
+  const result = check(
+    { FACTORY_DIFF_BASE: "no-such-commit" },
+    "--committed",
+    base.trim(),
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /allowance grew|grew from/);
+  assert.doesNotMatch(result.stderr, /FACTORY_DIFF_BASE/);
+});
+
+test("--transfer reads the named base, and refuses one that does not resolve", (t) => {
+  const { git, write, check } = grownSinceBase(t);
+  write("old.mjs", "export const a = 1;\n");
+  write(allowance, entries({ "old.mjs": { "typescript-only": 1 } }));
+  git("add", ".");
+  git("commit", "-qm", "grandfather old.mjs");
+  git("mv", "old.mjs", "new.ts");
+  const refused = check(
+    { RATCHET_BASE_REF: "no-such-commit" },
+    "--transfer",
+    "old.mjs",
+    "new.ts",
+  );
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.match(refused.stderr, /RATCHET_BASE_REF=no-such-commit/);
+  const moved = check(
+    { FACTORY_DIFF_BASE: git("rev-parse", "HEAD").trim() },
+    "--transfer",
+    "old.mjs",
+    "new.ts",
+  );
+  assert.equal(moved.status, 0, moved.stderr);
+});
