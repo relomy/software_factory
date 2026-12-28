@@ -10,7 +10,9 @@ import {
   fakeTracker,
   withExploreFixture,
 } from "./explore-activity-typed-fixtures.ts";
+import { runExploreCommand } from "./explore.ts";
 import { listLeases } from "./lease.ts";
+import { saveRecordAtomically } from "./save-record.ts";
 
 const handlers = (): [number, number] => [
   process.listenerCount("SIGINT"),
@@ -134,6 +136,49 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       );
       assert.equal(leasesDuring, 1, "the lease was still held");
       assert.equal(out.code, 0);
+      assert.deepEqual(await listLeases(fixture.canonical), []);
+      assert.deepEqual(handlers(), baseline);
+    }));
+
+  // The final save is the last step before the run's output is removed, its label ended and its lease released.
+  test(`a ${signal} right after the final save still ends the label, releases the lease and removes the handlers`, () =>
+    withExploreFixture(async (fixture) => {
+      const baseline = handlers();
+      let raised = false;
+      let during = baseline;
+      let leasesDuring = -1;
+      const tracker = fakeTracker({
+        labels: ["bug"],
+        observe: async (operation) => {
+          if (operation !== "remove") return;
+          during = handlers();
+          leasesDuring = (await listLeases(fixture.canonical)).length;
+        },
+      });
+      const seams = fixture.seams({ tracker });
+      const out = await fixture.run(
+        fixture.args().slice(1),
+        {
+          ...seams.dependencies,
+          saveRecord: async (path, contents) => {
+            await saveRecordAtomically(path, contents);
+            if (raised || !contents.includes('"finalEndedAt"')) return;
+            raised = true;
+            process.emit(signal);
+          },
+        },
+        { call: runExploreCommand },
+      );
+      assert.equal(raised, true);
+      // Each handler is a `once`: the one that fired is gone, and the other signal is still caught.
+      const other = signal === "SIGINT" ? 1 : 0;
+      assert.ok(
+        during[other] > baseline[other],
+        "the run's other handler was still installed at the label removal",
+      );
+      assert.equal(leasesDuring, 1, "the lease was still held");
+      assert.equal(out.code, 0);
+      assert.deepEqual(tracker.labels, ["bug"], "the label was ended");
       assert.deepEqual(await listLeases(fixture.canonical), []);
       assert.deepEqual(handlers(), baseline);
     }));
