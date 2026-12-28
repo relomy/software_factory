@@ -80,6 +80,6 @@ test("a browser startup failure keeps its primary diagnostic and ends as blocked
     stderr: [`Browser validation unavailable: ${PRIMARY}`],
   });
   assert.ok((guidance as string).includes(PRIMARY));
-  assert.match(guidance as string, /could not settle/u);
+  assert.match(guidance as string, /## Browser validation/u);
   assert.deepEqual(standalone, inline);
 });

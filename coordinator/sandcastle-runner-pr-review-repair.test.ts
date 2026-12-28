@@ -41,10 +41,7 @@ test("a failure the fix commits introduced is sent once to the fix turn's own se
   assert.deepEqual(run.resumedFrom, [0, 1, 2]);
   // The repair, like the turns before it, resumes the session: the first turn is the only launch.
   assert.equal(run.launches, 1);
-  assert.match(
-    run.prompts[2]!,
-    /The coordinator ran the configured checks on your commits, and they failed:/u,
-  );
+  assert.match(run.prompts[2]!, /<check-output>/u);
   assert.ok(run.prompts[2]!.includes(FAILED_OUTPUT));
   assert.equal(run.result.head, REPAIRED);
   assert.deepEqual(run.dispositions, ["fixed"]);

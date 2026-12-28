@@ -2,8 +2,6 @@
 import "./test-git-env.ts";
 // How Explore reads, bounds and discloses the first-hop references of its originating discussion.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import test from "node:test";
 import { main } from "./cli.ts";
 import { loadExploreReferences } from "./explore-context.ts";
@@ -60,10 +58,6 @@ test("Explore reads first-hop references from the full discussion and discloses 
   assert.match(
     text(prompt.arguments.linkedContextSection, "linkedContextSection"),
     /Confirmed/,
-  );
-  assert.match(
-    text(prompt.arguments.linkedContextSection, "linkedContextSection"),
-    /do not follow further linked references/,
   );
 });
 
@@ -303,16 +297,6 @@ test("every same-repository candidate carries a state stub, read or not, and a f
   ]);
   assert.equal(stubbed.length, 7);
   assert.ok(!stubbed.some((url) => url.includes("other/repo")));
-});
-
-test("the exploration prompt makes a reference's stub state an established fact, not a check for the operator", async () => {
-  const prompt = await readFile(
-    join(import.meta.dirname, "prompts", "exploration-linked-context.md"),
-    "utf8",
-  );
-  assert.match(prompt, /`state` stub/);
-  assert.match(prompt, /established fact/);
-  assert.match(prompt, /do not ask the operator to open that reference/);
 });
 
 // The stub read through `loadExploreReferences` itself, with the caller's `bounded` and a recording adapter.

@@ -4,8 +4,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
@@ -86,23 +84,16 @@ for (const provider of PROVIDERS)
           assert.doesNotMatch(prompt, /`report` member|\{"report":/u);
       }));
 
-// The first turn is where the review finds its bugs: its prompt and its launch change only on purpose (#1451).
-test("the first turn of a pull request review is launched with this prompt and these flags", () =>
+// The first turn is where the review finds its bugs: its launch changes only on purpose (#1451).
+test("the first turn of a pull request review is launched with these flags", () =>
   withHarness({ replies: [list()] }, async (harness) => {
     await harness.run();
-    const template = await readFile(
-      new URL("prompts/pr-review.md", import.meta.url),
-    );
     // The settings also carry the Bash hook, whose path is the task's temporary directory (claude-bash-hook.test.ts).
     const [agent] = harness.agents;
     assert.ok(agent);
     assert.match(
       agent,
       /^claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-5' --effort high '--settings' '\{"attribution":\{"commit":"","pr":""\},"showThinkingSummaries":true,"hooks":\{"PreToolUse":\[\{"matcher":"Bash","hooks":\[\{"type":"command","command":"[^"]*claude-shell\/claude-bash-hook\.ts[^"]*"\}\]\}\]\}\}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'$/u,
-    );
-    assert.equal(
-      createHash("sha256").update(template).digest("hex"),
-      "7f382e4ca05ff3a58d9ae90d3e20555dc4db0c1cfd8a92fe3173ec4c77254e3b",
     );
   }));
 

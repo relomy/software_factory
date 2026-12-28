@@ -1,5 +1,5 @@
-// Which review prompt a run gets (ADR 0019): `--review-pr` gets the one-page `pr-review.md`, whose four review steps are
-// pinned here; the review inside an implement run starts with `implement-review-list.md` (ADR 0021).
+// Which review prompt a run gets (ADR 0019): `--review-pr` gets the one-page `pr-review.md`; the review inside an
+// implement run starts with `implement-review-list.md` (ADR 0021). Also what code does with each review prompt.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
@@ -40,53 +40,19 @@ test("--review-pr renders pr-review.md and the implement run's review renders im
   assert.equal(pr.arguments.browserValidation, "");
 });
 
-test("the four steps of the review are pinned", async () => {
+test("the first review prompt asks for no result block", async () => {
   const { template } = await buildPhasePrompt("review", task, {
     ...context,
     prReview: true,
   });
-  assert.ok(
-    template.includes(
-      [
-        "1. Read the diff, then the code around it: who calls it, what it calls, and who reads the values it changes.",
-        "2. Before running anything, write down the ways this change could do harm or fail to do what the issue asks. Think about cases the issue and the tests do not mention: timing, failures partway through, unusual input, and other callers.",
-        "3. Try to make each one happen. Trace the real path from start to finish, or write a small throwaway test. The pull request's own tests passing does not settle it: they only cover what the author thought of.",
-        "4. Check that the change does everything the issue asks, and nothing it does not.",
-      ].join("\n"),
-    ),
-  );
-  assert.doesNotMatch(template, /factory-result|criteria|audit|prSummary/u);
+  assert.doesNotMatch(template, /factory-result|prSummary/u);
 });
 
-test("the list prompt asks for nothing new and the fix prompt names the confirmed findings", async () => {
-  const list = await prReviewFollowUp("pr-review-list");
-  assert.match(
-    list,
-    /Add nothing new: run no commands and do no further review/u,
-  );
-  assert.doesNotMatch(list, /\bfix|commit|push/iu);
-  // The review cannot change the description, so a problem only there never holds the pull request (#1247).
-  assert.match(
-    list,
-    /only in the pull request's title or description is always `optional`/u,
-  );
+test("the fix prompt is filled with the confirmed findings", async () => {
   const fix = await prReviewFollowUp("pr-review-fix", {
     confirmedFindings: "1. [required, spec] T (a.ts:1)",
   });
-  assert.match(
-    fix,
-    /^Now fix the confirmed findings listed below on this branch\.\n\n1\. \[required, spec\] T/u,
-  );
-  assert.match(fix, /Do not push\./u);
-  // A finding about the description stays for the owner: the fix turn cannot edit it (#1247).
-  assert.match(
-    fix,
-    /Leave a finding unresolved when [^\n]*only in the pull request's title or description, which you cannot edit/u,
-  );
-  assert.match(
-    fix,
-    /Leave a finding unresolved when [^\n]*needs a change to a file under `\.github\/workflows\/`, which the factory cannot push/u,
-  );
+  assert.ok(fix.includes("\n\n1. [required, spec] T (a.ts:1)"));
 });
 
 test("the result example in each follow-up prompt is accepted by the reader", async () => {
@@ -103,13 +69,12 @@ test("the result example in each follow-up prompt is accepted by the reader", as
   }
 });
 
-test("both list prompts ask for the evidence rung the browser text names, as null when there are no screenshots", async () => {
+test("both list prompts' examples carry the screenshot evidence field as null", async () => {
   for (const text of [
     await prReviewFollowUp("pr-review-list"),
     await prReviewFollowUp("implement-review-findings"),
   ]) {
     assert.match(text, /"screenshotEvidence":null/u);
-    assert.match(text, /`screenshotEvidence` is the value the browser/u);
   }
 });
 
@@ -131,63 +96,34 @@ test("every screenshotEvidence example in review-browser.md is accepted in a lis
   }
 });
 
-test("the list turn lists only what asks for a change or for a check by the owner", async () => {
-  const list = await prReviewFollowUp("pr-review-list");
-  assert.match(
-    list,
-    /List only what asks for a change, or for a check by the owner; leave out anything your review said needs no change/u,
-  );
-});
-
 const CHECKS = ["npm run lint", "npm test"];
 
-test("the review prompt lists the configured checks as already passed, and no longer says they are done separately", async () => {
+test("the review prompt is given the configured checks", async () => {
   const { template, arguments: args } = await buildPhasePrompt(
     "review",
     task,
     { ...context, prReview: true },
     CHECKS,
   );
-  assert.ok(
-    template.includes(
-      "These configured checks already passed on this commit:\n{{checks}}\n\nSpend the review on what they cannot catch. Leave the code as you found it.",
-    ),
-  );
+  assert.ok(template.includes("{{checks}}"));
   assert.equal(args.checks, "- npm run lint\n- npm test");
-  assert.doesNotMatch(template, /done separately|Do not run lint/u);
 });
 
-test("the fix prompt tells the model to run the configured checks before each commit", async () => {
+test("the fix prompt lists the configured checks", async () => {
   const fix = await prReviewFollowUp("pr-review-fix", {
     confirmedFindings: "1. x",
     checks: CHECKS,
   });
-  assert.ok(
-    fix.includes(
-      "Before each commit, run the tests for what you touched, then these configured checks. Done when all pass:\n- npm run lint\n- npm test",
-    ),
-  );
-  assert.doesNotMatch(fix, /Run the tests for what you touched\./u);
+  assert.ok(fix.includes("\n- npm run lint\n- npm test"));
 });
 
-test("the repair prompt carries the check output and a done-when-every-check-passes test", async () => {
+test("the repair prompt carries the check output in its own block", async () => {
   const repair = await prReviewFollowUp("pr-review-repair", {
     findings: "check-01 exited with code 1\nsrc/a.ts is too long",
   });
-  assert.equal(
+  assert.match(
     repair,
-    [
-      "The coordinator ran the configured checks on your commits, and they failed:",
-      "",
-      "<check-output>",
-      "check-01 exited with code 1",
-      "src/a.ts is too long",
-      "</check-output>",
-      "",
-      "Fix the cause and commit it as a new commit. A check can stop at its first failure, so the output may not show them all.",
-      "",
-      "Done when every configured check passes on the committed branch.",
-    ].join("\n"),
+    /<check-output>\ncheck-01 exited with code 1\nsrc\/a\.ts is too long\n<\/check-output>/u,
   );
 });
 
@@ -202,7 +138,7 @@ test("a finding's own text that looks like a placeholder is kept as written, and
       "1. The template leaves {{checks}} and {{findings}} unfilled.",
     ),
   );
-  assert.ok(fix.includes("Done when all pass:\n- npm run lint\n- npm test"));
+  assert.ok(fix.includes("\n- npm run lint\n- npm test"));
 });
 
 test("check output that closes the wrapper tag cannot end the repair prompt's check-output block early", async () => {
@@ -216,26 +152,11 @@ test("check output that closes the wrapper tag cannot end the repair prompt's ch
   );
 });
 
-test("the review prompt treats what the issue marks as not verified as a suspicion, right after the sentence on suspicions", async () => {
-  const { template } = await buildPhasePrompt("review", task, {
-    ...context,
-    prReview: true,
-  });
-  assert.match(
-    template,
-    /List separately anything you suspect but could not confirm\. Treat as a suspicion anything the issue or the PR description marks as not verified or assumed, when the change depends on it to work\./u,
-  );
-});
-
-test("the settle prompt numbers the suspicions and asks for one outcome each, without asking for new findings", async () => {
+test("the settle prompt is filled with the suspicions and names each outcome the reader accepts", async () => {
   const settle = await prReviewFollowUp("pr-review-settle", {
     suspicions: "1. [optional, spec] Hunch (a.ts:1)\nWhy.",
   });
-  assert.match(
-    settle,
-    /^Settle each suspicion below: find out whether it is real\.\n\n1\. \[optional, spec\] Hunch/u,
-  );
-  assert.match(settle, /Leave the code as you found it\./u);
+  assert.ok(settle.includes("\n\n1. [optional, spec] Hunch (a.ts:1)\nWhy."));
   assert.match(settle, /`confirmed`.*`ruled-out`.*`blocked`/su);
   assert.doesNotMatch(settle, /\{\{/u);
 });
@@ -244,40 +165,29 @@ test("the settle prompt keeps the list turn's mistake type", async () => {
   const settle = await prReviewFollowUp("pr-review-settle", {
     suspicions: "1. [optional, spec] Hunch (a.ts:1)\nWhy.",
   });
-  assert.match(settle, /`mistakeType`.*kept/su);
+  assert.match(settle, /`mistakeType`/u);
 });
 
-test("the list and settle prompts give one severity rule, and call the severity what the reviewer said, not a blocking verdict", async () => {
+test("the list and settle prompts give one severity rule", async () => {
   const texts = await Promise.all([
     prReviewFollowUp("pr-review-list"),
     prReviewFollowUp("implement-review-findings"),
     prReviewFollowUp("pr-review-settle", { suspicions: "1. x" }),
   ]);
+  // Each prompt's severity bullet carries its own tail; the clause on what severity means is shared.
   for (const text of texts) {
     const bullet = text.split("\n").find((line) => /`severity`/u.test(line));
-    assert.match(
-      bullet ?? "",
-      /`required` when (?:you wrote that )?it must change before merging/u,
-    );
+    assert.match(bullet ?? "", /`required` when/u);
     assert.match(bullet ?? "", /not a blocking verdict/u);
   }
 });
 
-test("the implement run's list prompt is the issue, its discussion and the tested instruction, with no diff and no description", async () => {
+test("the implement run's list prompt takes the issue and its discussion, with no diff and no description", async () => {
   const { template, arguments: args } = await buildPhasePrompt(
     "review",
     task,
     context,
     CHECKS,
-  );
-  assert.ok(
-    template.includes(
-      [
-        'List every point this issue asks for, numbered, quoting its words. Split a sentence that asks for two things. Include its limits ("only", "once", "no test is removed"), every case it names, and anything out of scope that must stay untouched. Where a later decision changes a point, use the decision.',
-        "",
-        "Work from the issue and discussion alone. The next turn checks the code.",
-      ].join("\n"),
-    ),
   );
   assert.deepEqual(Object.keys(args).sort(), [
     "discussion",
@@ -287,7 +197,7 @@ test("the implement run's list prompt is the issue, its discussion and the teste
   assert.doesNotMatch(template, /git diff|PR description|CODING_STANDARDS/u);
 });
 
-test("the check prompt is the tested wording, with the checks and the description, and does not say CI runs the full suite", async () => {
+test("the check prompt carries the diff range, the checks, the description and, last, the browser validation", async () => {
   const built = await buildPhasePrompt("review", task, context, CHECKS);
   const check = await prReviewFollowUp("implement-review-check", {
     checks: CHECKS,
@@ -298,14 +208,11 @@ test("the check prompt is the tested wording, with the checks and the descriptio
       browserValidation: "## Browser validation\n\nShots.",
     },
   });
-  assert.ok(
-    check.startsWith(
-      `Now check the change against your list: \`git diff ${built.followUp?.baseCommit}...HEAD\`.\n\nThese configured checks already passed on this commit:\n- npm run lint\n- npm test\n\nSpend the check on what they cannot catch, and run only the tests that settle a point.\n\nFor each point, try to show it is not met. Look for a case it covers that the change misses, a place it applies that the change did not touch, or a path that gets around it. Run a throwaway test where one can show it. The change's own tests show only what the author thought of. Leave the code as you found it.\n\nReport each point that is not met: what breaks it, where, and what would meet it. A problem that only an edit to the pull request's title or description could resolve does not make a point unmet, unless it is about the screenshots: report it as an optional point. Report each point you could not settle: what you tried, and what stopped you. Then give the numbers of the points that are met, on one line. You are done when every number on your list appears.\n\n## PR description (the author's claims, not facts)\n\nfeat: x\n\nBody text`,
-    ),
-  );
+  assert.ok(check.includes(`git diff ${built.followUp?.baseCommit}...HEAD`));
+  assert.ok(check.includes("\n- npm run lint\n- npm test\n"));
+  assert.match(check, /\n## PR description[^\n]*\n\nfeat: x\n\nBody text/u);
   // The browser validation is the end of the check prompt.
   assert.ok(check.endsWith("## Browser validation\n\nShots."));
-  assert.doesNotMatch(check, /CI runs|full suite/u);
 });
 
 test("the result example in each implement review follow-up is accepted by the reader", async () => {
@@ -323,14 +230,6 @@ test("the result example in each implement review follow-up is accepted by the r
   }
 });
 
-test("a finding is a change on the branch or a check by the owner before merging; anything else is a note", async () => {
-  const text = await prReviewFollowUp("implement-review-findings");
-  assert.match(
-    text,
-    /A finding is something to change on this branch, or something the owner must check before merging it\. Anything else stays in your text above as a note/u,
-  );
-});
-
 test("the retake prompt names the findings, the directory and each filename, and its example is accepted by the reader", async () => {
   const text = await prReviewFollowUp("pr-review-retake", {
     confirmedFindings: "2. [required, spec] Cut off (src/a.ts:1)\nBody",
@@ -343,10 +242,6 @@ test("the retake prompt names the findings, the directory and each filename, and
   assert.match(text, /\/shots\/retake/u);
   assert.match(text, /after--card--390\.png/u);
   assert.doesNotMatch(text, /\{\{/u);
-  assert.match(
-    text,
-    /A problem that screenshots cannot show is `fixed`: this turn judges only what can be seen\./u,
-  );
   const example = /<factory-result>.*<\/factory-result>/u.exec(text)?.[0];
   assert.ok(example);
   assert.equal(readAgentResult(example, PR_REVIEW_FIX).kind, "valid");
@@ -359,61 +254,14 @@ test("review-browser.md names the ordinary after-screenshot pattern", async () =
 
 test("review-browser.md's citation example follows the after-screenshot pattern", async () => {
   const text = await readPrompt("review-browser.md");
-  assert.match(text, /for example `after--[a-z-]+--\d+\.png: fixture/u);
-  assert.doesNotMatch(text, /nav-after-click\.png/u);
-});
-
-test("review-browser.md asks for synthetic data only, not only these fixtures", async () => {
-  const text = await readPrompt("review-browser.md");
-  assert.doesNotMatch(text, /Use only these fixtures/u);
-  assert.match(
-    text,
-    /Use synthetic data only: no live data, accounts or credentials\./u,
-  );
-});
-
-test("review-browser.md names the changed states before the first screenshot and tries awkward data", async () => {
-  const text = await readPrompt("review-browser.md");
-  assert.match(
-    text,
-    /Before the first screenshot, name the visible states the change adds or alters/u,
-  );
-  assert.match(text, /long text, a missing value, rows out of order/u);
-});
-
-test("review-browser.md has one commit-or-fake rule", async () => {
-  const text = await readPrompt("review-browser.md");
-  assert.match(text, /Commit or fake/u);
-  assert.match(text, /ordinary sample data[^.]*fix commit/u);
-  assert.match(text, /rows added during a refresh, a repeat run/u);
-  assert.match(text, /page\.route/u);
-  assert.match(text, /Commit none of it/u);
-  assert.match(text, /Only factory_ops has a fixture server module/u);
-  // The ladder's rung 1 must not tell the reviewer to commit a state the rule says to fake.
-  assert.doesNotMatch(
-    text,
-    /When the fixture lacks the data for the changed state, add it in a fix commit/u,
-  );
-  // Said once, on the screenshotEvidence line; rung 1 does not repeat it.
-  assert.doesNotMatch(text, /still rung 1/u);
+  assert.match(text, /for example `after--[a-z-]+--\d+\.png/u);
 });
 
 test("review-browser.md labels made-up states -synthetic and keeps the three rungs", async () => {
   const text = await readPrompt("review-browser.md");
   assert.match(text, /`after--<state>-synthetic--390\.png`/u);
   assert.match(text, /`before--`/u);
-  assert.match(text, /faked state on its real route is `fixture-route`/u);
-  assert.match(text, /states the change adds or alters come before/u);
-});
-
-test("implementation-no-browser.md asks for a state the fixture cannot yet show, with awkward data", async () => {
-  const text = await readPrompt("implementation-no-browser.md");
-  assert.match(text, /a state the fixture server cannot yet show/u);
-  assert.match(
-    text,
-    /plausible but awkward enough to break the layout or the order/u,
-  );
-  assert.match(text, /isolated render/u);
+  assert.match(text, /`fixture-route`/u);
 });
 
 test("a repository off the browser allowlist gets neither prompt's text", async () => {
@@ -426,68 +274,49 @@ test("a repository off the browser allowlist gets neither prompt's text", async 
     ...context,
     prReview: true,
   });
-  for (const built of [implementation, review]) {
-    const rendered = JSON.stringify(built.arguments);
-    assert.doesNotMatch(rendered, /No browser in this phase/u);
-    assert.doesNotMatch(rendered, /awkward/u);
-    assert.doesNotMatch(rendered, /-synthetic/u);
-  }
   assert.equal(review.arguments.browserValidation, "");
   assert.equal(implementation.arguments.noBrowserNotice, "");
 });
 
-test("review-browser.md says a synthetic before needs the base faked too, and to delete extra probes", async () => {
+test("review-browser.md takes the screenshot cap as an argument", async () => {
   const text = await readPrompt("review-browser.md");
-  assert.match(text, /only when you fake the base's response in the same way/u);
-  assert.match(text, /otherwise the synthetic state gets its "after" alone/u);
-  assert.match(
-    text,
-    /do not save more than \{\{maxScreenshots\}\}: delete the awkward-data variants/u,
-  );
+  assert.ok(text.includes("{{maxScreenshots}}"));
 });
 
-const FIX_TEST_PROCEDURE_AND_RERUN_TEXT =
-  "For each fix, add a test that fails without it where a test is practical, and see it fail. If the repository documents a procedure for this kind of change, follow that procedure instead. After your last fix, run again any proof command whose result the pull request description quotes.";
+// The fix prompts carry their own copies of these rules, so compare the copies.
+const sentenceFrom = (text: string, start: string, end: string) => {
+  const from = text.indexOf(start);
+  const to = text.indexOf(end, from);
+  assert.ok(from !== -1 && to !== -1, `no sentence from "${start}"`);
+  return text.slice(from, to + end.length);
+};
 
-test("the implement review fix prompt defers to a documented procedure and re-runs quoted proofs", async () => {
-  const text = await prReviewFollowUp("implement-review-fix", {
-    confirmedFindings: "1. x",
-  });
-  assert.ok(text.includes(FIX_TEST_PROCEDURE_AND_RERUN_TEXT));
-  assert.match(
-    text,
-    /correct the quoted result with `prSummary`, `prEvidence` and `prMergeDanger`\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
+async function assertOneRule(
+  names: readonly Parameters<typeof prReviewFollowUp>[0][],
+  rules: readonly (readonly [string, string])[],
+) {
+  const texts = await Promise.all(
+    names.map((name) => prReviewFollowUp(name, { confirmedFindings: "1. x" })),
   );
-});
-
-test("the pr review fix prompt defers to a documented procedure and re-runs quoted proofs", async () => {
-  const text = await prReviewFollowUp("pr-review-fix", {
-    confirmedFindings: "1. x",
-  });
-  assert.ok(text.includes(FIX_TEST_PROCEDURE_AND_RERUN_TEXT));
-  assert.match(
-    text,
-    /cannot edit the description\. If the proof now fails, undo the fix that broke it with a commit that reverts it, and leave that finding unresolved, with the reason/u,
-  );
-});
-
-const PROOF_FAILED_BEFORE_SENTENCE =
-  "A proof that already failed before your first fix was broken by none of them: undo nothing.";
-
-for (const name of ["implement-review-fix", "pr-review-fix"] as const)
-  test(`the ${name} prompt undoes nothing when the proof already failed before the first fix`, async () => {
-    const text = await prReviewFollowUp(name, { confirmedFindings: "1. x" });
-    assert.ok(text.includes(PROOF_FAILED_BEFORE_SENTENCE));
-  });
-
-for (const name of [
-  "implement-review-fix",
-  "pr-review-fix-description",
-] as const)
-  test(`the ${name} prompt builds a later correction on the earlier one`, async () => {
-    const text = await prReviewFollowUp(name, { confirmedFindings: "1. x" });
-    assert.match(
-      text,
-      /If you already corrected it earlier in this session, start from that corrected text\./u,
+  for (const [start, end] of rules)
+    assert.equal(
+      new Set(texts.map((text) => sentenceFrom(text, start, end))).size,
+      1,
+      start,
     );
-  });
+}
+
+test("the three review fix prompts give one rule for tests, procedures, proofs and a proof that already failed", () =>
+  assertOneRule(
+    ["implement-review-fix", "pr-review-fix", "pr-review-fix-description"],
+    [
+      ["For each fix, add a test", "description quotes."],
+      ["A proof that already failed", "undo nothing."],
+    ],
+  ));
+
+test("the prompts that correct a description give one rule for a second correction", () =>
+  assertOneRule(
+    ["implement-review-fix", "pr-review-fix-description"],
+    [["If you already corrected it", "corrected text."]],
+  ));

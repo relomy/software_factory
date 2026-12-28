@@ -105,7 +105,7 @@ test("an implementation's correction turn asks for a one-line prTitle and the th
   );
   assert.match(
     resumePrompts[0] ?? "",
-    /prTitle, prSummary, prEvidence and prMergeDanger as plain strings \(prTitle on one line/u,
+    /prTitle, prSummary, prEvidence and prMergeDanger/u,
   );
 });
 

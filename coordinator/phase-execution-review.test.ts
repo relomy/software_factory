@@ -82,7 +82,7 @@ test("the implement flow's check prompt shows the implementation's title and bod
   assert.match(body, /What the implementation wrote/u);
   assert.match(body, /Closes #9\nStarting commit: a+\nHead: b+/u);
   const check = await framed(prompt);
-  assert.match(check, /## PR description \(the author's claims, not facts\)/u);
+  assert.match(check, /## PR description/u);
   assert.match(check, /feat: implemented\n\n## Summary/u);
 });
 

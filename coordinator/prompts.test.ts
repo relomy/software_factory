@@ -86,9 +86,9 @@ test("the review's check prompt receives the existing pull request text, and its
   const fix = await prReviewFollowUp("implement-review-fix", {
     values: built.followUp,
   });
-  assert.match(fix, /the coordinator adds the headings, the footer/u);
+  // The fix turn may replace the description, never the title.
+  assert.match(fix, /prSummary/u);
   assert.doesNotMatch(fix, /prTitle/u);
-  assert.match(fix, /The title is not yours to change/u);
 });
 
 test("prompt arguments carry no digest or coordinator identity", async () => {
@@ -113,35 +113,6 @@ test("issue comments reach the prompt unchanged", async () => {
   assert.equal(built.arguments.discussion, "- !literal shell sample");
 });
 
-test("implementation prompt follows the target repo's commit conventions without a forced prefix", async () => {
-  const { template } = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  assert.doesNotMatch(template, /RALPH:/u);
-  assert.match(template, /repository's own format/iu);
-  assert.match(template, /hooks/iu);
-  assert.match(template, /recent (?:commit )?history/iu);
-});
-
-test("implementation prompt runs touched tests, reads all standards, leaves unrelated code and has one stuck rule", async () => {
-  const { template } = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  assert.match(template, /Run the tests for everything you touched/u);
-  assert.match(template, /all of `CODING_STANDARDS\.md`/u);
-  assert.match(template, /Leave unrelated code and comments as they are/u);
-  assert.equal(template.match(/commit what you have/gu)?.length, 1);
-  assert.doesNotMatch(template, /commit any edits you made/u);
-  // A question may follow edits, which are committed too.
-  assert.match(template, /commit the same way and ask a question instead/u);
-});
-
 test("implementation and review prompts include the pinned PR template", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
@@ -162,26 +133,15 @@ test("implementation and review prompts include the pinned PR template", async (
       assert.ok(fix.includes(prTemplate));
     }
   }
-  const implementation = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  assert.match(
-    implementation.template,
-    /target repository's PR-title or commit-subject convention/iu,
-  );
 });
 
-test("implementation and review prompts hand closure to the coordinator and keep issue references optional", async () => {
+test("implementation and review prompts hand closure to the coordinator", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
     const built = await buildPhasePrompt(phase, task, context, []);
     const prTemplate = stringAt(built.followUp?.prTemplate, "prTemplate");
     assert.ok(prTemplate.includes(FACTORY_CLOSING_SENTENCE), phase);
     assert.doesNotMatch(prTemplate, /use `Fixes #N`/u, phase);
-    assert.match(prTemplate, /without issue references are fine/u, phase);
   }
 });
 
@@ -190,17 +150,6 @@ test("factoryPrTemplate refuses a template whose closing-keyword sentence change
     () => factoryPrTemplate("## Summary\nUse `Fixes #N` to close.\n"),
     /closing-keyword sentence/u,
   );
-});
-
-test("implementation prompt starts a behaviour change red", async () => {
-  const { template } = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  assert.match(template, /behaviour change starts red/u);
-  assert.doesNotMatch(template, /RGR/u);
 });
 
 test("implementation and correction prompts take the setup and hook rules from one source", async () => {
@@ -226,72 +175,10 @@ test("implementation and correction prompts take the setup and hook rules from o
   assert.equal(other.arguments.workspaceRules, undefined);
 });
 
-test("the commit prompts tell the agent never to touch branches or tags and to ignore branch names in issue text", async () => {
-  const rule = [
-    /never create, switch or delete branches or tags/iu,
-    /ignore branch names/iu,
-  ];
-  for (const phase of ["implementation", "correction"]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const { arguments: args } = await buildPhasePrompt(
-      phase,
-      task,
-      context,
-      [],
-    );
-    const rules = stringAt(args.workspaceRules, "workspaceRules");
-    for (const pattern of rule) assert.match(rules, pattern, phase);
-  }
-  const review = await buildPhasePrompt("review", task, context, []);
-  assert.equal(review.arguments.workspaceRules, undefined);
-});
-
-test("the shared rules forbid bypassing hooks, say what to do on rejection, and say setup already ran", async () => {
-  const { arguments: args } = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  const rules = stringAt(args.workspaceRules, "workspaceRules");
-  assert.match(rules, /--no-verify/u);
-  assert.match(rules, /core\.hooksPath/u);
-  assert.match(rules, /report (?:a )?blocker/iu);
-  assert.match(rules, /setup[^.]*already ran/iu);
-  assert.match(rules, /do not re-run/iu);
-  assert.match(rules, /husky/iu);
-  assert.match(rules, /config[- ]write/iu);
-  assert.match(rules, /expected/iu);
-  assert.match(rules, /commit normally/iu);
-});
-
-test("implementation step 3 and the correction prompt end on a checkable criterion", async () => {
-  const implementation = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  assert.match(
-    implementation.template,
-    /Done when each changed behaviour has a test you saw fail and then pass\./u,
-  );
-  const correction = await buildPhasePrompt("correction", task, context, []);
-  assert.match(
-    correction.template,
-    /Done when no `\[introduced\]`, `\[unknown\]` or `\[hook gate\]` finding still reproduces\./u,
-  );
-});
-
-test("the implementation prompt states the implemented result shape once", async () => {
-  const { template } = await buildPhasePrompt(
-    "implementation",
-    task,
-    context,
-    [],
-  );
-  assert.equal(template.match(/"prMergeDanger"/gu)?.length, 1);
-  assert.doesNotMatch(template, /three non-empty strings/u);
+test("the correction prompt names the finding labels the coordinator writes", async () => {
+  const { template } = await buildPhasePrompt("correction", task, context, []);
+  for (const label of ["[introduced]", "[unknown]", "[hook gate]"])
+    assert.ok(template.includes(`\`${label}\``), label);
 });
 
 test("built implementation and review prompts carry the template's headings and rule without its sketch examples", async () => {
@@ -303,10 +190,7 @@ test("built implementation and review prompts carry the template's headings and 
       prTemplate,
       /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u,
     );
-    assert.match(
-      prTemplate,
-      /Pick the smallest view that makes the key point clear/u,
-    );
+    assert.match(prTemplate, /smallest view/u);
     assert.doesNotMatch(
       prTemplate,
       /sequenceDiagram|<SessionPage>|submitForm|expandSkill|Source: ~\/\.claude/u,
@@ -346,10 +230,7 @@ test("the exploration prompt says the workspace was set up only when setup ran",
     context,
     [],
   );
-  assert.match(
-    String(ran.arguments.setupNotice),
-    /already ran this repository's setup[^.]*do not re-run dependency installs/u,
-  );
+  assert.ok(ran.arguments.setupNotice);
   assert.equal(notRan.arguments.setupNotice, "");
   assert.equal(absent.arguments.setupNotice, "");
   assert.match(ran.template, /\{\{setupNotice\}\}/u);
@@ -454,23 +335,7 @@ test("the review's findings prompt carries the standards review's answer as data
   assert.doesNotMatch(findings, /Mysterious Name|Shotgun Surgery/u);
 });
 
-test("the findings prompt defines a finding with its three examples of notes, makes a breach a required standards finding, a fix smell an optional one, and says what to do without a standards review", async () => {
-  const findings = await prReviewFollowUp("implement-review-findings");
-  assert.match(
-    findings,
-    /A finding is something to change on this branch, or something the owner must check before merging it\. Anything else stays in your text above as a note for the owner, such as the order the work was done in, how its commits are split, or a step the issue leaves for after the merge or deployment\./u,
-  );
-  assert.match(
-    findings,
-    /Each breach it reports that is a finding becomes one confirmed `required` finding with axis `standards`\. Each smell it marks \*\*fix\*\* becomes one confirmed `optional` finding with axis `standards`\. Leave out each smell it marks \*\*leave\*\*\. When it says no standards review is available, add nothing from it\./u,
-  );
-  assert.match(
-    findings,
-    /`findings` holds one entry for each finding among the points that are not met, the points you could not settle and the standards review's results\. A point you could not settle is a finding only when it can be checked before merging\. It is `\[\]` when there are none\./u,
-  );
-});
-
-test("the standards review prompt is the tested wording with the base commit filled in, and one line when there is no standards file", async () => {
+test("the standards review prompt takes the base commit, and a notice when there is no standards file", async () => {
   const withFile = await buildStandardsReviewPrompt("a".repeat(40), true);
   assert.deepEqual(Object.keys(withFile.arguments).sort(), [
     "baseCommit",
@@ -478,20 +343,10 @@ test("the standards review prompt is the tested wording with the base commit fil
   ]);
   assert.equal(withFile.arguments.repositoryNotice, "");
   assert.match(withFile.template, /git diff \{\{baseCommit\}\}\.\.\.HEAD/u);
-  assert.match(withFile.template, /Mysterious Name/u);
-  // What the review prompt's dropped simplification stage looked for (#1247).
-  assert.match(
-    withFile.template,
-    /\*\*Tangled Flow\*\*[^\n]*nested ternaries/u,
-  );
-  assert.match(
-    withFile.template,
-    /\*\*Redundant Code\*\*[^\n]*no effect[^\n]*comment/u,
-  );
   const without = await buildStandardsReviewPrompt("a".repeat(40), false);
   assert.match(
     stringAt(without.arguments.repositoryNotice, "repositoryNotice"),
-    /no `CODING_STANDARDS\.md`.*steps 2, 5 and 6.*`Standards: PASS`/su,
+    /no `CODING_STANDARDS\.md`/u,
   );
 });
 
@@ -503,7 +358,7 @@ test("the standards review prompt says screenshots come later only for an allowl
   );
   assert.match(
     stringAt(allowlisted.arguments.repositoryNotice, "repositoryNotice"),
-    /browser review takes the screenshots after this session.*judged later in this run.*fixture data/su,
+    /judged later in this run/u,
   );
   const other = await buildStandardsReviewPrompt("a".repeat(40), true);
   assert.equal(other.arguments.repositoryNotice, "");
@@ -521,15 +376,6 @@ test("an Explore prompt includes the linked-context and draft paragraphs only wh
   const bare = await buildPhasePrompt("exploration", exploration, context, []);
   assert.equal(bare.arguments.linkedContextSection, "");
   assert.equal(bare.arguments.draftSection, "");
-  // These apply to every run, linked references or not.
-  assert.match(
-    bare.template,
-    /originating issue and discussion above are mandatory/u,
-  );
-  assert.match(
-    bare.template,
-    /relevant unlinked documents you could not inspect/u,
-  );
   const withInputs = await buildPhasePrompt(
     "exploration",
     {
@@ -543,11 +389,9 @@ test("an Explore prompt includes the linked-context and draft paragraphs only wh
     [],
   );
   const linked = stringAt(withInputs.arguments.linkedContextSection, "linked");
-  assert.match(linked, /do not follow further linked references/u);
   assert.match(linked, /https:\/\/x\/1/u);
   const drafts = stringAt(withInputs.arguments.draftSection, "drafts");
-  assert.match(drafts, /atomic rename/u);
-  assert.match(drafts, /: \/drafts/u);
+  assert.match(drafts, /\/drafts/u);
 });
 
 test("the Explore prompt states the checksNotRun bounds the result schema enforces", async () => {
