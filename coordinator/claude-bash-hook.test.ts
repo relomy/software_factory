@@ -1,13 +1,15 @@
 // The Claude Bash hook, run as Claude Code runs it: a node process fed the tool call as JSON on stdin.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
 const HOOK = join(import.meta.dirname, "sandcastle-runner/claude-bash-hook.ts");
 
-function runHook(command: string) {
-  const result = spawnSync(process.execPath, [HOOK], {
+function runHook(command: string, script = HOOK) {
+  const result = spawnSync(process.execPath, [script], {
     input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
     encoding: "utf8",
   });
@@ -67,4 +69,18 @@ test("allows a call whose input is not the expected JSON", () => {
     encoding: "utf8",
   });
   assert.equal(result.status, 0);
+});
+
+test("blocks when the script is reached through a symlinked directory", () => {
+  const directory = mkdtempSync(join(tmpdir(), "claude-bash-hook-"));
+  try {
+    symlinkSync(dirname(HOOK), join(directory, "link"));
+    const result = runHook(
+      "cp a /tmp/b",
+      join(directory, "link", "claude-bash-hook.ts"),
+    );
+    assert.equal(result.blocked, true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

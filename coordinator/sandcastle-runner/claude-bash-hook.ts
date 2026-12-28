@@ -226,11 +226,11 @@ function commandOf(input: string) {
   }
 }
 
-if (process.argv[1] === import.meta.filename) {
-  const command = commandOf(readFileSync(0, "utf8"));
-  const reason = command === undefined ? undefined : blockReason(command);
-  if (reason !== undefined) {
-    process.stderr.write(`${reason}\n`);
-    process.exitCode = 2;
-  }
+// Nothing imports this file, so it reads stdin whatever path it was started through; a guard comparing `argv[1]` with
+// `import.meta.filename` is false behind a symlinked directory and would silently allow every command.
+const command = commandOf(readFileSync(0, "utf8"));
+const reason = command === undefined ? undefined : blockReason(command);
+if (reason !== undefined) {
+  process.stderr.write(`${reason}\n`);
+  process.exitCode = 2;
 }
