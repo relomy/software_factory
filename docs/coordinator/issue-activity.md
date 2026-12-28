@@ -13,7 +13,7 @@ A direct `run --issue` execution, a manual task, a supported engine resume and a
 - **Unmanaged overlap is allowed.** An unmanaged run for the same issue may execute at the same time and keep running after the canonical label is removed. The label never restricts execution.
 - **Coordinator-owned labels.** The factory owns `agent:in-progress` and
   `agent:needs-attention`, which means a factory run on this item needs you. Which end sets or clears which label, and on which item, is in the table in [run-ends.md](run-ends.md). Accepting an implementation or
-  publication recovery, or starting a Review, clears attention. `update-branch` does not clear it at admission, and removes it at a clean end only when an earlier `update-branch` run set it ([run-lifecycle.md](run-lifecycle.md#updating-a-pull-requests-branch)). It adds and removes labels by name,
+  publication recovery, or starting a Review, clears attention. `update-branch` does not clear it at admission, and removes it at a clean end only when an earlier `update-branch` run set it ([below](#update-branch-runs)). It adds and removes labels by name,
   preserves unrelated labels, and expects both labels to be provisioned once
   on the repository. A missing label produces a best-effort warning and does
   not stop unattended GitHub access. `npm run onboard -- <owner/repo>` creates
@@ -137,6 +137,14 @@ Exit codes, stated once. A managed run or Explore refused at admission throws be
 An admission refusal exiting 1 is intended and permanent. Other documents point here rather than restating these codes.
 
 This release has no automatic abandonment, saved-state editing, registry, second lock, daemon, adoption protocol or new lifecycle enum.
+
+## `update-branch` runs
+
+An `update-branch` run is managed, as a Review is ([saved record and labels](run-lifecycle.md#updating-a-pull-requests-branch)). It does not clear `agent:needs-attention` at admission, as a Review does. At its end the record gets `updateBranch.outcome` in place of `running` (it has no engine status), and the tracker removes `agent:in-progress` and sets `agent:needs-attention` for `needs-human`, `checks-failed` and `push-rejected`.
+
+For `updated` and `up-to-date` it removes `agent:needs-attention` only when an earlier `update-branch` run on this pull request added it; a label a Review or a person set is kept, because the question it names may still be open. Who added it is read from the saved records of the state directory (the `activity.attentionSync` of each run on this pull request, in time order): the label is `update-branch`'s when the last record to change it is an `update-branch` run that added it, and a run that found it already there changes nothing. A record saved before this counts when it holds that change: a failed `update-branch` run that added the label saved it, so the next success removes it. With no record, a record that saved no label change, or any later Review change, there is no evidence, and the label stays. A person who removes the label and adds it again by hand leaves no record, so that one case reads as the earlier run's.
+
+A label failure is a warning and never changes the outcome. Admission of a later run, `status` and the other readers of the state directory read the record as ended when the outcome is one of the five known ones; a record with a missing or unknown outcome is still refused. A record saved before this, with an outcome and no admission record, reads the same way.
 
 ## Explore
 
