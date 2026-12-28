@@ -15,8 +15,8 @@ export function sandboxToolPathSwap(
     openQueueTail = promise;
     await previous;
     const hostPath = process.env.PATH ?? "";
-    process.env.PATH = `${toolPath(scope)}:${hostPath}`;
     try {
+      process.env.PATH = `${toolPath(scope)}:${hostPath}`;
       return await use();
     } finally {
       process.env.PATH = hostPath;
