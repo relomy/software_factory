@@ -6,7 +6,6 @@ import {
   type ClosableExecution,
   type CloseOptions,
 } from "../execution-cleanup.ts";
-import type { Lease } from "../lease.ts";
 
 /** What of the run's record the close writes. */
 interface CleanupRecord {
@@ -18,7 +17,7 @@ interface CleanupRecord {
  */
 async function closeKeepingLease(
   execution: ClosableExecution & object,
-  lease: Lease,
+  lease: CleanupRecord,
   saved: CleanupRecord,
   options?: CloseOptions,
 ) {
@@ -46,7 +45,7 @@ export async function closeAfterStop(
     saveStop,
   }: {
     signal?: AbortSignal;
-    lease: Lease;
+    lease: CleanupRecord;
     saved: CleanupRecord;
     saveStop: () => Promise<unknown>;
   },
@@ -57,12 +56,17 @@ export async function closeAfterStop(
   signal?.addEventListener("abort", onStop, { once: true });
   try {
     if (signal?.aborted) await save();
-  } finally {
-    try {
-      await closeKeepingLease(execution, lease, saved, options);
-    } finally {
-      signal?.removeEventListener("abort", onStop);
-      await savedStop;
-    }
+  } catch {
+    // A failed save does not skip the close; it is reported below, once the close has run.
   }
+  try {
+    await closeKeepingLease(execution, lease, saved, options);
+  } catch (error) {
+    // The close is the cause a caller must see: a save of the end that failed as well is not.
+    await savedStop?.catch(() => undefined);
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", onStop);
+  }
+  await savedStop;
 }
