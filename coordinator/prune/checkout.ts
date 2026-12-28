@@ -107,8 +107,8 @@ async function regenerable(root: string, path: string) {
   return false;
 }
 
-// Why one checkout (the repository or a worktree of it) holds work: staged, unstaged or untracked files, or an ignored
-// file that is not regenerable. Another worktree of the repository, ignored in this one, is judged on its own.
+// Why one checkout (the repository or a worktree of it) holds work: staged, unstaged or untracked files, a path marked so
+// that status hides its edits, or an ignored file that is not regenerable. Another worktree of the repository, ignored in this one, is judged on its own.
 async function workInTree(root: string, roots: Set<string>) {
   const status = await gitWithoutFilters(
     root,
@@ -119,6 +119,15 @@ async function workInTree(root: string, roots: Set<string>) {
   );
   if (status.code !== 0) return `${root}: git status failed`;
   if (status.stdout !== "") return `${root} is not clean`;
+  // `git status` says nothing of an edit to a path marked skip-worktree or assume-unchanged: `ls-files -v` tags such a path
+  // with a letter other than `H`.
+  const tagged = await gitListing(root, "ls-files", "-v", "-z");
+  if (tagged.code !== 0) return `${root}: git ls-files failed`;
+  const hidden = tagged.stdout
+    .split("\0")
+    .find((entry) => entry !== "" && !entry.startsWith("H "));
+  if (hidden !== undefined)
+    return `${root} marks a path to be ignored by git status: ${hidden.slice(2)}`;
   const ignored = await gitListing(
     root,
     "ls-files",

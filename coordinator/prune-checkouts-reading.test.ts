@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import test from "node:test";
+import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { addRun, exists, prune, withPruneState } from "./prune-fixture.ts";
 import type { PruneState } from "./prune-fixture.ts";
 
@@ -88,4 +89,18 @@ test("a relative alternates entry naming this checkout's objects keeps it", asyn
     assert.equal(await exists(lender.repository), true, result.text);
     assert.match(result.text, /borrows the objects of this checkout/u);
   });
+});
+
+test("an edit git is told to ignore keeps the checkout", async () => {
+  for (const flag of ["--skip-worktree", "--assume-unchanged"])
+    await withPruneState(async (state) => {
+      const run = await oldRun(state, "t", { tracked: { "a.txt": "start\n" } });
+      git(run.repository, "update-index", flag, "a.txt");
+      await writeFile(join(run.repository, "a.txt"), "work\n");
+      // `git status` says nothing of the edit.
+      assert.equal(git(run.repository, "status", "--porcelain"), "");
+      const result = await withFlag(state);
+      assert.equal(await exists(run.repository), true, result.text);
+      assert.match(result.text, /checkout kept: .*a\.txt/u);
+    });
 });
