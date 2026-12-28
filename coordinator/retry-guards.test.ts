@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { retryProblem } from "./retry.ts";
+import type { RetryCandidate } from "./retry.ts";
 import { REPORT_MARKER_PREFIX } from "./report.ts";
 
 const head = "a".repeat(40);
-function record(basis, extra = {}) {
+function record(basis: string, extra: Partial<RetryCandidate> = {}) {
   return {
     taskId: "sample-task",
     status: basis === "question" ? "needs-human" : "checks-failed",
-    ...(basis === "question" ? { reasonKind: "question" } : {}),
+    ...(basis === "question" ? { reasonKind: "question" as const } : {}),
     ...(basis === "pre-existing"
       ? { checkAttempts: [{ attribution: [{ attribution: "pre-existing" }] }] }
       : {}),
@@ -75,14 +76,12 @@ test("question retry requires a changed non-report comment", () => {
     retryProblem({ ...old, request: undefined }, { task: task() }).refusal,
     "unavailable-record",
   );
+  const changedRequest = {
+    ...old,
+    request: { ...old.request, title: "changed", request: "changed" },
+  };
   assert.equal(
-    retryProblem(
-      {
-        ...old,
-        request: { ...old.request, title: "changed", request: "changed" },
-      },
-      { task: task(["old"]) },
-    ).refusal,
+    retryProblem(changedRequest, { task: task(["old"]) }).refusal,
     "no-new-input",
   );
   const reportOnlySaved = {

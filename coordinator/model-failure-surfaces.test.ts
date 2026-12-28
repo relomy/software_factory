@@ -16,6 +16,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { agentPhaseHarness } from "./agent-phase-harness.ts";
+import type { HarnessContext } from "./agent-phase-harness.ts";
+import type { ModelTurn } from "./sandcastle-runner-fakes.ts";
+import type { MainDependencies } from "./cli-dependencies.ts";
 import { main } from "./cli.ts";
 import {
   codexStreamError,
@@ -23,7 +26,16 @@ import {
 } from "./provider-stream-fixtures.ts";
 import { ERROR_EXCERPT_LIMIT } from "./error-output.ts";
 import { buildRunReport } from "./report.ts";
+import type { RunReportState } from "./report.ts";
 import { retryProblem } from "./retry.ts";
+import type { RetryCandidate } from "./retry.ts";
+import type { SavedRun } from "./saved-run-validation.ts";
+import { parseSavedRun } from "./saved-run-validation.ts";
+import {
+  isRecord,
+  readJson,
+  readJsonLines,
+} from "../scripts/test-support/json-reader.ts";
 import {
   createScratchRepo,
   git,
@@ -32,7 +44,13 @@ import {
 const USAGE = "You have reached your usage limit";
 const BANNER = "codex exited with code 1:\nReading prompt from stdin...\n";
 
-async function withFixture(body) {
+interface Fixture {
+  source: string;
+  codexHome: string;
+  canonical: string;
+}
+
+async function withFixture(body: (fixture: Fixture) => Promise<void>) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "factory-mf-")));
   const home = process.env.HOME;
   try {
@@ -62,7 +80,12 @@ async function withFixture(body) {
 
 // The real runner, its sandbox's model replaced by `agent`. The engine's context roots it in the run's own repository,
 // whose task branch head the sandbox reports.
-function failingRunnerFactory(agent, cleanups) {
+type PhaseRunnerFactory = NonNullable<MainDependencies["createPhaseRunner"]>;
+
+function failingRunnerFactory(
+  agent: ModelTurn,
+  cleanups: (() => Promise<void>)[],
+): PhaseRunnerFactory {
   return async (options, task, stateDirectory) => {
     // The failure text under test is Codex's: its stderr banner and its event stream.
     const harness = await agentPhaseHarness(agent, {
@@ -75,7 +98,7 @@ function failingRunnerFactory(agent, cleanups) {
     });
     cleanups.push(harness.cleanup);
     return {
-      run: (phase, context) => {
+      run: (phase: string, context: HarnessContext) => {
         harness.sandbox.head = context.currentHead;
         return harness.runner.run(phase, context);
       },
@@ -83,9 +106,17 @@ function failingRunnerFactory(agent, cleanups) {
   };
 }
 
-async function failedRun(agent, fixture) {
-  const cleanups = [];
-  const lines = [];
+// The saved run's `hookBypass` has no `evidence` and its `reasonKind` may be null, which the report and the retry
+// decision do not accept; this run has neither.
+const isReportable = (
+  state: SavedRun,
+): state is SavedRun & RunReportState & RetryCandidate =>
+  state.reasonKind !== null &&
+  (!isRecord(state.hookBypass) || Array.isArray(state.hookBypass.evidence));
+
+async function failedRun(agent: ModelTurn, fixture: Fixture) {
+  const cleanups: (() => Promise<void>)[] = [];
+  const lines: string[] = [];
   const { log, error } = console;
   console.log = (...parts) => lines.push(parts.join(" "));
   console.error = () => {};
@@ -119,30 +150,33 @@ async function failedRun(agent, fixture) {
     console.error = error;
     await Promise.all(cleanups.map((cleanup) => cleanup()));
   }
-  const state = JSON.parse(
-    await readFile(
-      join(fixture.canonical, "github-o-r-issue-7-dry.json"),
-      "utf8",
+  const state = parseSavedRun(
+    readJson(
+      await readFile(
+        join(fixture.canonical, "github-o-r-issue-7-dry.json"),
+        "utf8",
+      ),
     ),
+    { taskId: "github-o-r-issue-7-dry", origin: "loaded" },
   );
   const diagnosticsDirectory = join(
     fixture.canonical,
     "diagnostics",
     "github-o-r-issue-7-dry",
   );
-  const lifecycle = (
+  const lifecycle = readJsonLines(
     await readFile(
       join(diagnosticsDirectory, "coordinator-lifecycle.jsonl"),
       "utf8",
-    )
-  )
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line));
+    ),
+  ).filter(isRecord);
+  assert.ok(isReportable(state));
+  const runError = lifecycle.find(({ event }) => event === "run-error");
+  assert.ok(runError && typeof runError.message === "string");
   return {
     state,
     report: buildRunReport(state),
-    runError: lifecycle.find(({ event }) => event === "run-error"),
+    runError: { message: runError.message },
     diagnostics: await readdir(diagnosticsDirectory),
     diagnosticsDirectory,
   };
@@ -151,6 +185,7 @@ async function failedRun(agent, fixture) {
 test("Codex: the usage-limit text reaches the saved error, the report and the run-error record, and a diagnostics file", () =>
   withFixture(async (fixture) => {
     const run = await failedRun(async (options) => {
+      assert.ok(options.logging.onAgentStreamEvent);
       options.logging.onAgentStreamEvent({
         type: "raw",
         line: codexStreamError(USAGE),
@@ -158,6 +193,7 @@ test("Codex: the usage-limit text reaches the saved error, the report and the ru
       throw new Error(BANNER);
     }, fixture);
     assert.equal(run.state.status, "failed");
+    assert.ok(typeof run.state.error === "string");
     for (const surface of [run.state.error, run.report, run.runError.message]) {
       assert.match(surface, new RegExp(USAGE, "u"));
       assert.match(surface, /Reading prompt from stdin/u);
@@ -176,12 +212,14 @@ test("Codex: output over 4000 characters is bounded on every surface and keeps i
   withFixture(async (fixture) => {
     const ending = "usage limit reached at the end";
     const run = await failedRun(async (options) => {
+      assert.ok(options.logging.onAgentStreamEvent);
       options.logging.onAgentStreamEvent({
         type: "raw",
         line: codexTurnFailed(`${"x".repeat(6000)}${ending}`),
       });
       throw new Error(BANNER);
     }, fixture);
+    assert.ok(typeof run.state.error === "string");
     for (const surface of [run.state.error, run.runError.message]) {
       assert.ok(surface.length <= ERROR_EXCERPT_LIMIT);
       assert.ok(surface.trimEnd().endsWith(ending));
@@ -200,10 +238,8 @@ test("Codex: a stderr-only failure keeps its message, stays failed and is retrya
     assert.equal(run.state.error, BANNER);
     assert.equal(run.runError.message, BANNER);
     // The text of the error does not decide whether a failed run can be retried.
-    assert.deepEqual(
-      retryProblem(run.state),
-      retryProblem({ ...run.state, error: "another failure" }),
-    );
+    const changed = { ...run.state, error: "another failure" };
+    assert.deepEqual(retryProblem(run.state), retryProblem(changed));
   }));
 
 test("a failed run's report fences the error, so model text cannot render or mention anyone", () => {
