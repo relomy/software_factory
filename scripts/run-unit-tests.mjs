@@ -231,6 +231,9 @@ export async function runUnitTests(
       {
         env: {
           ...childEnv,
+          // As GitHub Actions does, so a CI-only default (pnpm's frozen
+          // lockfile) shows up locally too.
+          CI: "true",
           GIT_CONFIG_GLOBAL: gitConfig,
           HOME: home,
           // Compiled TypeScript is cached per run, inside the isolated root, so
