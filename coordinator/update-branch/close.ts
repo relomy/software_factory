@@ -15,8 +15,6 @@ interface CleanupRecord {
 
 /**
  * Closes an execution; a close that fails or times out keeps the lease with its error, in the lease and the record (ADR 0008).
- * `closeAfterStop` saves a stopped run's end first: the close and the sweep after it can outlast the seconds a
- * CI runner gives after a signal, and the record must not say `running` then.
  */
 async function closeKeepingLease(
   execution: ClosableExecution & object,
