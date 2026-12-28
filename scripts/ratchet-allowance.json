@@ -1705,9 +1705,6 @@
     "typescript(no-unsafe-assignment)": 2,
     "typescript(no-unsafe-return)": 1
   },
-  "scripts/mutation-orchestration.test.mjs": {
-    "typescript-only": 1
-  },
   "scripts/mutation-report-scoring.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -1717,9 +1714,6 @@
   },
   "scripts/mutation-snapshot-selection.test.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "scripts/mutation.test.mjs": {
-    "typescript-only": 1
   },
   "scripts/mutation.ts": {
     "typescript(consistent-type-assertions)": 1,

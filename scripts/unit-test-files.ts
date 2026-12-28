@@ -17,14 +17,14 @@ export const UNIT_TEST_GLOBS = [
 // scripts/unit-test-files.test.ts fails on a `scripts/mutation*` test file missing from this list.
 export const MUTATION_TOOL_TESTS = [
   "scripts/mutation-node-runner.test.ts",
-  "scripts/mutation-orchestration.test.mjs",
+  "scripts/mutation-orchestration.test.ts",
   "scripts/mutation-report-baseline.test.ts",
   "scripts/mutation-report-scoring.test.ts",
   "scripts/mutation-run.test.ts",
   "scripts/mutation-snapshot-entries.test.ts",
   "scripts/mutation-snapshot-paths.test.ts",
   "scripts/mutation-snapshot-selection.test.ts",
-  "scripts/mutation.test.mjs",
+  "scripts/mutation.test.ts",
 ];
 
 export type UnitTestSet = "general" | "mutation-tool";

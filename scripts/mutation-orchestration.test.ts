@@ -16,6 +16,13 @@ import {
   pathsRepository,
   repository,
 } from "./test-support/mutation-repository.ts";
+import { isRecord, readJson } from "./test-support/json-reader.ts";
+
+function readRecord(text: string) {
+  const value = readJson(text);
+  assert.ok(isRecord(value));
+  return value;
+}
 
 // A mutant that hangs the code under test must fail an assertion here; see
 // hang-bounds.ts for the tight mutation-run bounds and the ordinary-run ones.
@@ -46,12 +53,12 @@ test(
     assert.equal(await main(["evaluate", "--output", output], { cwd: dir }), 1);
 
     const { root } = repository(t);
-    const lines = [];
+    const lines: string[] = [];
     const report = join(directory(t), "report");
     assert.equal(
       await main(["staged", "--output", report], {
         cwd: join(root, "scripts"),
-        log: (line) => lines.push(line),
+        log: (line: string) => lines.push(line),
       }),
       0,
     );
@@ -59,7 +66,7 @@ test(
       `Mutation gate: no-targets; report: ${report}`,
       "No production mutation targets were selected",
     ]);
-    const summary = JSON.parse(
+    const summary = readRecord(
       readFileSync(join(report, "summary.json"), "utf8"),
     );
     assert.equal(summary.mode, "staged");
@@ -82,7 +89,7 @@ test(
       0,
     );
     assert.equal(
-      JSON.parse(readFileSync(join(report, "summary.json"), "utf8"))
+      readRecord(readFileSync(join(report, "summary.json"), "utf8"))
         .budgetMinutes,
       7,
     );
@@ -103,18 +110,18 @@ test(
     const { root } = repository(t);
     writeFileSync(join(root, "scripts/value.mjs"), "export const value = 2;\n");
     execFileSync("git", ["add", "."], { cwd: root, env: gitChildEnv() });
-    const lines = [];
+    const lines: string[] = [];
     const report = join(directory(t), "report");
     // No package.json in the fixture: the clean baseline cannot run.
     assert.equal(
       await main(["staged", "--output", report], {
         cwd: root,
-        log: (line) => lines.push(line),
+        log: (line: string) => lines.push(line),
       }),
       1,
     );
     assert.equal(lines[0], `Mutation gate: error; report: ${report}`);
-    assert.match(lines[1], /Clean test baseline failed/);
+    assert.match(lines[1] ?? "", /Clean test baseline failed/);
   },
 );
 
@@ -134,12 +141,16 @@ test(
     });
     assert.equal(result.status, "no-targets");
     assert.equal(result.budgetMinutes, 12);
-    assert.match(result.policy, /^80% killed/);
-    assert.match(result.coverage, /^Native Node coverage per test file/);
+    assert.match(result.policy ?? "", /^80% killed/);
+    assert.match(result.coverage ?? "", /^Native Node coverage per test file/);
     const text = readFileSync(join(output, "summary.json"), "utf8");
     assert.ok(text.endsWith("}\n"));
-    const saved = JSON.parse(text);
-    assert.ok(saved.elapsedMs >= 0 && saved.elapsedMs < 60_000);
+    const saved = readRecord(text);
+    assert.ok(
+      typeof saved.elapsedMs === "number" &&
+        saved.elapsedMs >= 0 &&
+        saved.elapsedMs < 60_000,
+    );
     assert.equal(saved.status, "no-targets");
     await assert.rejects(
       runMutation({
@@ -167,10 +178,11 @@ test(
     const { root, git } = repository(t);
     mkdirSync(join(root, "coordinator"));
     const pnpmLock = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
-    for (const [base, lockfile, content] of [
+    const lockfiles: [string, string, string][] = [
       [".", "pnpm-lock.yaml", pnpmLock],
       ["coordinator", "pnpm-lock.yaml", pnpmLock],
-    ]) {
+    ];
+    for (const [base, lockfile, content] of lockfiles) {
       writeFileSync(join(root, base, lockfile), content);
       writeFileSync(
         join(root, base, "package.json"),
@@ -188,7 +200,7 @@ test(
       selection: selectSnapshot(root, { mode: "staged" }),
       output,
     });
-    assert.match(result.message, /Clean test baseline failed/);
+    assert.match(result.message ?? "", /Clean test baseline failed/);
     assert.equal(existsSync(join(output, "install.log")), true);
     assert.equal(existsSync(join(output, "coordinator-install.log")), true);
   },
@@ -211,8 +223,8 @@ test(
       output: join(directory(t), "report"),
     });
     assert.equal(result.status, "error");
-    assert.match(result.message, /pnpm-lock\.yaml/);
-    assert.doesNotMatch(result.message, /Clean test baseline/);
+    assert.match(result.message ?? "", /pnpm-lock\.yaml/);
+    assert.doesNotMatch(result.message ?? "", /Clean test baseline/);
   },
 );
 
@@ -237,7 +249,7 @@ test(
       ),
       1,
     );
-    const summary = JSON.parse(
+    const summary = readRecord(
       readFileSync(join(report, "summary.json"), "utf8"),
     );
     assert.equal(summary.mode, "paths");
