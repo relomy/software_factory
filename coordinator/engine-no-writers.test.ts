@@ -63,19 +63,14 @@ test("--no-writers: a reviewer commit leads to final checks on the new head, pas
       head: implementedHead,
       resultHead: reviewerHead,
     });
-    assert.equal(reportOf(state.report).status, "not-published");
+    const report = reportOf(state.report);
+    assert.equal(report.status, "not-published");
     assert.match(
-      reportOf(state.report).body,
+      report.body,
       new RegExp(`- Implementation commit: ${implementedHead}`),
     );
-    assert.match(
-      reportOf(state.report).body,
-      new RegExp(`- Reviewer commit: ${reviewerHead}`),
-    );
-    assert.match(
-      reportOf(state.report).body,
-      new RegExp(`- Result commit: ${reviewerHead}`),
-    );
+    assert.match(report.body, new RegExp(`- Reviewer commit: ${reviewerHead}`));
+    assert.match(report.body, new RegExp(`- Result commit: ${reviewerHead}`));
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -137,9 +132,10 @@ for (const provider of ["codex", "claude"])
       assert.equal(state.status, "human-review");
       assert.equal(state.currentHead, correctedHead);
       assert.equal(state.correctionCycles, 1);
-      assert.equal(reportOf(state.report).status, "not-published");
-      const commits = reportOf(state.report)
-        .body.split("\n")
+      const report = reportOf(state.report);
+      assert.equal(report.status, "not-published");
+      const commits = report.body
+        .split("\n")
         .filter((line) => /^- \w+ commit: /.test(line));
       assert.deepEqual(commits.slice(1), [
         `- Implementation commit: ${implementedHead}`,

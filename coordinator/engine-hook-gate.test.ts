@@ -84,8 +84,9 @@ test("a model commit that edits hook files is flagged in run state and the repor
 
     assert.equal(state.status, "human-review");
     assert.deepEqual(state.hookBypass?.hookChanges, hookChanges);
-    assert.match(reportBody(state.report), /Hook files changed/);
-    assert.match(reportBody(state.report), /\.githooks\/commit-msg/);
+    const body = reportBody(state.report);
+    assert.match(body, /Hook files changed/);
+    assert.match(body, /\.githooks\/commit-msg/);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -112,8 +113,9 @@ test("a hook bypass that correction cannot fix ends the run needs-human and is r
     ]);
     assert.deepEqual(state.hookBypass, { detected: true, evidence });
     assert.equal(state.correctionCycles, 2);
-    assert.match(reportBody(state.report), /hook bypass/i);
-    assert.match(reportBody(state.report), /commit-msg rejects this commit/);
+    const body = reportBody(state.report);
+    assert.match(body, /hook bypass/i);
+    assert.match(body, /commit-msg rejects this commit/);
     const saved = readJson(
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
