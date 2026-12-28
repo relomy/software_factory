@@ -1,7 +1,7 @@
 // Running git for publication behind the network access guard: a push or `ls-remote` through an access guard goes to
 // the validated URL, and its failure keeps only fixed reasons and process metadata and ends GitHub access. The
-// `reservation` transport (the task branch reservation, `branch-reservation.ts`) fails with the same closed message but
-// leaves access open. Private to `coordinator/publication.ts` through `git-publisher.ts`.
+// `reservation` transport (the task branch reservation, `branch-reservation.ts`) and the `unchecked-push` transport (a
+// run's commits pushed at its deadline) fail with the same closed message but leave access open. Private to `coordinator/publication.ts` through `git-publisher.ts`.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -60,18 +60,25 @@ export function createGuardedGit({
     cwd = repositoryPath,
     {
       transport = "ordinary",
+      timeoutMs,
     }: {
       // A "reservation" push or `ls-remote` fails with its closed message and leaves GitHub access open: the run
-      // still has to label the issue and post its report (`branch-reservation.ts`).
-      transport?: "ordinary" | "validated-push" | "reservation";
+      // still has to label the issue and post its report (`branch-reservation.ts`). So does an "unchecked-push", the
+      // push of a run that has ended at its deadline (`unchecked-push.ts`).
+      transport?:
+        | "ordinary"
+        | "validated-push"
+        | "reservation"
+        | "unchecked-push";
+      // A limit on this one command; the child is killed when it passes and the command fails.
+      timeoutMs?: number;
     } = {},
   ): Promise<GitResult> => {
     const network = ["push", "ls-remote", "fetch"].includes(args[0]);
-    // A reservation fails with its closed message and leaves access open; any other failure ends it.
+    // A reservation or an unchecked push fails with its closed message and leaves access open; any other failure ends it.
+    const keepsAccess = ["reservation", "unchecked-push"].includes(transport);
     const fail = (message: string): Error =>
-      transport === "reservation"
-        ? new Error(message)
-        : access!.reject(message);
+      keepsAccess ? new Error(message) : access!.reject(message);
     if (network) {
       access?.assertActive(cwd);
       if (access) {
@@ -88,7 +95,7 @@ export function createGuardedGit({
               ).stdout.trim()
             : destination;
         if (!/^https:\/\/github\.com\/[^@\s]+$/u.test(url))
-          throw transport === "reservation"
+          throw keepsAccess
             ? new Error(`git ${args[0]}; destination is not a GitHub HTTPS URL`)
             : access.reject();
         // A named remote can push to multiple URLs. Use the validated URL.
@@ -116,9 +123,14 @@ export function createGuardedGit({
             env: childEnv,
             diagnosticsDirectory,
             secrets: secrets(),
+            timeoutMs,
           });
         // oxlint-disable-next-line eslint/no-await-in-loop -- Each retry waits for the attempt before it.
-        return await execFileAsync("git", args, { cwd, env: childEnv });
+        return await execFileAsync("git", args, {
+          cwd,
+          env: childEnv,
+          ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
+        });
       } catch (error) {
         if (network && access) {
           // Retain only fixed reasons and process metadata from command errors.
@@ -175,7 +187,7 @@ export function createGuardedGit({
           );
           throw fail(message);
         }
-        if (transport === "validated-push")
+        if (["validated-push", "unchecked-push"].includes(transport))
           appendPushRejections(error as Error & { stdout?: unknown });
         throw error;
       }

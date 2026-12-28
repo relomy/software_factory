@@ -19,8 +19,34 @@ import { InvalidPrTitle } from "./invalid-pr-title.ts";
 import { errorMessageText } from "./error-output.ts";
 import { stopCodeOf } from "./stop-code.ts";
 import { startRunRepository } from "./run-repository-start.ts";
+import { rescueUnpushedCommits } from "./unpushed-commits.ts";
 
 const SOURCE_GIT_PREVIEW_LINES = 10;
+
+// A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is run
+// evidence, and the state and report keep a short preview with a pointer to it.
+async function recordSourceGitChanges(
+  error: unknown,
+  {
+    state,
+    stateDirectory,
+    task,
+  }: { state: SavedRun; stateDirectory: string; task: { id: string } },
+) {
+  const changes = sourceGitChangesFrom(error);
+  if (!changes) return;
+  const failed = state.history.at(-1);
+  const evidence = await writePhaseEvidence(
+    stateDirectory,
+    task.id,
+    "source-git-diff",
+    failed?.attempt ?? 1,
+    { changes },
+  );
+  failed?.evidence?.push(evidence);
+  state.sourceGitChanges = changes.slice(0, SOURCE_GIT_PREVIEW_LINES);
+  state.sourceGitDiff = { path: evidence.path, lines: changes.length };
+}
 
 export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
   const {
@@ -32,6 +58,7 @@ export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
     resumePublication,
     reviewPullRequest,
     publication,
+    signal,
     phase,
     acceptOnce,
     attributedChecks,
@@ -218,25 +245,9 @@ export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
       );
     }
     state.error = errorMessageText(error);
-    // A sandboxed phase that changed the source repository's git data (nothing is restored): the full diff is
-    // run evidence, and the state and report keep a short preview with a pointer to it.
-    const changes = sourceGitChangesFrom(error);
-    if (changes) {
-      const failed = state.history.at(-1);
-      const evidence = await writePhaseEvidence(
-        stateDirectory,
-        task.id,
-        "source-git-diff",
-        failed?.attempt ?? 1,
-        { changes },
-      );
-      failed?.evidence?.push(evidence);
-      state.sourceGitChanges = changes.slice(0, SOURCE_GIT_PREVIEW_LINES);
-      state.sourceGitDiff = {
-        path: evidence.path,
-        lines: changes.length,
-      };
-    }
+    await recordSourceGitChanges(error, { state, stateDirectory, task });
+    // The run's own deadline: the commits it left on the task branch go to the draft pull request, unchecked.
+    await rescueUnpushedCommits({ publication, task, state, signal });
     // finish() moves currentPhase to "finished"; keep the phase that failed.
     state.failedPhase = state.currentPhase;
     // A workflow-file refusal pushed nothing and its report gives the manual steps, so publication needs no recovery.

@@ -5,6 +5,11 @@ import type { RunHandoff } from "../handoff-tier.ts";
 import { describeCheckTimeout } from "../check-timeout.ts";
 import { codeSpan, inertLine } from "../markers.ts";
 import type { RecordedCheckAttempt } from "../phase-execution-types.ts";
+import {
+  commitLine,
+  describeCommits,
+  type UnpushedCommits,
+} from "../unpushed-commits.ts";
 import { describeSandboxHooks } from "../sandbox-hooks.ts";
 import { describeSandcastleIgnore } from "../sandcastle-ignore.ts";
 import {
@@ -70,6 +75,8 @@ interface VerifiedFactsState {
     fetchWarning?: string;
   } | null;
   hookBypass?: { hookChanges?: { commit: string; paths: string[] }[] } | null;
+  /** Commits left on the task branch at the deadline; written by `rescueUnpushedCommits` (unpushed-commits.ts). */
+  unpushedCommits?: UnpushedCommits;
   publication?: {
     branch?: string | null;
     pullRequest?: { url?: string; number?: number } | null;
@@ -144,6 +151,8 @@ export function appendVerifiedFacts(
   }
   const timeout = describeCheckTimeout(state);
   if (timeout) lines.push(`- ${timeout.message}`);
+  if (state.unpushedCommits)
+    lines.push(...unpushedCommitLines(state.unpushedCommits));
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
   for (const attempt of state.checkAttempts ?? [])
     for (const failure of attempt.attribution ?? [])
@@ -155,6 +164,29 @@ export function appendVerifiedFacts(
     lines.push(
       `- Review ${review.result!.result} commit ${review.result!.reviewedHead}`,
     );
+}
+
+// The commits the run left on its task branch at its deadline: how many, their subjects, where they are, what became of
+// their push, and that they passed neither the final checks nor the hook gate.
+function unpushedCommitLines({
+  commits,
+  branch,
+  taskRef,
+  workspace,
+  push,
+  note,
+}: UnpushedCommits) {
+  const where = `branch ${branch}, ref ${taskRef}${workspace ? `, workspace ${workspace}` : ""}`;
+  return [
+    `- ${describeCommits(commits)} left on the task branch at the deadline (${where}). They have not passed the final checks or the hook gate, and are not counted as fixes:`,
+    ...commits.map(
+      ({ sha, subject }) =>
+        `  - ${commitLine({ sha, subject: inertLine(subject) })}`,
+    ),
+    push.status === "pushed"
+      ? `- The commits were pushed to the draft pull request, which stays a draft.${note?.status === "failed" ? ` The note on it could not be posted: ${inertLine(note.error)}` : ""}`
+      : `- The commits were not pushed: ${inertLine(push.error)}`,
+  ];
 }
 
 /**

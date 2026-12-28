@@ -1,5 +1,7 @@
 // The publishing operations of the git transport: the intended destination and its own-repository check, the
-// retained commit, the remote branch read, the task branch reservation (`reservation-push.ts`) and the validated push.
+// retained commit, the remote branch read, the task branch reservation (`reservation-push.ts`), the validated push, and
+// the two operations of a run that ended at its deadline: the commits after the published one and their push, unchecked
+// (`unchecked-push.ts`).
 // Private to `coordinator/publication.ts`, which re-exports `createGitPublisher`; the access guard is `guarded-git.ts`.
 
 import { realpath } from "node:fs/promises";
@@ -13,6 +15,11 @@ import {
   reservationPush,
   type ReservationRequest,
 } from "./reservation-push.ts";
+import {
+  commitsAfter,
+  uncheckedPush,
+  type UncheckedPush,
+} from "./unchecked-push.ts";
 import {
   publishScreenshots,
   type ScreenshotFile,
@@ -144,6 +151,39 @@ const onRange =
   }) =>
     read(runRepository?.repositoryPath ?? repositoryPath, ancestor, commit);
 
+function isGitRunRepository(value: unknown): value is GitRunRepository {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "repositoryPath" in value &&
+    typeof value.repositoryPath === "string" &&
+    value.repositoryPath !== ""
+  );
+}
+
+// Retains `commit` under a ref of the run repository, so it stays reachable until the publication is recovered.
+const retainCommitWith =
+  (run: ReturnType<typeof createGuardedGit>) =>
+  async ({
+    runRepository,
+    commit,
+  }: {
+    runRepository: unknown;
+    commit: string;
+  }) => {
+    if (!isGitRunRepository(runRepository))
+      throw new Error("Retaining a commit requires a run repository path");
+    const ref = `refs/factory/publication/${commit}`;
+    const home = runRepository.repositoryPath;
+    const existing = await run(
+      ["for-each-ref", "--format=%(objectname)", ref],
+      home,
+    );
+    if (existing.stdout.trim() !== commit)
+      await run(["update-ref", ref, commit, ""], home);
+    return ref;
+  };
+
 // The destination a publication pushes to: the push URL of the remote, checked against the saved repository on a
 // recovery and refused when it resolves to one of the run's own repositories.
 async function intendedDestination(
@@ -263,25 +303,23 @@ export function createGitPublisher({
         startingCommit,
         commit,
       ),
+    unpushedCommits: commitsAfter,
+    // The push of commits that passed neither the final checks nor the hook gate (`unchecked-push.ts`).
+    pushUnchecked: ({
+      runRepository,
+      ...request
+    }: Omit<UncheckedPush, "run" | "destination"> & {
+      runRepository: GitRunRepository;
+    }) =>
+      uncheckedPush({
+        run,
+        destination: () => intended(runRepository, false),
+        runRepository,
+        ...request,
+      }),
     isAncestor: onRange(repositoryPath, isAncestorIn),
     hasMerge: onRange(repositoryPath, hasMergeIn),
-    async retainCommit({
-      runRepository,
-      commit,
-    }: {
-      runRepository: unknown;
-      commit: string;
-    }) {
-      const ref = `refs/factory/publication/${commit}`;
-      const home = (runRepository as GitRunRepository).repositoryPath;
-      const existing = await run(
-        ["for-each-ref", "--format=%(objectname)", ref],
-        home,
-      );
-      if (existing.stdout.trim() !== commit)
-        await run(["update-ref", ref, commit, ""], home);
-      return ref;
-    },
+    retainCommit: retainCommitWith(run),
     async publishScreenshots({
       pullNumber,
       files,
