@@ -46,15 +46,17 @@ const startingCommitOf = (saved: Record<string, unknown>) => {
 
 test("the head being published is recorded durably before the push", () =>
   withEnvironment(async ({ stateDirectory, source, metadata }) => {
-    let recorded!: Record<string, unknown>[];
+    const recorded: Record<string, unknown>[] = [];
     const interruptedPush: FakeGit = {
       ...gitAt(() => null),
       async publishBranch() {
         const { events } = await read(stateDirectory);
         assert.ok(Array.isArray(events));
-        recorded = events
-          .filter(isRecord)
-          .filter((event) => event.type === "publication-started");
+        recorded.push(
+          ...events
+            .filter(isRecord)
+            .filter((event) => event.type === "publication-started"),
+        );
         throw new Error("push interrupted");
       },
     };
@@ -151,7 +153,13 @@ test("report recovery verifies the final reviewed commit without writing to the 
     let remoteHead: string | null | undefined;
     const pr = { number: 7, draft: true, state: "open" };
     let recovering = false;
-    let reportBody!: string;
+    const reportBodies: string[] = [];
+    // The body the reporter last published; a recovery that published none fails here.
+    const lastReportBody = () => {
+      const body = reportBodies.at(-1);
+      assert.ok(body !== undefined);
+      return body;
+    };
     const publishingGit: FakeGit = {
       ...gitAt(() => remoteHead),
       async publishBranch({ commit }: { commit: string }) {
@@ -196,7 +204,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
         reporter: {
           async publish({ body }: { body: string }) {
             if (!recovering) throw new Error("outcome report failed");
-            reportBody = body;
+            reportBodies.push(body);
             return { status: "published", commentId: null };
           },
         },
@@ -265,7 +273,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
       resume(),
       /remote publication branch points to a different commit/u,
     );
-    assert.doesNotMatch(reportBody, /different commit/u);
+    assert.doesNotMatch(lastReportBody(), /different commit/u);
     remoteHead = finalHead;
     const recovered = await resume();
     assert.deepEqual(recovered.publication, original.publication);
@@ -273,7 +281,7 @@ test("report recovery verifies the final reviewed commit without writing to the 
     assert.equal(recovered.status, "human-review");
     assert.ok(isRecord(recovered.report));
     assert.equal(recovered.report.status, "published");
-    assert.match(reportBody, new RegExp(finalHead, "u"));
+    assert.match(lastReportBody(), new RegExp(finalHead, "u"));
   }));
 
 // The end saves no retryable cause, and retry's answer is the one it derived before checks-failed ends saved a kind.
