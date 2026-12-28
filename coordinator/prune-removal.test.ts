@@ -46,7 +46,7 @@ test("a real run reports the free-space difference, not the dry-run estimate", (
     await addRun(state, { task: "alpha" });
     await addCache(state, "alpha");
     const dry = await prune(state, ["--dry-run"]);
-    const estimate = /at most (\d+) bytes/u.exec(dry.text)?.[1];
+    const estimate = /free about (\d+) bytes/u.exec(dry.text)?.[1];
     assert.ok(estimate);
     const free = [1_000_000, 1_777_000];
     const result = await prune(state, [], {

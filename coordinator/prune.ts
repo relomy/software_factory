@@ -557,7 +557,7 @@ async function pruneLocked(
   );
   if (dryRun)
     stdout(
-      `would free at most ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, approximate: shared APFS extents cannot be seen from userspace, and a directory that cannot be read adds nothing)`,
+      `would free about ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, approximate: shared APFS extents cannot be seen from userspace, and a directory that cannot be read adds nothing)`,
     );
   else {
     const freed = freeBytes(await readFreeSpace(directory)) - before;
