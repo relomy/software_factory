@@ -105,7 +105,7 @@ test("the findings prompt carries the standards review", () =>
       );
       assert.match(
         harness.prompts[1]!,
-        /breach it reports becomes one confirmed `required` finding/u,
+        /breach it reports that is a finding becomes one confirmed `required` finding/u,
       );
       assert.match(
         harness.prompts[1]!,
