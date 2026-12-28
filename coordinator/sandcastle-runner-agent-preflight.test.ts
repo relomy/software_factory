@@ -237,10 +237,13 @@ test("a Claude phase's ZDOTDIR holds a .zshenv with the two zsh options and the 
   try {
     await harness.runner.run("implementation", harness.context);
     assert.equal(seen.zshenv, "setopt SH_WORD_SPLIT NO_NOMATCH\n");
-    assert.match(seen.hook ?? "", /PreToolUse/u);
-    const { TMPDIR: temp, ZDOTDIR: zdotdir } = seen.env ?? {};
-    assert.equal(zdotdir, join(temp ?? "", "claude-shell"));
-    assert.equal(zdotdir?.startsWith(harness.runtimeDirectory), true);
+    assert.ok(seen.hook);
+    assert.match(seen.hook, /PreToolUse/u);
+    const { env } = seen;
+    assert.ok(env?.TMPDIR);
+    assert.ok(env.ZDOTDIR);
+    assert.equal(env.ZDOTDIR, join(env.TMPDIR, "claude-shell"));
+    assert.equal(env.ZDOTDIR.startsWith(harness.runtimeDirectory), true);
     // Only the model's shell gets it: no other command the sandbox ran, such as setup or a check, sees `ZDOTDIR`.
     for (const command of harness.execCommands)
       if (!command.includes(" zsh -c "))
@@ -256,7 +259,9 @@ test("a Codex phase gets no ZDOTDIR, no zsh options and no hook", async () => {
   const harness = await agentPhaseHarness(
     async ({ agent }) => {
       env = agent.env;
-      temporaryEntries = await readdir(agent.env?.TMPDIR ?? "");
+      const temp = agent.env?.TMPDIR;
+      assert.ok(temp);
+      temporaryEntries = await readdir(temp);
       return QUESTION_TURN;
     },
     { provider: "codex" },

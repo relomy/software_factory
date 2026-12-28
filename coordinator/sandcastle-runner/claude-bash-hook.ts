@@ -104,12 +104,10 @@ function parse(command: string): Simple[] | undefined {
       index += 1;
     } else if (opensHeredoc(command, index)) {
       endWord();
-      const found = /^<<-?\s*(?:'([^']*)'|"([^"]*)"|\\?([\w.-]+))/u.exec(
-        command.slice(index),
-      );
-      if (found === null) return undefined;
-      pendingHeredocs.push(found[1] ?? found[2] ?? found[3] ?? "");
-      index += found[0].length;
+      const found = heredocDelimiter(command.slice(index));
+      if (found === undefined) return undefined;
+      pendingHeredocs.push(found.delimiter);
+      index += found.length;
     } else if (
       char === ">" ||
       (char === "&" && command.charAt(index + 1) === ">")
@@ -154,6 +152,15 @@ function readQuoted(command: string, open: number) {
     text: single ? inner : inner.replace(/\\(["\\$`])/gu, "$1"),
     next: close + 1,
   };
+}
+
+// The delimiter word of the heredoc that `text` starts with (`<<'EOF'`, `<<-EOF`) and the length of its opening.
+function heredocDelimiter(text: string) {
+  const found = /^<<-?\s*(?:'([^']*)'|"([^"]*)"|\\?([\w.-]+))/u.exec(text);
+  const delimiter = found?.slice(1).find((group) => group !== undefined);
+  return found === null || delimiter === undefined
+    ? undefined
+    : { delimiter, length: found[0].length };
 }
 
 // Whether `<<` at `index` opens a heredoc rather than a here-string (`<<<`).
