@@ -2,7 +2,7 @@
 // host PATH, then puts the host PATH back, so host-side commands never see it. The scope lets the model and review
 // sandboxes add GNU `sed` while checks do not. Opens take turns, across every caller, so each one sees its own PATH
 // and the last one restores the host's. With no `toolPath`, `use` runs as it is.
-let turn: Promise<unknown> = Promise.resolve();
+let openQueueTail: Promise<unknown> = Promise.resolve();
 
 export function sandboxToolPathSwap(
   toolPath: ((scope: string) => string) | undefined,
@@ -10,9 +10,9 @@ export function sandboxToolPathSwap(
 ) {
   return async <Result>(use: () => Promise<Result>) => {
     if (!toolPath) return use();
-    const previous = turn;
+    const previous = openQueueTail;
     let release!: () => void;
-    turn = new Promise<void>((resolve) => {
+    openQueueTail = new Promise<void>((resolve) => {
       release = resolve;
     });
     await previous;
