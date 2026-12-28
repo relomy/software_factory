@@ -139,3 +139,29 @@ test("a lease file that is still being written is waited for, and one that stays
     );
     assert.ok(Date.now() - started < 10_000);
   }));
+
+test("a wait for prune's lease ends at once when the run is stopped, with the stop's reason", () =>
+  withPruneState(async ({ stateDirectory }) => {
+    const pruneLease = await acquireLease(stateDirectory, "prune", undefined, {
+      limitMs: 0,
+      pollMs: 10,
+    });
+    const stop = new AbortController();
+    const started = Date.now();
+    const waiting = acquireLease(stateDirectory, "task", "o/n", {
+      ...WAIT_FOR_PRUNE,
+      signal: stop.signal,
+    });
+    await delay(50);
+    stop.abort(new Error("Received SIGINT"));
+    await assert.rejects(waiting, /Received SIGINT/u);
+    assert.ok(Date.now() - started < 2000);
+    await assert.rejects(
+      acquireLease(stateDirectory, "task", "o/n", {
+        ...WAIT_FOR_PRUNE,
+        signal: stop.signal,
+      }),
+      /Received SIGINT/u,
+    );
+    await releaseLease(pruneLease, "prune");
+  }));

@@ -9,7 +9,7 @@ import { admitActivity, type ActivityRequest } from "./activity.ts";
 import type { WriteRunRecord } from "./actions-summary.ts";
 import type { Writers } from "./execution-inputs.ts";
 import { hostGit } from "./host-git.ts";
-import { acquireLease, releaseLease } from "./lease.ts";
+import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
 import { ensurePrivateDirectory } from "./private-files.ts";
 import { codeSpan } from "./markers.ts";
 import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
@@ -195,7 +195,10 @@ async function admitAndUpdate(
     trust: dependencies.trust,
   });
   ensurePrivateDirectory(stateDirectory);
-  const lease = await acquireLease(stateDirectory, runId, repository);
+  const lease = await acquireLease(stateDirectory, runId, repository, {
+    ...WAIT_FOR_PRUNE,
+    signal: dependencies.signal,
+  });
   let activity: Awaited<ReturnType<typeof admitActivity>> | undefined;
   try {
     // Admission under the lease, as a Review's: the record is saved as `running` with the activity attempt before the

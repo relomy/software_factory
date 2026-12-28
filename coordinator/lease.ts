@@ -133,12 +133,24 @@ export class LeaseHeldError extends Error {
 
 /**
  * How long to wait for a lease that is held, and how often to look. `holder` limits the wait to a lease held by that
- * task id; without it any holder is waited for. A lease retained with a `cleanupError` is never waited for.
+ * task id; without it any holder is waited for. A lease retained with a `cleanupError` is never waited for. `signal`
+ * ends the wait when it aborts (a run stopped by SIGINT, SIGTERM or its deadline), with its reason; the wait counts
+ * against the caller's overall deadline.
  */
 export interface LeaseWait {
   limitMs: number;
   pollMs: number;
   holder?: string;
+  signal?: AbortSignal | undefined;
+}
+
+async function sleep(ms: number, signal: AbortSignal | undefined) {
+  try {
+    await delay(ms, undefined, signal ? { signal } : undefined);
+  } catch (error) {
+    if (signal?.aborted) throw signal.reason;
+    throw error;
+  }
 }
 
 /** How long a wait for one holder's lease looks again at a lease file it cannot read, which may be mid-write. */
@@ -171,6 +183,7 @@ export async function acquireLease(
   wait: LeaseWait = WAIT_FOR_PRUNE,
 ): Promise<Lease> {
   for (let waited = 0; ; waited += wait.pollMs) {
+    wait.signal?.throwIfAborted();
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each attempt follows the wait before it.
       return await acquireOnce(stateDirectory, taskId, repository);
@@ -192,7 +205,7 @@ export async function acquireLease(
         throw error;
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- Look again only after the wait.
-    await delay(wait.pollMs);
+    await sleep(wait.pollMs, wait.signal);
   }
 }
 
