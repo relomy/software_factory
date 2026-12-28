@@ -105,6 +105,8 @@ export async function loadTaskRecords(
 const DAY_MS = 24 * 60 * 60 * 1000;
 // How long after its end an unsuccessful run keeps its dependency output, and a successful run its temp folders.
 const CUTOFF_MS = 5 * DAY_MS;
+// Why a run is too young to go: it has to be older than the cutoff.
+const YOUNG_END = `${CUTOFF_MS / DAY_MS} days ago or less`;
 
 /**
  * Whether `--resume-checks` can accept this record: only a task-file run (`run --task`). An `--issue` run refuses it
@@ -142,9 +144,12 @@ function cacheHoldReason(
   return undefined;
 }
 
-// A saved time in milliseconds; undefined when absent or unparsable.
+// The form every writer of an end time uses (`Date.prototype.toISOString`); `Date.parse` alone also reads "0" as a date.
+const SAVED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
+// A saved time in milliseconds; undefined when absent or not in that form.
 function parsedTime(value: unknown): number | undefined {
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string" || !SAVED_TIME.test(value)) return undefined;
   const time = Date.parse(value);
   return Number.isFinite(time) ? time : undefined;
 }
@@ -225,7 +230,7 @@ function youngEndReason(saved: SavedRecord, now: number) {
     return "a record ended unsuccessfully with no usable end time";
   return now - end > CUTOFF_MS
     ? undefined
-    : `a record ended unsuccessfully less than ${CUTOFF_MS / DAY_MS} days ago`;
+    : `a record ended unsuccessfully ${YOUNG_END}`;
 }
 
 export function cacheHold(task: string, records: Records, now?: number) {
@@ -336,7 +341,7 @@ export function dependencySkipReason(
   if (ended === undefined) return "no usable end time";
   return now - ended > CUTOFF_MS
     ? undefined
-    : `${unsuccessful}; ended less than ${CUTOFF_MS / DAY_MS} days ago`;
+    : `${unsuccessful}; ended ${YOUNG_END}`;
 }
 
 /** What the temp-folder rule says of the run directory these records name: `due`, or why it is not (`skipped`, when to be told). */

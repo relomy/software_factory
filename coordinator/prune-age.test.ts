@@ -295,7 +295,7 @@ for (const [name, cached] of [
       const result = await prune(state, [], clock);
       assert.equal(await exists(join(old.repository, "node_modules")), true);
       if (cache) assert.equal(await exists(cache), true);
-      assert.match(result.text, /cache held.*less than 5 days ago/u);
+      assert.match(result.text, /cache held.*5 days ago or less/u);
     }));
 
 async function addTmp(run: RunFixture, names: string[]) {
@@ -461,6 +461,34 @@ test("the latest of several records names the end of a run directory", () =>
     await prune(state, [], clock);
     assert.equal(await exists(join(run.repository, "node_modules")), true);
   }));
+
+test("a run that ended exactly 5 days ago is kept, and the reason does not say less than 5 days", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, {
+      task: "boundary",
+      status: "failed",
+      record: { finishedAt: ago(5 * DAY) },
+    });
+    const result = await prune(state, [], clock);
+    assert.equal(await exists(join(run.repository, "node_modules")), true);
+    assert.match(
+      result.text,
+      /boundary skipped: .*; ended 5 days ago or less/u,
+    );
+  }));
+
+for (const finishedAt of ["0", "2027-01-01"])
+  test(`an end time of ${finishedAt} is not the form a record saves, so the run has none`, () =>
+    withPruneState(async (state) => {
+      const run = await addRun(state, {
+        task: "loose-end",
+        status: "failed",
+        record: { finishedAt },
+      });
+      const result = await prune(state, [], clock);
+      assert.equal(await exists(join(run.repository, "node_modules")), true);
+      assert.match(result.text, /loose-end skipped: .*no usable end time/u);
+    }));
 
 test("a dry run lists every path of both rules and removes nothing", () =>
   withPruneState(async (state) => {

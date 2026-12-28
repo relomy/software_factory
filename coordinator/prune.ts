@@ -83,8 +83,6 @@ interface RunPlan {
   tasks: string[];
   /** Dependency directories, then (for the last pruned run of a task) the task's cache. */
   paths: string[];
-  /** Dependency directories that stay because they hold a git repository. */
-  held: string[];
   /** Containing directory of each path, for the real-path check before removal. */
   containers: Map<string, string>;
   /** A cache path to the run directories of its task: the cache goes only when no removal in any of them failed. */
@@ -237,7 +235,6 @@ async function planRecordedRuns(
       tasks: [...new Set(saved.map((item) => item.taskId))],
       temporary: [],
       paths: [],
-      held: [],
       containers: new Map(),
       cacheRuns: new Map(),
     };
@@ -303,7 +300,6 @@ async function planRuns(directory: string, records: Records, now: number) {
     tasks: [],
     temporary: [],
     paths: [],
-    held: [],
     containers: new Map(),
     cacheRuns: new Map(),
   }));
@@ -358,15 +354,22 @@ async function selectRun(
           other.runRepository?.taskRef,
           other.runRepository?.currentHead,
         );
+    const held: string[] = [];
     for (const root of roots) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
-      const { found, held } = await findDependencyDirectories(root);
-      plan.held.push(...held);
+      const directories = await findDependencyDirectories(root);
+      held.push(...directories.held);
+      const { found } = directories;
       // A worktree left under a kept folder such as `tmp/` is passed over: the keep list would refuse its removal.
       for (const path of found.filter((item) => !keptPath(item, runReal))) {
         plan.paths.push(path);
         plan.containers.set(path, runReal);
       }
+    }
+    // The dependency directories and the task's cache go together, so one that stays keeps them all.
+    if (held.length > 0) {
+      plan.paths = [];
+      return `${held.join(", ")} holds a git repository`;
     }
   } catch (error) {
     plan.paths = [];
@@ -498,8 +501,11 @@ async function pruneLocked(
   for (const plan of plans) {
     if (plan.temporarySkipped)
       stdout(`${plan.directory} tmp skipped: ${plan.temporarySkipped}`);
-    for (const path of plan.held)
-      stdout(`${path} kept: holds a git repository`);
+    // Temp folders can go while the dependency output stays, and why it stays is still to be told.
+    if (plan.temporary.length > 0 && plan.skipped)
+      stdout(
+        `${plan.directory} dependency directories skipped: ${plan.skipped}`,
+      );
     // A run whose dependency output stays can still have temp folders to remove.
     const skipped = plan.temporary.length === 0 ? plan.skipped : undefined;
     const reason = skipped ?? (interrupted() ? "interrupted" : undefined);
