@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "../engine.ts";
 import { retainExecutionLease } from "../execution-cleanup.ts";
-import { acquireLease, releaseLease } from "../lease.ts";
+import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "../lease.ts";
 import { resolveModelSelection } from "../model-selection.ts";
 import { saveRecordAtomicallySync } from "../save-record.ts";
 import {
@@ -103,7 +103,11 @@ export async function publishExploreRun(
   const directory = options.stateDir
     ? resolve(options.stateDir)
     : defaultStateDirectory();
-  const lease = await acquireLease(directory, options.runId!, repo);
+  // No signal handlers are installed here, so a signal ends the wait by ending the process.
+  const lease = await acquireLease(directory, options.runId!, repo, {
+    ...WAIT_FOR_PRUNE,
+    signal: undefined,
+  });
   const statePath = join(directory, `${options.runId}.json`);
   let state: SavedExploreRun;
   const save = () =>

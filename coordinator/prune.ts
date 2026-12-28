@@ -127,6 +127,8 @@ async function pruneRuns({
     lock = await acquireLease(directory, PRUNE_LEASE_OWNER, undefined, {
       limitMs: waitSeconds * 1000,
       pollMs: waitPollMs,
+      // The interrupt handlers are installed only once the lease is held.
+      signal: undefined,
     });
   } catch (error) {
     stderr(

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { operatorAbandonment } from "./recovery-classification.ts";
-import { acquireLease, releaseLease } from "./lease.ts";
+import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
 import {
   OPERATOR_TEXT_LIMIT,
   TASK_ID,
@@ -90,7 +90,11 @@ export async function abandonExecution({
   const owner = `abandon-${taskId}`;
   let lock;
   try {
-    lock = await acquireLease(directory, owner);
+    // No signal handlers are installed here, so a signal ends the wait by ending the process.
+    lock = await acquireLease(directory, owner, undefined, {
+      ...WAIT_FOR_PRUNE,
+      signal: undefined,
+    });
   } catch (error) {
     if (isMissing(error))
       throw new Error(`State directory ${directory} does not exist`, {
