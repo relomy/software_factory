@@ -183,6 +183,18 @@ async function repositoryHold(
   return undefined;
 }
 
+/** Why a dependency directory stays, and what a person does to release it. */
+export interface Hold {
+  reason: string;
+  remedy: string;
+}
+
+export const holdReasonText = (holds: Hold[]) =>
+  holds.map((hold) => hold.reason).join(", ");
+
+export const holdRemedies = (holds: Hold[]) =>
+  [...new Set(holds.map((hold) => hold.remedy))].join("; ");
+
 /**
  * The dependency directories of one checkout that can go (`found`). Another worktree or a nested repository (a `.git`
  * entry) is not walked, as this checkout's git says nothing of its files. A directory that may hold one is not removed
@@ -190,7 +202,7 @@ async function repositoryHold(
  */
 export async function findDependencyDirectories(root: string) {
   const found: string[] = [];
-  const held: string[] = [];
+  const held: Hold[] = [];
   const walk = async (directory: string) => {
     const entries: Dirent[] = await readdir(directory, { withFileTypes: true });
     if (directory !== root && entries.some((entry) => isGitEntry(entry.name)))
@@ -208,13 +220,21 @@ export async function findDependencyDirectories(root: string) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one directory at a time.
           const parentOpen = await changeable(directory);
           if (!parentOpen)
-            held.push(
-              `${directory} is read-only, so ${path} cannot be removed`,
-            );
+            held.push({
+              reason: `${directory} is read-only, so ${path} cannot be removed`,
+              remedy: `restore write permission to ${directory}`,
+            });
           else if (hold === undefined) found.push(path);
           else if (hold.unlisted === undefined)
-            held.push(`${path} holds a git repository`);
-          else held.push(`${hold.unlisted} cannot be listed`);
+            held.push({
+              reason: `${path} holds a git repository`,
+              remedy: `check the repository in ${path} for work worth keeping, then move or remove it`,
+            });
+          else
+            held.push({
+              reason: `${hold.unlisted} cannot be listed`,
+              remedy: `check ${hold.unlisted} for work worth keeping, then \`chmod u+rwx\` it`,
+            });
           continue;
         }
       }

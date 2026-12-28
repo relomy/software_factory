@@ -31,10 +31,13 @@ import {
   assertClean,
   DEPENDENCY_NAMES,
   findDependencyDirectories,
+  holdReasonText,
+  holdRemedies,
   NotCleanError,
   realpathIfPresent,
   worktreeRoots,
 } from "./prune/run-git.ts";
+import type { Hold } from "./prune/run-git.ts";
 import {
   isTemporaryOutput,
   temporaryOutput,
@@ -74,8 +77,8 @@ export interface PruneDependencies {
 interface RunPlan {
   directory: string;
   skipped?: string;
-  /** Why the run's dependency output is kept (a repository inside, an unlistable directory, a read-only parent); a run held by its task's cache gets the holder's. */
-  holdReasons?: string[];
+  /** Why the run's dependency output is kept and what releases it; a run held by its task's cache gets the holder's. */
+  holdReasons?: Hold[];
   /** Skipped only because every record is a retry-eligible end: a retry starts a new run directory, so it keeps no cache. Only at the end of a run: `prune` holds the cache of a young unsuccessful run. */
   retired?: boolean;
   /** A record of the run is an unsuccessful end, selected by age: its task's inputs folder stays. */
@@ -361,11 +364,11 @@ async function selectRun(
           other.runRepository?.taskRef,
           other.runRepository?.currentHead,
         );
-    const holdReasons: string[] = [];
+    const holds: Hold[] = [];
     for (const root of roots) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
       const directories = await findDependencyDirectories(root);
-      holdReasons.push(...directories.held);
+      holds.push(...directories.held);
       const { found } = directories;
       // A worktree left under a kept folder such as `tmp/` is passed over: the keep list would refuse its removal.
       for (const path of found.filter((item) => !keptPath(item, runReal))) {
@@ -374,10 +377,10 @@ async function selectRun(
       }
     }
     // The dependency directories and the task's cache go together, so one that stays keeps them all.
-    if (holdReasons.length > 0) {
+    if (holds.length > 0) {
       plan.paths = [];
-      plan.holdReasons = holdReasons;
-      return holdReasons.join(", ");
+      plan.holdReasons = holds;
+      return holdReasonText(holds);
     }
   } catch (error) {
     plan.paths = [];
@@ -465,7 +468,7 @@ export async function pruneFinishedRun({
     if (plan.skipped) {
       if (plan.holdReasons)
         stderr(
-          `Kept run output of ${run}: ${plan.holdReasons.join(", ")}. Check the directory for work worth keeping, then \`chmod u+rwx\` it (see the coordinator README, "What is removed").`,
+          `Kept run output of ${run}: ${holdReasonText(plan.holdReasons)}. To release it: ${holdRemedies(plan.holdReasons)} (see the coordinator README, "What is removed").`,
         );
       return;
     }

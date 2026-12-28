@@ -412,6 +412,57 @@ test(
 );
 
 test(
+  "run-end cleanup advises chmod for a directory that cannot be listed, and only for it",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const run = await addRun(state, { task: "done" });
+      const unreadable = join(run.repository, "node_modules", "locked");
+      await mkdir(unreadable);
+      await chmod(unreadable, 0);
+      try {
+        const lines = await finishRunLines(state, run);
+        assert.ok(lines[0]?.includes(`chmod u+rwx`), lines[0]);
+      } finally {
+        await restore([unreadable]);
+      }
+    }),
+);
+
+test("run-end cleanup does not advise chmod for a repository inside a dependency directory", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "done" });
+    createScratchRepo(join(run.repository, "node_modules", "clone"));
+    const lines = await finishRunLines(state, run);
+    assert.equal(lines.length, 1, lines.join("\n"));
+    assert.ok(lines[0]?.includes("holds a git repository"), lines[0]);
+    assert.ok(!lines[0]?.includes("chmod"), lines[0]);
+    assert.ok(lines[0]?.includes("move or remove it"), lines[0]);
+  }));
+
+test(
+  "run-end cleanup tells the user to restore the parent, not to chmod it, for a read-only parent",
+  NOT_ROOT,
+  () =>
+    withPruneState(async (state) => {
+      const run = await addRun(state, { task: "done" });
+      await chmod(run.repository, 0o500);
+      try {
+        const lines = await finishRunLines(state, run);
+        assert.equal(lines.length, 1, lines.join("\n"));
+        assert.ok(lines[0]?.includes("is read-only, so "), lines[0]);
+        assert.ok(!lines[0]?.includes("chmod"), lines[0]);
+        assert.ok(
+          lines[0]?.includes(`restore write permission to ${run.repository}`),
+          lines[0],
+        );
+      } finally {
+        await restore([run.repository]);
+      }
+    }),
+);
+
+test(
   "an unreadable dependency directory skips its run and the other runs still prune",
   NOT_ROOT,
   () =>
