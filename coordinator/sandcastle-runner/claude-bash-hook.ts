@@ -55,6 +55,8 @@ function parse(command: string): Simple[] | undefined {
   let targets: string[] = [];
   let current: Word | undefined;
   let redirect = false;
+  // Whether the open redirect reads (`<`, `<<<`): its word is no destination.
+  let reading = false;
   const pendingHeredocs: string[] = [];
   const endWord = () => {
     if (current === undefined) return;
@@ -65,6 +67,8 @@ function parse(command: string): Simple[] | undefined {
     }
     if (redirect && !current.quoted && /^&?\d*-?$/u.test(current.text)) {
       // `>&2`, `2>&1`: a descriptor, not a file.
+    } else if (redirect && reading) {
+      // `< file`, `<<< text`: only read.
     } else if (redirect) targets.push(current.text.replace(/^&/u, ""));
     else words.push(current);
     redirect = false;
@@ -114,9 +118,10 @@ function parse(command: string): Simple[] | undefined {
       index += found.length;
     } else if (
       char === ">" ||
+      char === "<" ||
       (char === "&" && command.charAt(index + 1) === ">")
     ) {
-      // A bare descriptor number before `>` belongs to the redirect, not to a word.
+      // A bare descriptor number before `>` or `<` belongs to the redirect, not to a word.
       if (
         current !== undefined &&
         !current.quoted &&
@@ -125,7 +130,9 @@ function parse(command: string): Simple[] | undefined {
         current = undefined;
       endWord();
       index += char === "&" ? 2 : 1;
-      while (command.charAt(index) === ">" || command.charAt(index) === "|")
+      reading = char === "<";
+      const repeats = reading ? "<" : ">|";
+      while (index < command.length && repeats.includes(command.charAt(index)))
         index += 1;
       redirect = true;
       if (command.charAt(index) === "&") {
