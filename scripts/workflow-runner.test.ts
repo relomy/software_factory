@@ -168,7 +168,7 @@ test("the unit tests run in parallel parts, each working out its own part", () =
   // the runner starts; the runner never gets an empty list.
   assert.match(
     job,
-    /^ {10}files="\$\(node scripts\/unit-test-files\.ts general "\$UNIT_PART" "\$UNIT_PARTS"\)"\n {10}node scripts\/run-unit-tests\.mjs \$files$/mu,
+    /^ {10}files="\$\(node scripts\/unit-test-files\.ts general "\$UNIT_PART" "\$UNIT_PARTS"\)"\n {10}node scripts\/run-unit-tests\.ts \$files$/mu,
   );
   assert.doesNotMatch(job, /continue-on-error: true\n\s+run: (node|npm) /u);
   assert.doesNotMatch(ciJob("test"), /test:unit|run-unit-tests/u);
