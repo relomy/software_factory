@@ -113,9 +113,9 @@ export class TaskWorkspace<Sandbox extends WorktreeSandbox> {
     return this.#gitToolPath;
   }
   // What goes first on the host PATH while a sandbox opens, since Seatbelt takes a sandbox's PATH from the host's:
-  // the run's selected uv, then the `dotnet` shim, then the Git tool's directory. Every sandbox opens under it, the
-  // model's in `open` and each checks, baseline and review sandbox as it opens; host-side commands never see it,
-  // because each swap is undone.
+  // the run's selected uv, then the `dotnet` shim, then the Git tool's directory. The checks and baseline sandboxes
+  // open under it as each opens; the model's (in `open`) and the review sandbox open under `agentToolPath`, which is
+  // this path with GNU `sed` first. Host-side commands never see either, because each swap is undone.
   get sandboxToolPath() {
     return pathWithUv(
       this.#uv,
