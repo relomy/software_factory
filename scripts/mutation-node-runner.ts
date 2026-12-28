@@ -19,7 +19,11 @@ import type {
 } from "@stryker-mutator/api/test-runner";
 import type { CoverageData, MutantCoverage } from "@stryker-mutator/api/core";
 import { gitChildEnv } from "../coordinator/git-env.ts";
-import { isolatedRootParent, ROOT_PREFIX } from "./run-unit-tests.ts";
+import {
+  isolatedRootParent,
+  ROOT_PREFIX,
+  writeTestGitConfig,
+} from "./run-unit-tests.ts";
 
 const reporter = fileURLToPath(
   new URL("./mutation-node-reporter.ts", import.meta.url),
@@ -152,6 +156,7 @@ export class NativeNodeRunner {
       mkdirSync(temporary);
       const env: NodeJS.ProcessEnv = {
         ...gitChildEnv(),
+        GIT_CONFIG_GLOBAL: writeTestGitConfig(isolated),
         HOME: home,
         TEMP: temporary,
         TMP: temporary,

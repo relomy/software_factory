@@ -105,17 +105,21 @@ runner plugin over Node's native test runner instead. It runs every test file in
 its own `node --test` process, reads actual pass/fail summaries through
 `scripts/mutation-node-reporter.ts`, and records coverage per **test file** from
 the instrumented baseline (`scripts/mutation-node-preload.ts`; only native test
-workers record, so no signal handlers are installed). Each mutant is evaluated by
-the covering test files only, fastest first, stopping at the first failing file.
-Each run gets its own `HOME` and `TMPDIR`, placed as the unit runner places them (in the account's home directory when the caller's `TMPDIR` is under `/tmp`, which the writer-key guard rejects). Each native run is its own process group; disposing the runner kills the whole
-group. If Stryker SIGKILLs the runner, test processes notice the dead runner (about
+workers record, so no signal handlers are installed). Each mutant is evaluated
+by the covering test files only, fastest first, stopping at the first failing
+file. Each run gets its own `HOME`, `TMPDIR` and git identity, built as the unit
+runner builds them; `HOME` and `TMPDIR` in the account's home directory when the
+caller's `TMPDIR` is under `/tmp`, which the writer-key guard rejects. Each
+native run is its own process group; disposing the runner kills the whole group.
+If Stryker SIGKILLs the runner, test processes notice the dead runner (about
 every half second) and exit themselves, so a cancelled or timed-out run does not
-leave mutant tests burning CPU. A test stuck in a synchronous loop cannot run that
-check; only group disposal covers that case. Relationships are never inferred from import names. A run with zero tests, cancelled
-tests, a signal or inconsistent exit code/summary is an infrastructure error, not a
-kill. Coverage cannot observe production code executed only in a separately spawned
-process: such mutations may be uncovered and fail the gate. Add direct unit coverage
-or investigate that limit; do not count subprocess execution as a kill without
+leave mutant tests burning CPU. A test stuck in a synchronous loop cannot run
+that check; only group disposal covers that case. Relationships are never
+inferred from import names. A run with zero tests, cancelled tests, a signal or
+inconsistent exit code/summary is an infrastructure error, not a kill. Coverage
+cannot observe production code executed only in a separately spawned process:
+such mutations may be uncovered and fail the gate. Add direct unit coverage or
+investigate that limit; do not count subprocess execution as a kill without
 evidence.
 
 ## Where the tool's tests run

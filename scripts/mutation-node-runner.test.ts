@@ -142,14 +142,25 @@ test(
 
 // The writer-key guard rejects /tmp, so the tests must not inherit a HOME or
 // TMPDIR from there: each run gets its own, as the unit runner does (#732).
-test("native runner gives each run its own HOME and TMPDIR, and removes them", async (t) => {
+test("native runner gives each run its own HOME, TMPDIR and git identity, and removes them", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "mutation-runner-env-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "scripts"));
   const seen = join(root, "seen.json");
   writeFileSync(
     join(root, "scripts/env.test.mjs"),
-    `import { test } from "node:test";\nimport { existsSync, writeFileSync } from "node:fs";\nimport { tmpdir } from "node:os";\ntest("env", () => { writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ home: process.env.HOME, temporary: tmpdir(), exist: existsSync(process.env.HOME) && existsSync(tmpdir()) })); });\n`,
+    [
+      'import { test } from "node:test";',
+      'import { execFileSync } from "node:child_process";',
+      'import { existsSync, writeFileSync } from "node:fs";',
+      'import { tmpdir } from "node:os";',
+      'test("env", () => {',
+      '  const email = execFileSync("git", ["config", "--global", "user.email"], { encoding: "utf8" }).trim();',
+      "  const { HOME: home, GIT_CONFIG_GLOBAL: gitConfig } = process.env;",
+      "  const exist = existsSync(home) && existsSync(tmpdir());",
+      `  writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ home, temporary: tmpdir(), gitConfig, email, exist }));`,
+      "});",
+    ].join("\n"),
   );
   const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
   const runner = new NativeNodeRunner({ root, spawnProcess: spawn });
@@ -158,12 +169,15 @@ test("native runner gives each run its own HOME and TMPDIR, and removes them", a
   assert.equal(dry.status, "complete", JSON.stringify(dry));
   const record = readJson(readFileSync(seen, "utf8"));
   assert.ok(isRecord(record));
-  const { home, temporary, exist } = record;
+  const { home, temporary, gitConfig, email, exist } = record;
   assert.ok(typeof home === "string" && typeof temporary === "string");
+  assert.ok(typeof gitConfig === "string");
   assert.equal(exist, true);
   assert.notEqual(home, process.env.HOME);
   assert.notEqual(temporary, tmpdir());
   assert.equal(dirname(home), dirname(temporary));
+  assert.equal(dirname(gitConfig), dirname(home));
+  assert.equal(email, "unit-tests@example.invalid");
   assert.equal(existsSync(dirname(home)), false);
 });
 
