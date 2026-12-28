@@ -185,7 +185,8 @@ async function failedRun(agent: ModelTurn, fixture: Fixture) {
 test("Codex: the usage-limit text reaches the saved error, the report and the run-error record, and a diagnostics file", () =>
   withFixture(async (fixture) => {
     const run = await failedRun(async (options) => {
-      options.logging.onAgentStreamEvent?.({
+      assert.ok(options.logging.onAgentStreamEvent);
+      options.logging.onAgentStreamEvent({
         type: "raw",
         line: codexStreamError(USAGE),
       });
@@ -211,7 +212,8 @@ test("Codex: output over 4000 characters is bounded on every surface and keeps i
   withFixture(async (fixture) => {
     const ending = "usage limit reached at the end";
     const run = await failedRun(async (options) => {
-      options.logging.onAgentStreamEvent?.({
+      assert.ok(options.logging.onAgentStreamEvent);
+      options.logging.onAgentStreamEvent({
         type: "raw",
         line: codexTurnFailed(`${"x".repeat(6000)}${ending}`),
       });
