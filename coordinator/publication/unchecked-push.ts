@@ -23,7 +23,9 @@ export async function commitsAfter({
     .split("\n")
     .filter(Boolean)
     .map((line) => {
-      const [sha = "", subject = ""] = line.split("\0");
+      const [sha, subject, ...extra] = line.split("\0");
+      if (!sha || subject === undefined || extra.length > 0)
+        throw new Error("git log returned a commit line that cannot be read");
       return { sha, subject };
     });
 }
