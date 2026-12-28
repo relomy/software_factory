@@ -9,7 +9,7 @@ import { agentPhaseHarness } from "./agent-phase-harness.ts";
 
 test("the implementation agent gets task-owned, owner-only temporary settings removed after the phase", async () => {
   let seen: Stats | { mode: number; isDirectory: boolean } | undefined;
-  let agentEnv!: Record<string, string> | undefined;
+  let agentEnv: Record<string, string> | undefined;
   const harness = await agentPhaseHarness(async ({ agent }) => {
     agentEnv = agent.env;
     assert.ok(agentEnv?.TMPDIR);
@@ -39,7 +39,7 @@ test("the implementation agent gets task-owned, owner-only temporary settings re
 });
 
 test("a preflight probe runs git status and a zsh heredoc with task temporary settings before the model", async () => {
-  let tmpdirAtModel!: string | undefined;
+  let tmpdirAtModel: string | undefined;
   const harness = await agentPhaseHarness(async ({ agent }) => {
     tmpdirAtModel = agent.env?.TMPDIR;
     return {
