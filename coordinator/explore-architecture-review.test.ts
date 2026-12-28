@@ -50,7 +50,7 @@ const stable = (comment: string) =>
   comment
     .replaceAll(/explore-[a-f0-9-]{36}/gu, "RUN")
     .replaceAll(/\b[a-f0-9]{40}\b/gu, "HEAD")
-    .replaceAll(/Run time: \d+s/gu, "Run time: N")
+    .replaceAll(/Run time: (?:\d+h )?(?:\d+m )?\d+s/gu, "Run time: N")
     .replaceAll(/"(runSeconds|seconds)": \d+/gu, '"$1": N');
 
 // An ordinary report as a review's layout has it: a heading, not a lead, above a collapse named Report.
@@ -290,4 +290,65 @@ test("the review prompt carries its vocabulary, bar and memory instructions itse
   assert.equal(prompt.match(/codebase-design/gu)?.length, 1);
   assert.equal(prompt.match(/is "inconclusive"/gu)?.length, 1);
   assert.doesNotMatch(prompt, /Hot-spot evidence|Zero is a normal/u);
+});
+
+// The golden of a real architecture-review comment: its Run time, runSeconds and exploration seconds are 1m 30s and 90.
+const realComment = () =>
+  readFile(
+    new URL(
+      "./fixtures/run-comment/explore-architecture-review.txt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+
+// The same comment for a run that took `seconds`, with the Run time line written as `runTime`.
+function withRunTime(comment: string, runTime: string, seconds: number) {
+  const changed = comment
+    .replace("Run time: 1m 30s", `Run time: ${runTime}`)
+    .replace('"runSeconds": 90,', `"runSeconds": ${seconds},`)
+    .replace('"seconds": 90', `"seconds": ${seconds}`);
+  assert.ok(changed.includes(`Run time: ${runTime}\n`), runTime);
+  assert.ok(changed.includes(`"runSeconds": ${seconds},`), runTime);
+  assert.ok(changed.includes(`"seconds": ${seconds}\n`), runTime);
+  return changed;
+}
+
+test("stable treats runs that differ only in their elapsed times as the same report", async () => {
+  const comment = await realComment();
+  for (const [runTime, seconds] of [
+    ["12m 34s", 754],
+    ["1h 2m 5s", 3725],
+    ["45s", 45],
+  ] as const)
+    assert.equal(
+      stable(withRunTime(comment, runTime, seconds)),
+      stable(comment),
+      runTime,
+    );
+});
+
+test("stable still tells a report apart when its Run time or a time key is missing", async () => {
+  const comment = await realComment();
+  const removed = [
+    comment.replace(" · Run time: 1m 30s", ""),
+    comment.replace('  "runSeconds": 90,\n', ""),
+    comment.replace('      "seconds": 90\n', ""),
+  ];
+  for (const changed of removed) {
+    assert.notEqual(changed, comment);
+    assert.notEqual(stable(changed), stable(comment));
+  }
+});
+
+test("stable keeps not recorded apart from a real time", async () => {
+  const comment = await realComment();
+  for (const changed of [
+    comment.replace("Run time: 1m 30s", "Run time: not recorded"),
+    comment.replace('"runSeconds": 90,', '"runSeconds": null,'),
+    comment.replace('"seconds": 90', '"seconds": null'),
+  ]) {
+    assert.notEqual(changed, comment);
+    assert.notEqual(stable(changed), stable(comment));
+  }
 });
