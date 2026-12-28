@@ -4,7 +4,7 @@
 import { access, constants, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { hostGit } from "../host-git.ts";
+import { createHostGit, hostGit } from "../host-git.ts";
 import { isMissing } from "../missing-file.ts";
 import { contains } from "../prune-storage.ts";
 
@@ -25,9 +25,19 @@ export class NotCleanError extends Error {}
 // Host git through the shared `hostGit` machinery, without optional locks and without the fsmonitor, so reading a
 // run repository's status changes nothing in it. Git's own exit code is data here (`check-ignore` exits 1 for "not
 // ignored"); a failure to run git at all throws.
-export async function git(cwd: string, ...args: string[]) {
+export const git = (cwd: string, ...args: string[]) =>
+  runGit(hostGit, cwd, args);
+
+// The same, for a listing that can pass the default output buffer (every ignored file of a checkout with its dependency
+// folders): a listing that still does not fit fails like any other git failure, which keeps the checkout.
+const LISTING_BUFFER = 1024 * 1024 * 1024;
+const hostGitListing = createHostGit({ maxBuffer: LISTING_BUFFER });
+export const gitListing = (cwd: string, ...args: string[]) =>
+  runGit(hostGitListing, cwd, args);
+
+async function runGit(run: typeof hostGit, cwd: string, args: string[]) {
   try {
-    const stdout = hostGit(
+    const stdout = run(
       cwd,
       "--no-optional-locks",
       "-c",

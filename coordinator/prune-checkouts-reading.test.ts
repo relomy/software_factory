@@ -1,0 +1,53 @@
+/* oxlint-disable eslint/no-await-in-loop -- Fixture steps and assertions run one at a time, in order. */
+// `prune --remove-checkouts`: how a checkout is read. What git lists or hides must neither keep a checkout that holds
+// nothing nor let one that holds work go. Fixture state directories, temporary git repositories and an injected clock only.
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { addRun, exists, prune, withPruneState } from "./prune-fixture.ts";
+import type { PruneState } from "./prune-fixture.ts";
+
+const NOW = new Date("2027-01-10T12:00:00.000Z");
+const OLD = new Date(NOW.getTime() - 5 * 24 * 60 * 60_000 - 60_000);
+const clock = { now: () => NOW };
+
+const oldRun = (
+  state: PruneState,
+  task: string,
+  extra: Partial<Parameters<typeof addRun>[1]> = {},
+) =>
+  addRun(state, {
+    task,
+    record: { finishedAt: OLD.toISOString() },
+    directories: ["node_modules"],
+    ...extra,
+  });
+
+const withFlag = (state: PruneState, extra: string[] = []) =>
+  prune(state, ["--remove-checkouts", ...extra], clock);
+
+test("a large ignored dependency folder does not keep the checkout, in a dry run or the first prune", async () => {
+  for (const dryRun of [true, false])
+    await withPruneState(async (state) => {
+      const run = await oldRun(state, "t");
+      // The listing of ignored paths is over a mebibyte, more than a default child-process buffer holds.
+      const folder = join(run.repository, "node_modules", "p");
+      await mkdir(folder, { recursive: true });
+      for (let index = 0; index < 6000; index++)
+        await writeFile(join(folder, `${"x".repeat(200)}-${index}.js`), "");
+      const result = await withFlag(state, dryRun ? ["--dry-run"] : []);
+      assert.equal(result.exitCode, 0, result.errorText);
+      assert.doesNotMatch(result.text, /could not be judged/u);
+      assert.equal(await exists(run.repository), dryRun, result.text);
+      assert.match(
+        result.text,
+        new RegExp(
+          `checkouts: ${dryRun ? "would remove" : "removed"} 1, kept 0`,
+          "u",
+        ),
+      );
+    });
+});

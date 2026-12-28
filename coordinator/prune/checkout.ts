@@ -15,6 +15,7 @@ import { isMissing } from "../missing-file.ts";
 import {
   DEPENDENCY_NAMES,
   git,
+  gitListing,
   gitWithoutFilters,
   isGitEntry,
   realpathIfPresent,
@@ -118,7 +119,7 @@ async function workInTree(root: string, roots: Set<string>) {
   );
   if (status.code !== 0) return `${root}: git status failed`;
   if (status.stdout !== "") return `${root} is not clean`;
-  const ignored = await git(
+  const ignored = await gitListing(
     root,
     "ls-files",
     "-z",
