@@ -74,6 +74,7 @@ function parse(command: string): Simple[] | undefined {
     simples.push({ words, targets });
     words = [];
     targets = [];
+    redirect = false;
   };
   let index = 0;
   while (index < command.length) {
@@ -95,8 +96,7 @@ function parse(command: string): Simple[] | undefined {
       for (const delimiter of pendingHeredocs.splice(0))
         index = skipHeredoc(command, index, delimiter);
     } else if (
-      char === ";" ||
-      char === "|" ||
+      ";|()".includes(char) ||
       (char === "&" && endsCommand(command, index))
     ) {
       endSimple();
@@ -202,7 +202,8 @@ const DIRECTORY_OPTIONS: Readonly<Record<string, ValueOption>> = {
 const READ_OPTIONS: Readonly<Record<string, ValueOption>> = {
   touch: { short: /^-[A-Za-z]*?r(.*)$/u, long: /^--reference(?:=(.*))?$/u },
 };
-// Words that run the command after them: `sudo cp a /tmp/b` writes like `cp a /tmp/b`.
+// Words that run the command after them: wrappers (`sudo cp a /tmp/b` writes like `cp a /tmp/b`) and the shell keywords
+// that start a command (`then cp a /tmp/b`, `{ cp a /tmp/b; }`).
 const WRAPPERS = new Set([
   "sudo",
   "command",
@@ -212,6 +213,15 @@ const WRAPPERS = new Set([
   "nohup",
   "nice",
   "builtin",
+  "!",
+  "{",
+  "if",
+  "then",
+  "elif",
+  "else",
+  "do",
+  "while",
+  "until",
 ]);
 
 // The index of the command's own name: past `VAR=value` words, and past a wrapper and its options.
