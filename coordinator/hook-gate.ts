@@ -140,9 +140,17 @@ export async function checkCommitMessage({
 }
 
 // A hook that could not start or was killed by a signal says nothing about the commit or title: throw, naming the hook.
+// A `#!/usr/bin/env <interpreter>` hook whose interpreter is missing does start: `env` itself exits 127 saying so.
+// Only that message counts, so a hook that exits 127 for its own reasons is still a rejection.
 function assertHookRan(run: SpawnSyncReturns<string>, name: string) {
   if (run.error)
     throw new Error(`The ${name} hook could not run: ${run.error.message}`);
+  const envFailure =
+    run.status === 127
+      ? /^env: .*No such file or directory$/mu.exec(run.stderr ?? "")?.[0]
+      : undefined;
+  if (envFailure)
+    throw new Error(`The ${name} hook could not run: ${envFailure}`);
   if (run.status === null)
     throw new Error(
       `The ${name} hook was killed by ${run.signal ?? "a signal"}`,

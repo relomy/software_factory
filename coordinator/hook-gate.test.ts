@@ -315,6 +315,34 @@ test("a commit-msg hook that cannot be started is a failure, not a rejection", a
   });
 });
 
+test("a commit-msg hook that names a missing interpreter through env is a failure, not a rejection", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(
+      root,
+      "commit-msg",
+      "exec /usr/bin/env nonexistent-interpreter",
+    );
+    await assert.rejects(
+      checkCommitMessage({ repositoryPath: root, base, message: "anything" }),
+      /commit-msg hook could not run.*nonexistent-interpreter.*No such file or directory/u,
+    );
+  });
+});
+
+test("a commit-msg hook that exits 127 by itself still rejects the title", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", "echo 'lint: not found'; exit 127");
+    assert.deepEqual(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "anything",
+      }),
+      { outcome: "rejected", output: "lint: not found" },
+    );
+  });
+});
+
 test("a commit message is not checked when the repository has no commit-msg hook", async () => {
   await withRepo(async (root, base) => {
     assert.deepEqual(
@@ -331,6 +359,11 @@ test("a commit message is not checked when the repository has no commit-msg hook
 for (const [label, script, cause] of [
   ["cannot be started", "#!/nonexistent/interpreter\n", /ENOENT|ENOEXEC/u],
   ["is killed by a signal", "#!/bin/sh\nkill -9 $$\n", /SIGKILL/u],
+  [
+    "names a missing interpreter through env",
+    "#!/usr/bin/env nonexistent-interpreter\n",
+    /nonexistent-interpreter.*No such file or directory/u,
+  ],
 ] as const) {
   for (const name of ["commit-msg", "pre-commit"]) {
     test(`a ${name} hook that ${label} fails the gate and is not a bypass`, async () => {
