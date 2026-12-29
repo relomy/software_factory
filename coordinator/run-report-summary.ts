@@ -73,14 +73,11 @@ export function appendRunReportSummary(
       "",
       `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`,
     );
-  const warnings = [
-    ...(state.prBodyRepairs ?? []),
-    ...(state.titleCheck === "not-checked"
-      ? [
-          "The pull request title was not checked: no commit-msg hook was found in the target repository.",
-        ]
-      : []),
-  ];
+  const warnings = [...(state.prBodyRepairs ?? [])];
+  if (state.titleCheck === "not-checked")
+    warnings.push(
+      "The pull request title was not checked: no commit-msg hook was found in the target repository.",
+    );
   if (warnings.length)
     lines.push("", "Warnings:", ...warnings.map((warning) => `- ${warning}`));
 }
