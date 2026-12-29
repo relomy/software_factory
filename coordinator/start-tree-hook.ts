@@ -19,6 +19,9 @@ import { shellQuote } from "./shell-quote.ts";
 // What the hook script prints last, with its exit code.
 const EXIT_MARKER = "factory-commit-msg-exit=";
 
+// A hook that blocks (a network fetch with no answer) must not hold the gate or the title check for ever.
+const HOOK_TIMEOUT_MS = 5 * 60 * 1000;
+
 const TRACKED_HOOKS = [".husky/commit-msg", ".githooks/commit-msg"];
 
 export interface StartTreeHook {
@@ -146,14 +149,18 @@ export function createStartTreeHook({
       const { session, directory } = hook;
       const file = join(directory, `message-${(messages += 1)}`);
       await writeFile(file, `${message}\n`);
-      const result = await session.sandbox.exec(
-        hookScript({
-          toolchain: session.toolchain,
-          checkout: session.checkout,
-          hook: join(session.checkout, tracked),
-          messageFile: file,
-        }),
-        {},
+      const result = await withHookTimeout(
+        tracked,
+        HOOK_TIMEOUT_MS,
+        session.sandbox.exec(
+          hookScript({
+            toolchain: session.toolchain,
+            checkout: session.checkout,
+            hook: join(session.checkout, tracked),
+            messageFile: file,
+          }),
+          {},
+        ),
       );
       const { exitCode, output } = hookOutcome(tracked, result);
       return hookVerdict(tracked, exitCode, output);
@@ -206,6 +213,29 @@ run
 code=$?
 printf '\n${EXIT_MARKER}%s\n' "$code"
 exit $code`;
+}
+
+// `work` settled, or the run fails naming the hook once `ms` pass. The sandbox's close ends a hook still running.
+export async function withHookTimeout<T>(
+  path: string,
+  ms: number,
+  work: Promise<T>,
+) {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(couldNotRun(path, `timed out after ${ms / 1000} seconds`)),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // The hook's exit code and output from what the sandbox returned. The script ends by printing its own exit code: the

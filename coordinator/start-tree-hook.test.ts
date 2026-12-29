@@ -13,6 +13,7 @@ import {
   hookOutcome,
   hookScript,
   trackedHookOf,
+  withHookTimeout,
   hookVerdict,
 } from "./start-tree-hook.ts";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
@@ -189,6 +190,20 @@ plain(
     assert.equal(await lookup(".husky"), ".husky/commit-msg");
     assert.equal(await lookup(".husky/_"), ".husky/commit-msg");
     assert.equal(await lookup(), ".husky/commit-msg");
+  },
+);
+
+plain(
+  "a hook that never finishes fails the run with the hook and the limit",
+  async () => {
+    await assert.rejects(
+      withHookTimeout(".husky/commit-msg", 20, new Promise(() => undefined)),
+      /\.husky\/commit-msg hook could not run: timed out after 0\.02 seconds/u,
+    );
+    assert.equal(
+      await withHookTimeout(".husky/commit-msg", 1000, Promise.resolve("done")),
+      "done",
+    );
   },
 );
 
