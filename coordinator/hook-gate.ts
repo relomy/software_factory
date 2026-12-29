@@ -91,18 +91,18 @@ export async function checkCommitHooks({
       for (const commit of commits) {
         // The tracked `commit-msg` hook at `base`, in Seatbelt, takes the place of a host-configured one.
         // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
-        const tracked = await startTreeHook?.checkMessage(
+        const trackedVerdict = await startTreeHook?.checkMessage(
           git(repositoryPath, "log", "-1", "--format=%B", commit),
         );
-        if (tracked?.outcome === "rejected")
+        if (trackedVerdict?.outcome === "rejected")
           evidence.push(
-            `${commit}: commit-msg rejects this commit${tracked.output ? `: ${tracked.output}` : ""}`,
+            `${commit}: commit-msg rejects this commit${trackedVerdict.output ? `: ${trackedVerdict.output}` : ""}`,
           );
         for (const name of hooks) {
           if (
             name === "commit-msg" &&
-            tracked &&
-            tracked.outcome !== "not-checked"
+            trackedVerdict &&
+            trackedVerdict.outcome !== "not-checked"
           )
             continue;
           // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
@@ -143,8 +143,9 @@ export async function checkCommitMessage({
   message: string;
   startTreeHook?: StartTreeHook;
 }): Promise<TitleVerdict> {
-  const tracked = await startTreeHook?.checkMessage(message);
-  if (tracked && tracked.outcome !== "not-checked") return tracked;
+  const trackedVerdict = await startTreeHook?.checkMessage(message);
+  if (trackedVerdict && trackedVerdict.outcome !== "not-checked")
+    return trackedVerdict;
   return withStartTree(
     { repositoryPath, base, checkout: "always" },
     async ({ scratch, startTree, hooksDirectory }) => {
