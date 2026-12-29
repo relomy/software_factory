@@ -78,8 +78,6 @@ export function factoryClaudeAgent(
       CLAUDE_CODE_TMPDIR: agentTempDirectory,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-      // Trial for #1459: turns off on-demand tool loading, `DeferredToolPlaceholder`, which a local fake-API test showed
-      // in the request; whether it causes calls to tools that do not exist is unproven.
       ENABLE_TOOL_SEARCH: "false",
       CLAUDE_CODE_OAUTH_TOKEN: token,
     },
