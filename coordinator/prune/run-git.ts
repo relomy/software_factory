@@ -4,9 +4,9 @@
 // prune goes through here: nothing the repository configures is run, and a call has a time limit.
 import { execFileSync } from "node:child_process";
 import { access, constants, lstat, readdir, realpath } from "node:fs/promises";
-import { accessSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import type { Dirent } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { delimiter, isAbsolute, join, relative, resolve } from "node:path";
 import { gitChildEnv } from "../git-env.ts";
 import { isMissing } from "../missing-file.ts";
 import { contains } from "../prune-storage.ts";
@@ -26,45 +26,76 @@ export const DEPENDENCY_NAMES = new Set([
 export class NotCleanError extends Error {}
 
 /** How long one git call may take before it is killed and fails, keeping what it was asked about. */
-export const DEFAULT_GIT_TIMEOUT_MS = 5 * 60_000;
+const DEFAULT_GIT_TIMEOUT_MS = 5 * 60_000;
 let timeLimit = DEFAULT_GIT_TIMEOUT_MS;
-export function setGitTimeLimit(milliseconds: number) {
-  timeLimit = milliseconds;
-}
 
 const GIT_ON_PATH = "git";
 let gitCommand = GIT_ON_PATH;
 
-// How long the lookup may take, or one git call when that is shorter.
+// Apple's launcher, which costs more than most calls do; elsewhere `git` is the binary itself.
+const APPLE_GIT = process.platform === "darwin" ? "/usr/bin/git" : undefined;
+
+// How long each of the two lookup calls may take, or one git call when that is shorter.
 const LOOKUP_TIMEOUT_MS = 10_000;
 
-/**
- * Makes the calls that follow start the git binary itself: on a Mac the `git` on `PATH` is Apple's launcher, which costs
- * more than most calls do. Git names the folder it is in; without a usable answer the calls keep the `git` on `PATH`.
- * An inherited `GIT_EXEC_PATH` would be the answer whatever git runs, so the lookup does not see it.
- */
-export function useGitBinary() {
-  gitCommand = GIT_ON_PATH;
+// Whether `git` on `PATH` is the launcher. Any other git found first may be a wrapper that adds settings, so it is not
+// passed by. A relative entry depends on the folder a call runs in.
+function launcherIsFirst(launcher: string) {
+  for (const entry of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(entry)) return false;
+    const path = join(entry, "git");
+    if (path === launcher) return true;
+    if (lstatSync(path, { throwIfNoEntry: false })) return false;
+  }
+  return false;
+}
+
+// The folder a git says it is in. An inherited `GIT_EXEC_PATH` would be the answer whatever git runs, so it is left out.
+const execPath = (command: string) =>
+  execFileSync(command, ["--exec-path"], {
+    env: { ...gitChildEnv(), GIT_EXEC_PATH: undefined },
+    encoding: "utf8",
+    timeout: Math.min(timeLimit, LOOKUP_TIMEOUT_MS),
+    killSignal: "SIGKILL",
+    stdio: ["ignore", "pipe", "ignore"],
+  }).replace(/\n$/u, "");
+
+// The binary behind the launcher, once it has run and named the same folder; otherwise the `git` on `PATH`.
+function findGit(launcher: string | undefined) {
   try {
-    const folder = execFileSync(GIT_ON_PATH, ["--exec-path"], {
-      env: { ...gitChildEnv(), GIT_EXEC_PATH: undefined },
-      encoding: "utf8",
-      timeout: Math.min(timeLimit, LOOKUP_TIMEOUT_MS),
-      killSignal: "SIGKILL",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).replace(/\n$/u, "");
+    if (launcher === undefined || !launcherIsFirst(launcher))
+      return GIT_ON_PATH;
+    const folder = execPath(launcher);
     const binary = join(folder, "git");
-    if (!isAbsolute(binary)) return;
-    accessSync(binary, constants.X_OK);
-    gitCommand = binary;
+    return isAbsolute(folder) && execPath(binary) === folder
+      ? binary
+      : GIT_ON_PATH;
   } catch {
-    // The `git` on `PATH` stays, and a git that does not work fails in the first real call.
+    // A git that does not work at all fails in the first real call.
+    return GIT_ON_PATH;
   }
 }
 
-/** Makes the calls that follow start the `git` on `PATH` again. */
-export function useGitOnPath() {
-  gitCommand = GIT_ON_PATH;
+/**
+ * Runs `work` with its git calls limited to `timeoutMs` and, where the `git` on `PATH` is Apple's launcher, started from
+ * the binary behind it. Calls outside it, such as those of the end-of-run cleanup, start the `git` on `PATH`: their
+ * process can outlive the binary's folder.
+ */
+export async function withDirectGit<T>(
+  {
+    timeoutMs = DEFAULT_GIT_TIMEOUT_MS,
+    appleGit = APPLE_GIT,
+  }: { timeoutMs?: number; appleGit?: string },
+  work: () => Promise<T>,
+) {
+  timeLimit = timeoutMs;
+  gitCommand = findGit(appleGit);
+  try {
+    return await work();
+  } finally {
+    timeLimit = DEFAULT_GIT_TIMEOUT_MS;
+    gitCommand = GIT_ON_PATH;
+  }
 }
 
 // Room for the listing of every file of a checkout; a listing that still does not fit fails like any other git failure.
