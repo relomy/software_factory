@@ -5,6 +5,11 @@ import test from "node:test";
 import { LABEL, withFixture } from "./activity-process-fixture.ts";
 import { listLeases } from "./lease.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  arrayAt,
+  readJson,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 test(
   "alternate-directory execution and supported recovery work beside a managed run, with visible skips; a canonical alias is still managed",
@@ -61,11 +66,11 @@ test(
       ).done;
       assert.equal(resumed.code, 0, resumed.stderr);
       assert.match(resumed.stderr, /skipped \(alternate-state-directory/);
-      const saved = JSON.parse(
+      const saved = readJson(
         await readFile(join(root, "alt", "manual-one.json"), "utf8"),
       );
-      assert.equal(saved.status, "human-review");
-      assert.equal(saved.activityHistory.length, 1);
+      assert.equal(valueAt(saved, "status"), "human-review");
+      assert.equal(arrayAt(saved, "activityHistory").length, 1);
       assert.deepEqual(await listLeases(join(root, "alt")), []);
       // No transport and no label call for either unmanaged run; the managed label stays.
       assert.equal(

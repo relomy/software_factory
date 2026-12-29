@@ -6,6 +6,18 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { inspect } from "./status-inspection.ts";
 import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
+import {
+  arrayAt,
+  readJson,
+  stringAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
+
+const tasksOf = (stdout: string): unknown[] =>
+  arrayAt(readJson(stdout), "tasks");
+const leasesOf = (output: unknown): unknown[] => arrayAt(output, "leases");
+const leasePathName = (lease: unknown): string | undefined =>
+  stringAt(lease, "path").split("/").pop();
 
 test("status reports saved outcomes, attention, filtering and incomplete inspection without writing state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
@@ -24,11 +36,14 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
       { encoding: "utf8" },
     );
     assert.equal(result.status, 1);
-    const output = JSON.parse(result.stdout);
-    assert.equal(output.complete, false);
-    assert.equal(output.tasks[0].taskId, "review");
-    assert.equal(output.tasks[0].saved.outcome, "human-review");
-    assert.equal(output.tasks[0].group, "Needs attention");
+    const output = readJson(result.stdout);
+    assert.equal(valueAt(output, "complete"), false);
+    assert.equal(valueAt(output, "tasks", 0, "taskId"), "review");
+    assert.equal(
+      valueAt(output, "tasks", 0, "saved", "outcome"),
+      "human-review",
+    );
+    assert.equal(valueAt(output, "tasks", 0, "group"), "Needs attention");
     assert.doesNotMatch(result.stdout + result.stderr, /not json secret/);
     assert.equal(await readFile(path, "utf8"), saved);
     const missing = spawnSync(
@@ -45,7 +60,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
       { encoding: "utf8" },
     );
     assert.equal(missing.status, 0);
-    assert.equal(JSON.parse(missing.stdout).complete, true);
+    assert.equal(valueAt(readJson(missing.stdout), "complete"), true);
     const selected = spawnSync(
       process.execPath,
       [
@@ -61,9 +76,7 @@ test("status reports saved outcomes, attention, filtering and incomplete inspect
     );
     assert.equal(selected.status, 0);
     assert.deepEqual(
-      JSON.parse(selected.stdout).tasks.map(
-        (task: { taskId: string }) => task.taskId,
-      ),
+      tasksOf(selected.stdout).map((task) => valueAt(task, "taskId")),
       ["review"],
     );
   } finally {
@@ -84,7 +97,7 @@ test("missing directory and invalid arguments have distinct exit codes", () => {
     { encoding: "utf8" },
   );
   assert.equal(missing.status, 0);
-  assert.deepEqual(JSON.parse(missing.stdout).tasks, []);
+  assert.deepEqual(valueAt(readJson(missing.stdout), "tasks"), []);
   const invalid = spawnSync(
     process.execPath,
     ["coordinator/cli.ts", "status", "--unknown"],
@@ -118,13 +131,19 @@ test("completed Explore state retains its explicit run and saved outcome", async
       { encoding: "utf8" },
     );
     assert.equal(result.status, 0);
-    const task = JSON.parse(result.stdout).tasks[0];
-    assert.equal(task.runId, taskId);
-    assert.equal(task.saved.outcome, "complete");
-    assert.equal(task.saved.terminationReason, "normal");
-    assert.equal(task.group, "Needs attention");
-    assert.ok(task.suggestedAbandon);
-    assert.equal(task.activity.at, "2026-01-01T00:00:01Z");
+    const task = readJson(result.stdout);
+    assert.equal(valueAt(task, "tasks", 0, "runId"), taskId);
+    assert.equal(valueAt(task, "tasks", 0, "saved", "outcome"), "complete");
+    assert.equal(
+      valueAt(task, "tasks", 0, "saved", "terminationReason"),
+      "normal",
+    );
+    assert.equal(valueAt(task, "tasks", 0, "group"), "Needs attention");
+    assert.ok(valueAt(task, "tasks", 0, "suggestedAbandon"));
+    assert.equal(
+      valueAt(task, "tasks", 0, "activity", "at"),
+      "2026-01-01T00:00:01Z",
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -154,16 +173,14 @@ test("orders and limits terminal outcomes while retaining all JSON results", asy
     assert.equal(human.status, 0);
     assert.match(human.stdout, /2 recent outcomes omitted/);
     assert.doesNotMatch(human.stdout, /task-00/);
-    const tasks = JSON.parse(run(["--json"]).stdout).tasks;
+    const tasks = tasksOf(run(["--json"]).stdout);
     assert.equal(tasks.length, 12);
-    assert.equal(tasks[0].taskId, "task-11");
-    assert.equal(tasks.at(-1).taskId, "task-00");
-    assert.equal(tasks[0].saved.outcome, "readiness-complete");
-    assert.equal(tasks.at(-1).saved.outcome, "triage");
+    assert.equal(valueAt(tasks, 0, "taskId"), "task-11");
+    assert.equal(valueAt(tasks, -1, "taskId"), "task-00");
+    assert.equal(valueAt(tasks, 0, "saved", "outcome"), "readiness-complete");
+    assert.equal(valueAt(tasks, -1, "saved", "outcome"), "triage");
     assert.equal(
-      tasks.every(
-        (task: { group: string }) => task.group === "Recent outcomes",
-      ),
+      tasks.every((task) => valueAt(task, "group") === "Recent outcomes"),
       true,
     );
   } finally {
@@ -200,15 +217,13 @@ test("terminal outcomes keep missing ownership evidence in detail without crowdi
       overview.stdout,
       /Correlated process start evidence|Matching lease is unavailable/,
     );
-    const json = JSON.parse(run(["--json"]).stdout);
-    for (const task of json.tasks) {
-      assert.equal(task.runId, null);
-      assert.equal(task.runProvenance, "unknown");
-      assert.equal(task.ownership.confidence, "unknown");
-      assert.match(
-        task.ownership.reasons.join("; "),
-        /Matching lease is unavailable/,
-      );
+    for (const task of tasksOf(run(["--json"]).stdout)) {
+      assert.equal(valueAt(task, "runId"), null);
+      assert.equal(valueAt(task, "runProvenance"), "unknown");
+      assert.equal(valueAt(task, "ownership", "confidence"), "unknown");
+      const reasons = valueAt(task, "ownership", "reasons");
+      assert.ok(Array.isArray(reasons));
+      assert.match(reasons.join("; "), /Matching lease is unavailable/);
     }
     const detail = run(["--task-id", "human-review"]);
     assert.equal(detail.status, 0);
@@ -272,18 +287,18 @@ test("status reports every lease it finds, without the holder's token", async ()
       ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
       { encoding: "utf8" },
     );
-    const output = JSON.parse(result.stdout);
+    const output = readJson(result.stdout);
     assert.deepEqual(
-      output.leases.map((lease: { path: string; taskId: string }) => [
-        lease.path.split("/").pop(),
-        lease.taskId,
+      leasesOf(output).map((lease) => [
+        leasePathName(lease),
+        valueAt(lease, "taskId"),
       ]),
       [
         ["repo-lease.o+one.lock", "a"],
         ["repo-lease.o+two.lock", "b"],
       ],
     );
-    assert.equal(output.leases[1].cleanupError, "kept");
+    assert.equal(valueAt(output, "leases", 1, "cleanupError"), "kept");
     assert.doesNotMatch(result.stdout, /secret-token/);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -299,15 +314,12 @@ test("status lists a lease it cannot read, beside the error", async () => {
       ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
       { encoding: "utf8" },
     );
-    const output = JSON.parse(result.stdout);
-    assert.deepEqual(
-      output.leases.map((lease: { path: string }) =>
-        lease.path.split("/").pop(),
-      ),
-      ["repo-lease.o+bad.lock"],
-    );
-    assert.equal(output.complete, false);
-    assert.equal(output.errors[0].scope, "lease");
+    const output = readJson(result.stdout);
+    assert.deepEqual(leasesOf(output).map(leasePathName), [
+      "repo-lease.o+bad.lock",
+    ]);
+    assert.equal(valueAt(output, "complete"), false);
+    assert.equal(valueAt(output, "errors", 0, "scope"), "lease");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -336,21 +348,25 @@ test("an unreadable repository lease marks incomplete only that repository's tas
         ),
       ),
     );
-    const output = JSON.parse(
+    const output = readJson(
       spawnSync(
         process.execPath,
         ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
         { encoding: "utf8" },
       ).stdout,
     );
-    const incomplete = (output.tasks as { taskId: string; reasons: string[] }[])
-      .filter((task) =>
-        task.reasons.includes("Inspection is incomplete for this task"),
-      )
-      .map((task) => task.taskId)
+    const incomplete = arrayAt(output, "tasks")
+      .filter((task) => {
+        const reasons = valueAt(task, "reasons");
+        return (
+          Array.isArray(reasons) &&
+          reasons.includes("Inspection is incomplete for this task")
+        );
+      })
+      .map((task) => valueAt(task, "taskId"))
       .toSorted();
     assert.deepEqual(incomplete, ["bad", "unknown"]);
-    assert.equal(output.complete, false);
+    assert.equal(valueAt(output, "complete"), false);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -369,18 +385,19 @@ test("an unreadable whole-directory lease marks every task incomplete", async ()
         sourceAssociation: { repo: "o/good", issue: 2 },
       }),
     );
-    const output = JSON.parse(
-      spawnSync(
-        process.execPath,
-        ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
-        { encoding: "utf8" },
-      ).stdout,
-    );
-    assert.ok(
-      output.tasks[0].reasons.includes(
-        "Inspection is incomplete for this task",
+    const reasons = valueAt(
+      tasksOf(
+        spawnSync(
+          process.execPath,
+          ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+          { encoding: "utf8" },
+        ).stdout,
       ),
+      0,
+      "reasons",
     );
+    assert.ok(Array.isArray(reasons));
+    assert.ok(reasons.includes("Inspection is incomplete for this task"));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

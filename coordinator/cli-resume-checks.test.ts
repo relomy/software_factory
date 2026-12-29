@@ -16,6 +16,13 @@ import {
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
 import { coordinatorIdentity } from "./cli-fixture-identity.ts";
 import type { RunRecord } from "./run-record.ts";
+import {
+  readJson,
+  readRecord,
+  recordAt,
+  stringAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 async function checksFailedRun(
   {
@@ -63,11 +70,12 @@ async function checksFailedRun(
 test("a recorded historical provider retains its alias without adding resolved identity or rewriting configuration", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    delete saved.executionConfig.modelSelection;
-    saved.executionConfig.runner = "sandcastle";
-    saved.executionConfig.model = "historical-alias";
-    saved.executionConfig.provider = "codex";
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    delete config.modelSelection;
+    config.runner = "sandcastle";
+    config.model = "historical-alias";
+    config.provider = "codex";
     await writeFile(statePath, JSON.stringify(saved));
     const before = await readFile(statePath, "utf8");
     let created = false;
@@ -86,18 +94,19 @@ test("a recorded historical provider retains its alias without adding resolved i
     );
     assert.equal(created, true);
     assert.deepEqual(
-      JSON.parse(await readFile(statePath, "utf8")).executionConfig,
-      JSON.parse(before).executionConfig,
+      valueAt(readJson(await readFile(statePath, "utf8")), "executionConfig"),
+      valueAt(readJson(before), "executionConfig"),
     );
   }));
 
 test("legacy checks remain available but sandcastle and a replacement model cannot invent historical identity", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    delete saved.executionConfig.modelSelection;
-    saved.executionConfig.runner = "sandcastle";
-    saved.executionConfig.model = "old-alias";
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    delete config.modelSelection;
+    config.runner = "sandcastle";
+    config.model = "old-alias";
     await writeFile(statePath, JSON.stringify(saved));
     const recovery = [...args, "--runner", "sandcastle", "--resume-checks"];
     const phases: string[] = [];
@@ -122,19 +131,23 @@ test("legacy checks remain available but sandcastle and a replacement model cann
     pass = true;
     assert.equal(await runCli(recovery, { createPhaseRunner }), 1);
     assert.ok(phases.every((phase) => phase === "checks"));
-    const after = JSON.parse(await readFile(statePath, "utf8"));
-    assert.match(after.error, /historical identity is unknown/);
-    assert.equal(Object.hasOwn(after.executionConfig, "modelSelection"), false);
+    const after = readJson(await readFile(statePath, "utf8"));
+    assert.match(stringAt(after, "error"), /historical identity is unknown/);
+    assert.equal(
+      Object.hasOwn(recordAt(after, "executionConfig"), "modelSelection"),
+      false,
+    );
   }));
 
 for (const provider of ["codex", "claude"])
   test(`${provider}: recovery uses saved selection on omission and refuses explicit mismatches before creating a runner`, () =>
     withRoot(async (environment) => {
       const { args, statePath } = await checksFailedRun(environment);
-      const saved = JSON.parse(await readFile(statePath, "utf8"));
-      saved.executionConfig.runner = "sandcastle";
-      saved.executionConfig.model = "historical-alias";
-      saved.executionConfig.modelSelection = {
+      const saved = readRecord(await readFile(statePath, "utf8"));
+      const config = recordAt(saved, "executionConfig");
+      config.runner = "sandcastle";
+      config.model = "historical-alias";
+      config.modelSelection = {
         provider,
         model: "historical-alias",
       };
@@ -143,10 +156,7 @@ for (const provider of ["codex", "claude"])
       let created = false;
       const createPhaseRunner = async (options: RunnerArguments[0]) => {
         created = true;
-        assert.deepEqual(
-          options.modelSelection,
-          saved.executionConfig.modelSelection,
-        );
+        assert.deepEqual(options.modelSelection, config.modelSelection);
         return {
           run: async () => ({ result: "failed", findings: ["still red"] }),
         };
@@ -175,8 +185,11 @@ for (const provider of ["codex", "claude"])
         2,
       );
       assert.deepEqual(
-        JSON.parse(await readFile(statePath, "utf8")).executionConfig
-          .modelSelection,
+        valueAt(
+          readJson(await readFile(statePath, "utf8")),
+          "executionConfig",
+          "modelSelection",
+        ),
         { provider, model: "historical-alias" },
       );
     }));
@@ -184,15 +197,16 @@ for (const provider of ["codex", "claude"])
 test("recovery keeps the saved selection and its source when the workflow passes both credential flags", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    saved.executionConfig.runner = "sandcastle";
-    saved.executionConfig.model = "gpt-6.1-terra";
-    saved.executionConfig.modelSelection = {
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    config.runner = "sandcastle";
+    config.model = "gpt-6.1-terra";
+    config.modelSelection = {
       provider: "codex",
       model: "gpt-6.1-terra",
     };
-    saved.executionConfig.modelSelectionSource = "request footer";
-    saved.executionConfig.authDirectory = "/private/codex-home";
+    config.modelSelectionSource = "request footer";
+    config.authDirectory = "/private/codex-home";
     await writeFile(statePath, JSON.stringify(saved));
     let given: RunnerArguments[0] | undefined;
     const code = await runCli(
@@ -217,22 +231,26 @@ test("recovery keeps the saved selection and its source when the workflow passes
     );
     assert.equal(code, 2);
     assert.equal(given?.claudeTokenFile, undefined);
-    const after = JSON.parse(await readFile(statePath, "utf8"));
+    const after = readJson(await readFile(statePath, "utf8"));
     assert.deepEqual(
-      after.executionConfig.modelSelection,
-      saved.executionConfig.modelSelection,
+      valueAt(after, "executionConfig", "modelSelection"),
+      config.modelSelection,
     );
-    assert.equal(after.executionConfig.modelSelectionSource, "request footer");
+    assert.equal(
+      valueAt(after, "executionConfig", "modelSelectionSource"),
+      "request footer",
+    );
   }));
 
 test("--resume-checks uses the saved commands and does not re-read .factory.json", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    assert.deepEqual(saved.executionConfig.checkCommands, ["from-file"]);
-    assert.deepEqual(saved.executionConfig.setupCommands, ["make deps"]);
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    assert.deepEqual(config.checkCommands, ["from-file"]);
+    assert.deepEqual(config.setupCommands, ["make deps"]);
     // Prove the saved list is the one used: it is not what the file says.
-    saved.executionConfig.checkCommands = ["from-saved-state"];
+    config.checkCommands = ["from-saved-state"];
     await writeFile(statePath, JSON.stringify(saved));
 
     const resumed = recordingRunners({
@@ -268,7 +286,11 @@ test("the handoff rules are read at the starting commit, saved with the run and 
       sensitivePaths: [".github/**"],
     };
     const savedRules = async (): Promise<unknown> =>
-      JSON.parse(await readFile(statePath, "utf8")).executionConfig.handoff;
+      valueAt(
+        readJson(await readFile(statePath, "utf8")),
+        "executionConfig",
+        "handoff",
+      );
     assert.deepEqual(await savedRules(), rules);
     await commitFile(
       environment.repository,
@@ -287,8 +309,9 @@ test("the handoff rules are read at the starting commit, saved with the run and 
 test("--resume-checks still accepts a state saved before the handoff rules were recorded", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    delete saved.executionConfig.handoff;
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    delete config.handoff;
     await writeFile(statePath, JSON.stringify(saved));
 
     const code = await runCli([...args, "--resume-checks"], {
@@ -300,14 +323,14 @@ test("--resume-checks still accepts a state saved before the handoff rules were 
 test("--resume-checks on a saved independent run reopens its recorded repository and never falls back to the source", () =>
   withRoot(async (environment) => {
     const { args, statePath, head } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    const saved = readRecord(await readFile(statePath, "utf8"));
     saved.runRepository = {
       version: 1,
       status: "initialized",
       repositoryPath: join(environment.root, "missing-run-repository"),
       currentHead: saved.currentHead,
       startingCommit: head,
-      taskRef: `refs/heads/factory/${saved.taskId}`,
+      taskRef: `refs/heads/factory/${stringAt(saved, "taskId")}`,
     };
     await writeFile(statePath, JSON.stringify(saved));
     const before = await readFile(statePath, "utf8");
@@ -340,9 +363,10 @@ test("--resume-checks on a saved independent run reopens its recorded repository
 test("--resume-checks refuses a saved state from before setupCommands existed", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    delete saved.executionConfig.setupCommands;
-    delete saved.executionConfig.factoryConfigCommit;
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    delete config.setupCommands;
+    delete config.factoryConfigCommit;
     await writeFile(statePath, JSON.stringify(saved));
 
     const resumed = recordingRunners();
@@ -358,8 +382,9 @@ test("--resume-checks refuses a saved state from before setupCommands existed", 
 test("--resume-checks refuses a saved state that records no check commands", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
-    delete saved.executionConfig.checkCommands;
+    const saved = readRecord(await readFile(statePath, "utf8"));
+    const config = recordAt(saved, "executionConfig");
+    delete config.checkCommands;
     await writeFile(statePath, JSON.stringify(saved));
 
     const resumed = recordingRunners();
@@ -375,7 +400,7 @@ test("--resume-checks refuses a saved state that records no check commands", () 
 test("a resumed run records its own times, not the ones its saved run holds", () =>
   withRoot(async (environment) => {
     const { args, statePath } = await checksFailedRun(environment);
-    const saved = JSON.parse(await readFile(statePath, "utf8"));
+    const saved = readRecord(await readFile(statePath, "utf8"));
     saved.timing = {
       requestedAt: "2020-01-01T00:00:00.000Z",
       startedAt: "2020-01-01T01:00:00.000Z",

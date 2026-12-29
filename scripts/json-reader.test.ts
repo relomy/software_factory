@@ -5,6 +5,11 @@ import {
   readJson,
   readJsonLines,
   readRecord,
+  arrayAt,
+  recordAt,
+  stringAt,
+  stringsAt,
+  valueAt,
 } from "./test-support/json-reader.ts";
 
 test("readJsonLines returns one parsed value per non-empty line", () => {
@@ -59,4 +64,40 @@ test("readRecord returns a parsed object and throws on a non-object or malformed
   assert.throws(() => readRecord("[1]"), assert.AssertionError);
   assert.throws(() => readRecord("null"), assert.AssertionError);
   assert.throws(() => readRecord("{"), SyntaxError);
+});
+
+test("valueAt walks keys and indexes, and a negative index counts from the end", () => {
+  const document = { tasks: [{ id: "a" }, { id: "b" }] };
+  assert.equal(valueAt(document, "tasks", 0, "id"), "a");
+  assert.equal(valueAt(document, "tasks", -1, "id"), "b");
+  assert.equal(valueAt(document), document);
+});
+
+test("valueAt returns undefined for a path that does not exist", () => {
+  assert.equal(valueAt({ a: 1 }, "b", "c"), undefined);
+  assert.equal(valueAt({ a: [] }, "a", 3), undefined);
+  assert.equal(valueAt("text", "length"), undefined);
+});
+
+test("recordAt returns the record at a path and throws for anything else", () => {
+  const document = { a: { b: { c: 1 } }, list: [1] };
+  assert.equal(recordAt(document, "a", "b"), document.a.b);
+  assert.throws(() => recordAt(document, "list"));
+  assert.throws(() => recordAt(document, "missing"));
+});
+
+test("arrayAt and stringsAt return the array at a path and throw for anything else", () => {
+  const document = { list: ["a", "b"], mixed: ["a", 1], text: "a" };
+  assert.deepEqual(arrayAt(document, "list"), ["a", "b"]);
+  assert.deepEqual(stringsAt(document, "list"), ["a", "b"]);
+  assert.throws(() => arrayAt(document, "text"));
+  assert.throws(() => stringsAt(document, "mixed"));
+});
+
+test("stringAt returns the string at a path and throws for anything else, a missing path included", () => {
+  const document = { a: { b: "text" }, n: 1, list: ["x"] };
+  assert.equal(stringAt(document, "a", "b"), "text");
+  assert.equal(stringAt(document, "list", 0), "x");
+  assert.throws(() => stringAt(document, "n"), assert.AssertionError);
+  assert.throws(() => stringAt(document, "missing"), assert.AssertionError);
 });
