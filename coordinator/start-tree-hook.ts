@@ -70,20 +70,38 @@ export function trackedHookOf({
 }
 
 // The run's one hook checkout, opened for the first starting commit asked for; a different commit is a bug.
-export function createRunStartTreeHook(config: StartTreeHookConfig) {
+// `close` runs when the run ends, so a checkout that cannot be removed is reported, never thrown over the run's result.
+export function createRunStartTreeHook(
+  config: StartTreeHookConfig,
+  {
+    create = createStartTreeHook,
+    report = (message: string) => console.error(message),
+  }: {
+    create?: (
+      config: StartTreeHookConfig & { startingCommit: string },
+    ) => StartTreeHook;
+    report?: (message: string) => void;
+  } = {},
+) {
   let current: { commit: string; hook: StartTreeHook } | undefined;
   return {
     at(commit: string) {
       current ??= {
         commit,
-        hook: createStartTreeHook({ ...config, startingCommit: commit }),
+        hook: create({ ...config, startingCommit: commit }),
       };
       if (current.commit !== commit)
         throw new Error("A run has one starting commit");
       return current.hook;
     },
     async close() {
-      await current?.hook.close();
+      try {
+        await current?.hook.close();
+      } catch (error) {
+        report(
+          `The commit-msg hook checkout was not removed: ${causeOf(error)}`,
+        );
+      }
     },
   };
 }

@@ -9,6 +9,7 @@ import plain, { type TestContext } from "node:test";
 import { hostGit } from "./host-git.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import {
+  createRunStartTreeHook,
   createStartTreeHook,
   hookOutcome,
   hookScript,
@@ -204,6 +205,34 @@ plain(
       await withHookTimeout(".husky/commit-msg", 1000, Promise.resolve("done")),
       "done",
     );
+  },
+);
+
+plain(
+  "a checkout that cannot be removed is reported and does not fail the run",
+  async () => {
+    const reported: string[] = [];
+    const run = createRunStartTreeHook(
+      {
+        sourcePath: "unused",
+        setupCommands: [],
+        secrets: () => [],
+        createSetupPreparer: privateGitSetup,
+        git: hostGit,
+      },
+      {
+        create: () => ({
+          checkMessage: async () => ({ outcome: "passed" }),
+          close: async () => {
+            throw new Error("EACCES: permission denied, rmdir");
+          },
+        }),
+        report: (message) => reported.push(message),
+      },
+    );
+    run.at("abc");
+    await run.close();
+    assert.match(reported.join("\n"), /EACCES: permission denied/u);
   },
 );
 
