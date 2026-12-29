@@ -147,6 +147,8 @@ jobs:
           UNIT_PART: ${{ matrix.part }}
           UNIT_PARTS: ${{ strategy.job-total }}
           FACTORY_SPAWN_PART: ${{ matrix.part }} of ${{ strategy.job-total }}
+          # The log names the CPU count and every file's time (docs/ci.md).
+          FACTORY_LIST_FILE_TIMES: "1"
           FACTORY_SPAWN_COUNTS_FILE: ${{ github.workspace }}/spawn-counts-part-${{ matrix.part }}.json
         run: |
           files="$(node scripts/unit-test-files.ts general "$UNIT_PART" "$UNIT_PARTS")"

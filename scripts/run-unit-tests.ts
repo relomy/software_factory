@@ -87,6 +87,8 @@ export function spawnPartFromEnv(env = process.env) {
   return value;
 }
 
+export const LIST_FILE_TIMES_ENV = "FACTORY_LIST_FILE_TIMES";
+
 interface RunUnitTestsOptions {
   testTimeoutMs?: number;
   suiteTimeoutMs?: number;
@@ -97,6 +99,7 @@ interface RunUnitTestsOptions {
   spawnCountsPath?: string;
   spawnLogDir?: string;
   spawnPart?: string;
+  listFileTimes?: boolean;
 }
 
 // Tests commit with whatever identity git finds. A developer Mac derives one
@@ -132,6 +135,9 @@ export async function runUnitTests(
     // "1 of 2" when the run is one half of a split suite: the total line then
     // reads `spawns (part 1 of 2): ...` (docs/TESTING.md#spawn-counts).
     spawnPart = spawnPartFromEnv(),
+    // Name every file's time, with the CPU count and the files run at once,
+    // in place of the slowest few. CI's unit parts set it (docs/ci.md).
+    listFileTimes = process.env[LIST_FILE_TIMES_ENV] === "1",
   }: RunUnitTestsOptions = {},
 ) {
   const testGit = resolveTestGit();
@@ -180,6 +186,7 @@ export async function runUnitTests(
     // otherwise print the label and overwrite the counts file.
     delete childEnv[SPAWN_PART_ENV];
     delete childEnv.FACTORY_SPAWN_COUNTS_FILE;
+    delete childEnv[LIST_FILE_TIMES_ENV];
     runner = spawn(
       process.execPath,
       [
@@ -267,10 +274,13 @@ export async function runUnitTests(
     // the parent exits, the tree walk can no longer reach it.
     sweepMarked(root, listEnvironmentTable);
     if (!stopped && fileDurations.length > 0) {
-      const slowest = slowestFirst(fileDurations)
-        .slice(0, SLOWEST_SHOWN)
+      const label = listFileTimes
+        ? `file times (${availableParallelism()} CPUs, ${testConcurrency} at once)`
+        : "slowest files";
+      const shown = slowestFirst(fileDurations)
+        .slice(0, listFileTimes ? undefined : SLOWEST_SHOWN)
         .map(({ file, ms }) => `${seconds(ms)} ${displayPath(file)}`);
-      console.log(`slowest files: ${slowest.join(" · ")}`);
+      console.log(`${label}: ${shown.join(" · ")}`);
     }
     // Counting and reporting never decide the result: a failure here is one
     // warning line, and the suite's status stands.
@@ -320,7 +330,7 @@ export async function runUnitTests(
 }
 
 // Wall time per test file, from the reporter's dequeue and complete messages.
-// A green run names the slowest few; a timeout lists every finished file, so a
+// A green run names the slowest few, or all with listFileTimes; a timeout lists every finished file, so a
 // slow file shows up apart from a loaded host.
 const SLOWEST_SHOWN = 5;
 
