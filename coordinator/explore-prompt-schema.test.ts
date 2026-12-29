@@ -108,3 +108,23 @@ test("the ordinary prompt says candidates and areasExamined are null, the review
     /`verdict`, `verdictReason`, `keyPoints`, `checksNotRun` must/u,
   );
 });
+
+test("the review prompt sets the readability rules for a candidate's problemAndEvidence", async () => {
+  const review = await render(VARIANTS.at(1)?.body ?? "");
+  assert.match(review, /two or three plain sentences/u);
+  assert.match(
+    review,
+    /table, before\/after code sketch, call tree, Mermaid diagram or short list/u,
+  );
+  assert.match(review, /one main visual/u);
+  assert.match(review, /paragraphs to three sentences/u);
+  assert.match(review, /`path:line`/u);
+  // The evidence the prompt asked for before is still asked for.
+  for (const kept of [
+    "**Files**",
+    "**Why it is strong**",
+    "**Dependency category**",
+    "**Decision records**",
+  ])
+    assert.ok(review.includes(kept), kept);
+});
