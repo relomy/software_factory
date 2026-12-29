@@ -384,3 +384,100 @@ for (const [label, script, cause] of [
     });
   }
 }
+
+// A stand-in for the Seatbelt checkout of the starting commit: `rejects` is the message prefix the hook demands.
+function trackedHook(rule?: string) {
+  const messages: string[] = [];
+  const startTreeHook = {
+    async checkMessage(message: string) {
+      messages.push(message);
+      if (rule === undefined) return { outcome: "not-checked" as const };
+      return message.startsWith(rule)
+        ? { outcome: "passed" as const }
+        : { outcome: "rejected" as const, output: `needs ${rule}` };
+    },
+    async close() {},
+  };
+  return { messages, startTreeHook };
+}
+
+test("a tracked commit-msg hook judges the title although no hook is configured", async () => {
+  await withRepo(async (root, base) => {
+    const { startTreeHook } = trackedHook("feat: ");
+    assert.deepEqual(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "Unify loaders",
+        startTreeHook,
+      }),
+      { outcome: "rejected", output: "needs feat: " },
+    );
+    assert.deepEqual(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "feat: unify loaders",
+        startTreeHook,
+      }),
+      { outcome: "passed" },
+    );
+  });
+});
+
+test("a target with no tracked commit-msg hook falls back to the configured one", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", subjectHook);
+    const { startTreeHook } = trackedHook();
+    const verdict = await checkCommitMessage({
+      repositoryPath: root,
+      base,
+      message: "Unify loaders",
+      startTreeHook,
+    });
+    assert.equal(verdict.outcome, "rejected");
+  });
+});
+
+test("the gate reports a --no-verify commit the tracked commit-msg hook rejects", async () => {
+  await withRepo(async (root, base) => {
+    const bad = await commitFile(root, "a.txt", "Unify loaders", [
+      "--no-verify",
+    ]);
+    await commitFile(root, "b.txt", "feat: fine", ["--no-verify"]);
+    const head = gitWithHookEnv(root, "rev-parse", "HEAD");
+    const { messages, startTreeHook } = trackedHook("feat: ");
+    const result = await checkCommitHooks({
+      repositoryPath: root,
+      base,
+      head,
+      startTreeHook,
+    });
+    assert.equal(result.detected, true);
+    assert.deepEqual(result.evidence, [
+      `${bad}: commit-msg rejects this commit: needs feat: `,
+    ]);
+    assert.deepEqual(messages, ["Unify loaders", "feat: fine"]);
+  });
+});
+
+test("a tracked hook that cannot run fails the gate instead of reporting a bypass", async () => {
+  await withRepo(async (root, base) => {
+    await commitFile(root, "a.txt", "feat: x", ["--no-verify"]);
+    const head = gitWithHookEnv(root, "rev-parse", "HEAD");
+    await assert.rejects(
+      checkCommitHooks({
+        repositoryPath: root,
+        base,
+        head,
+        startTreeHook: {
+          async checkMessage() {
+            throw new Error("The .husky/commit-msg hook could not run: tool");
+          },
+          async close() {},
+        },
+      }),
+      /could not run: tool/u,
+    );
+  });
+});

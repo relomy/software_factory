@@ -96,6 +96,7 @@ export async function createGhWriters({
   return {
     identity,
     tracker,
+    secrets: session.secrets,
     ...(session.activityGh
       ? {
           activityTracker: (target: ActivityTarget) =>

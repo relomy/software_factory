@@ -1,0 +1,138 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
+import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import plain, { type TestContext } from "node:test";
+import { hostGit } from "./host-git.ts";
+import { privateGitSetup } from "./private-git-setup.ts";
+import { createStartTreeHook } from "./start-tree-hook.ts";
+import { testWithSeatbelt as test } from "./test-capabilities.ts";
+import {
+  createScratchRepo,
+  git,
+} from "../scripts/test-support/scratch-git-repo.ts";
+
+// A source checkout whose starting commit tracks `files` (path -> content), with core.hooksPath left as `hooksPath`.
+async function target(
+  t: TestContext,
+  files: Record<string, string>,
+  hooksPath?: string,
+) {
+  const root = await mkdtemp(join(tmpdir(), "factory-start-tree-hook-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const source = createScratchRepo(join(root, "source"));
+  for (const [path, content] of Object.entries(files)) {
+    /* oxlint-disable eslint/no-await-in-loop -- Write the fixture files in order. */
+    await mkdir(dirname(join(source, path)), { recursive: true });
+    await writeFile(join(source, path), content);
+    await chmod(join(source, path), 0o755);
+    /* oxlint-enable eslint/no-await-in-loop */
+  }
+  git(source, "add", "-A");
+  git(
+    source,
+    "-c",
+    "user.email=fixture@example.invalid",
+    "-c",
+    "user.name=Fixture",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "start",
+  );
+  if (hooksPath) git(source, "config", "core.hooksPath", hooksPath);
+  const startingCommit = git(source, "rev-parse", "HEAD");
+  const hook = (setupCommands: string[] = []) => {
+    const created = createStartTreeHook({
+      sourcePath: source,
+      startingCommit,
+      setupCommands,
+      secrets: () => [],
+      createSetupPreparer: privateGitSetup,
+      git: hostGit,
+    });
+    t.after(() => created.close());
+    return created;
+  };
+  return { hook };
+}
+
+const subjectRule = `#!/bin/sh
+grep -q '^feat: ' "$1" || { echo "subject must start with feat:"; exit 1; }
+`;
+
+test("a tracked .husky/commit-msg hook judges a title with core.hooksPath at an absent .husky/_", async (t) => {
+  const { hook } = await target(
+    t,
+    { ".husky/commit-msg": subjectRule },
+    ".husky/_",
+  );
+  const startTree = hook();
+  const rejected = await startTree.checkMessage("Unify loaders");
+  assert.equal(rejected.outcome, "rejected");
+  assert.match(
+    rejected.outcome === "rejected" ? rejected.output : "",
+    /subject must start with feat:/u,
+  );
+  assert.deepEqual(await startTree.checkMessage("feat: unify loaders"), {
+    outcome: "passed",
+  });
+});
+
+test("a tracked .githooks/commit-msg hook judges a title with core.hooksPath unset", async (t) => {
+  const { hook } = await target(t, { ".githooks/commit-msg": subjectRule });
+  const startTree = hook();
+  assert.equal(
+    (await startTree.checkMessage("Unify loaders")).outcome,
+    "rejected",
+  );
+  assert.equal(
+    (await startTree.checkMessage("feat: unify loaders")).outcome,
+    "passed",
+  );
+});
+
+test("a hook that needs a tool the target's setup installs accepts a good title and rejects a bad one", async (t) => {
+  const { hook } = await target(t, {
+    ".husky/commit-msg": 'node_modules/.bin/subject-tool "$1"\n',
+  });
+  const startTree = hook([
+    'mkdir -p node_modules/.bin && printf \'#!/bin/sh\\ngrep -q "^feat: " "$1" || { echo bad subject; exit 1; }\\n\' > node_modules/.bin/subject-tool && chmod +x node_modules/.bin/subject-tool',
+  ]);
+  assert.equal(
+    (await startTree.checkMessage("feat: unify loaders")).outcome,
+    "passed",
+  );
+  const rejected = await startTree.checkMessage("Unify loaders");
+  assert.equal(rejected.outcome, "rejected");
+});
+
+test("a tracked hook whose tool is missing fails with its name and cause, not a rejection", async (t) => {
+  const { hook } = await target(t, {
+    ".githooks/commit-msg": '#!/bin/sh\nexec missing-subject-tool "$1"\n',
+  });
+  await assert.rejects(
+    hook().checkMessage("feat: fine"),
+    /\.githooks\/commit-msg hook could not run: exit 127/u,
+  );
+});
+
+test("a tracked hook whose setup fails fails with the hook and the setup cause", async (t) => {
+  const { hook } = await target(t, { ".husky/commit-msg": subjectRule });
+  await assert.rejects(
+    hook(["echo no registry >&2; exit 3"]).checkMessage("feat: fine"),
+    /\.husky\/commit-msg hook could not run: setup failed/u,
+  );
+});
+
+plain(
+  "a target with no tracked commit-msg hook is not checked and opens no checkout",
+  async (t) => {
+    const { hook } = await target(t, { "README.md": "readme\n" });
+    assert.deepEqual(await hook().checkMessage("anything"), {
+      outcome: "not-checked",
+    });
+  },
+);

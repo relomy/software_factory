@@ -9,6 +9,11 @@
 // hook config inside the tree (`.githooks/`, `.husky/`, `.pre-commit-config.yaml`, ...) are checked out at
 // `base`. A model commit that edits any of those paths is reported in `hookChanges`; the edit does not
 // loosen the gate.
+//
+// A `commit-msg` hook tracked at `base` (`.husky/commit-msg`, `.githooks/commit-msg`) is run through `startTreeHook`,
+// in Seatbelt with the target's setup applied, whether or not the source checkout configured hooks. Only a target
+// with no tracked `commit-msg` hook falls back to the configured hooks directory. `pre-commit` is replayed from
+// the configured directory only.
 import {
   execFileSync,
   spawnSync,
@@ -21,6 +26,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { errorExcerpt } from "./error-output.ts";
 import { gitChildEnv } from "./git-env.ts";
 import type { TitleVerdict } from "./invalid-pr-title.ts";
+import type { StartTreeHook } from "./start-tree-hook.ts";
 
 // Tracked hook config a hook can read from the working tree. The in-tree `core.hooksPath` directory is added per run.
 const HOOK_CONFIG_PATHS = [
@@ -39,10 +45,12 @@ export async function checkCommitHooks({
   repositoryPath,
   base,
   head,
+  startTreeHook,
 }: {
   repositoryPath: string;
   base: string;
   head: string;
+  startTreeHook?: StartTreeHook;
 }) {
   return withStartTree(
     { repositoryPath, base, checkout: "when-tracked" },
@@ -81,7 +89,22 @@ export async function checkCommitHooks({
       );
       const evidence: string[] = [];
       for (const commit of commits) {
+        // The tracked `commit-msg` hook at `base`, in Seatbelt, takes the place of a host-configured one.
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
+        const tracked = await startTreeHook?.checkMessage(
+          git(repositoryPath, "log", "-1", "--format=%B", commit),
+        );
+        if (tracked?.outcome === "rejected")
+          evidence.push(
+            `${commit}: commit-msg rejects this commit${tracked.output ? `: ${tracked.output}` : ""}`,
+          );
         for (const name of hooks) {
+          if (
+            name === "commit-msg" &&
+            tracked &&
+            tracked.outcome !== "not-checked"
+          )
+            continue;
           // oxlint-disable-next-line eslint/no-await-in-loop -- Replay hooks in commit order against the same checkout.
           const rejection = await runHook({
             repositoryPath,
@@ -102,7 +125,8 @@ export async function checkCommitHooks({
   );
 }
 
-// Runs the target's `commit-msg` hook, as of `base`, against `message` written to a temporary file. The verdict is
+// Runs the target's `commit-msg` hook, as of `base` (the tracked one through `startTreeHook`, else the configured
+// one), against `message` written to a temporary file. The verdict is
 // `passed` when the hook accepts it, `not-checked` when the target has none, otherwise `rejected` with the hook's
 // trimmed output, bounded by `errorExcerpt` (empty when the hook says nothing). A hook
 // that could not run (spawn error) or was killed by a signal is not a rejection of the title: it
@@ -112,11 +136,15 @@ export async function checkCommitMessage({
   repositoryPath,
   base,
   message,
+  startTreeHook,
 }: {
   repositoryPath: string;
   base: string;
   message: string;
+  startTreeHook?: StartTreeHook;
 }): Promise<TitleVerdict> {
+  const tracked = await startTreeHook?.checkMessage(message);
+  if (tracked && tracked.outcome !== "not-checked") return tracked;
   return withStartTree(
     { repositoryPath, base, checkout: "always" },
     async ({ scratch, startTree, hooksDirectory }) => {

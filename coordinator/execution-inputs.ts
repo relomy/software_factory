@@ -86,6 +86,8 @@ export interface Writers {
   publication?: RunTaskOptions["publication"];
   discussionReader?: RunTaskOptions["discussionReader"];
   identity?: SeedOptions["writerIdentity"];
+  /** The writer session's secrets, which the output of the tracked hook's setup is redacted of. */
+  secrets?: () => readonly string[];
 }
 
 // The engine's request to initialize a run repository: `runTask` hands this to its `initializeRunRepository` option.

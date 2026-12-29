@@ -18,6 +18,8 @@ import {
   type RunRepositoryStart,
 } from "./execution-inputs.ts";
 import { checkCommitHooks, checkCommitMessage } from "./hook-gate.ts";
+import { createRunStartTreeHook } from "./start-tree-hook.ts";
+import { privateGitSetup } from "./private-git-setup.ts";
 import type { TitleCheck } from "./invalid-pr-title.ts";
 import { hostGit, repositorySlug } from "./host-git.ts";
 import { resolveCoordinatorRevision } from "./coordinator-revision.ts";
@@ -70,6 +72,67 @@ function printUnpublishedReport(report: unknown) {
     typeof report.body === "string"
   )
     console.log(`\n--- Run report (not published) ---\n\n${report.body}`);
+}
+
+// The run's hook gate and title check, which share one checkout of the starting commit set up with the recorded
+// setup commands (the saved run's on a recovery).
+function runStartTreeHooks({
+  options,
+  commands,
+  resumePublication,
+  savedExecution,
+  diffBase,
+  diagnosticsDirectory,
+  writers,
+}: {
+  options: RunInputs["options"];
+  commands: RunInputs["commands"];
+  resumePublication: boolean;
+  savedExecution: RunInputs["savedExecution"];
+  diffBase: string | undefined;
+  diagnosticsDirectory: string;
+  writers: RunInputs["writers"];
+}) {
+  const repositoryPath = resolveRepositoryPath(options);
+  const hooks = createRunStartTreeHook({
+    sourcePath: repositoryPath,
+    setupCommands: stringsOf(
+      resumePublication ? savedExecution?.setupCommands : commands.setup,
+    ),
+    diffBase,
+    diagnosticsDirectory,
+    secrets: writers?.secrets ?? (() => []),
+    createSetupPreparer: privateGitSetup,
+    git: hostGit,
+  });
+  return {
+    close: () => hooks.close(),
+    hookGate:
+      options.runner === "sandcastle"
+        ? (range: { base: string; head: string }) =>
+            checkCommitHooks({
+              repositoryPath,
+              ...range,
+              startTreeHook: hooks.at(range.base),
+            })
+        : undefined,
+    checkTitle: ((request) =>
+      checkCommitMessage({
+        repositoryPath,
+        base: request.startingCommit,
+        message: request.title,
+        startTreeHook: hooks.at(request.startingCommit),
+      })) satisfies TitleCheck,
+  };
+}
+
+// The strings of a setup command list; none when it is absent or not a list.
+function stringsOf(commands: unknown) {
+  const strings: string[] = [];
+  if (Array.isArray(commands))
+    for (const command of commands)
+      if (typeof command === "string") strings.push(command);
+  return strings;
 }
 
 // The retry route's facts, when the ended record is a retry.
@@ -203,6 +266,11 @@ export async function executeAdmittedRun(
   });
   const deadlineAt = Date.now() + options.deadlineMinutes * 60_000;
 
+  // One checkout of the starting commit, set up once, serves the gate and the title check (`start-tree-hook.ts`).
+  const startTreeHooks = runStartTreeHooks({
+    ...{ options, diagnosticsDirectory, writers, commands, resumePublication },
+    ...{ savedExecution, diffBase: inputs.diffBase },
+  });
   let state;
   let runError;
   try {
@@ -224,14 +292,7 @@ export async function executeAdmittedRun(
         : {}),
       // The model's commits live in the run's repository: the engine's range names the independent one, otherwise
       // the source repository (a legacy run's Sandcastle worktrees share its object store).
-      hookGate:
-        options.runner === "sandcastle"
-          ? (range: { base: string; head: string }) =>
-              checkCommitHooks({
-                repositoryPath: resolveRepositoryPath(options),
-                ...range,
-              })
-          : undefined,
+      hookGate: startTreeHooks.hookGate,
       // Every new run (implementation, PR review, task file) executes every phase in an independent
       // repository pinned to the run's starting commit. Saved-run recovery reopens the recorded repository, and a
       // saved legacy run keeps its source-repository behavior.
@@ -272,12 +333,7 @@ export async function executeAdmittedRun(
             report: writers.report,
             publication: writers.publication && {
               ...writers.publication,
-              checkTitle: ((request) =>
-                checkCommitMessage({
-                  repositoryPath: resolveRepositoryPath(options),
-                  base: request.startingCommit,
-                  message: request.title,
-                })) satisfies TitleCheck,
+              checkTitle: startTreeHooks.checkTitle,
             },
             discussionReader: writers.discussionReader,
             writerIdentity: writers.identity,
@@ -374,6 +430,7 @@ export async function executeAdmittedRun(
   } finally {
     abort.dispose();
     removeUncaughtReporter();
+    await startTreeHooks.close();
   }
   const retryFacts = retryEnded ? retryFactsOf(state) : undefined;
   if (retryFacts) setRequestSummary({ route: "retry", ...retryFacts });

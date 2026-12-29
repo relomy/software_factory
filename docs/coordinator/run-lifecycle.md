@@ -150,14 +150,17 @@ Policy:
 
 - Implementation commits follow the repository's commit conventions and bypass no hook (no `--no-verify`, no `core.hooksPath` override).
 - One verification covers the whole `startingCommit..current head` range (`rangeRejected` in `coordinator/check-correction.ts`, implemented by `checkCommitHooks` in `coordinator/hook-gate.ts`). There is no per-phase gate. `rangeRejected(checks)` returns the correction request the checks and a detected bypass make (`{ findings }`), or null when the range is clean.
-- A hook that runs and rejects a commit is a detected bypass. A `commit-msg` or `pre-commit` hook that cannot start (a missing interpreter) or is killed by a signal is not: it fails the run with an error naming the hook and the cause, and no bypass is reported. The pull request title check uses the same rule and has three outcomes, passed, rejected and not checked (no `commit-msg` hook found); [run-ends.md](run-ends.md) says how each is recorded and reported.
+- A hook that runs and rejects a commit is a detected bypass. A `commit-msg` or `pre-commit` hook that cannot start (a missing interpreter) or is killed by a signal is not: it fails the run with an error naming the hook and the cause, and no bypass is reported. The same holds for the tracked `commit-msg` hook below when its setup fails or it exits 127 (command not found). Any other non-zero exit of that hook is a rejection, with its output shown, so a hook that exits 1 because a tool is missing still counts as one.
+- The `commit-msg` hook has three outcomes for a commit message and for the pull request title: passed, rejected and not checked (no hook found); [run-ends.md](run-ends.md) says how each is recorded and reported.
 - It runs on every head whose checks passed, before the head is pushed, reviewed or handed off. A head already verified clean is not re-run.
-- A repository with no executable hooks has nothing to bypass.
+- A repository with no tracked or configured hooks has nothing to bypass.
 
 Verification:
 
 - It re-runs the repository's `commit-msg` hook against each commit message and `pre-commit` against each commit's diff, in a throwaway detached worktree.
 - Hooks come from the starting commit, not from the model's commits.
+- Hook lookup for `commit-msg`: the tracked `.husky/commit-msg`, else the tracked `.githooks/commit-msg`, at the starting commit, whether or not the source checkout configures hooks (husky's generated `_` directory is untracked and `core.hooksPath` may be unset). It runs inside Seatbelt in a checkout of the starting commit with the target's recorded setup applied (`coordinator/start-tree-hook.ts`, over the validation sandbox of [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)). That checkout is set up once per run and serves both the gate and the title check, also when a run resumes after its branch was pushed. A target with no tracked `commit-msg` hook opens no checkout and falls back to the configured hooks directory below; with neither, the message is not checked.
+- `pre-commit` is not replayed from the tracked hook: it runs only from the configured hooks directory.
 - `core.hooksPath` resolves explicitly from the repository's config (else git's default hooks directory). The sandbox can write neither.
 - When the hooks directory is tracked in the tree (for example `.githooks/`), the scripts are read from a checkout of the starting commit.
 - Tracked hook config (`.githooks/`, `.husky/`, `.pre-commit-config.yaml`, `lefthook.*`) is restored to the starting commit's version in each scratch checkout.
