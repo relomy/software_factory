@@ -14,6 +14,11 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  readJson,
+  stringAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 
@@ -83,15 +88,18 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
         `checks@${reviewerHead}`,
       ],
     );
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDir, "reviewer-commit.json"), "utf8"),
     );
-    assert.equal(saved.status, "human-review");
-    assert.equal(saved.currentHead, reviewerHead);
-    assert.deepEqual(saved.writerIdentity, { mode: "none", login: null });
-    assert.equal(saved.report.status, "not-published");
+    assert.equal(valueAt(saved, "status"), "human-review");
+    assert.equal(valueAt(saved, "currentHead"), reviewerHead);
+    assert.deepEqual(valueAt(saved, "writerIdentity"), {
+      mode: "none",
+      login: null,
+    });
+    assert.equal(valueAt(saved, "report", "status"), "not-published");
     assert.match(
-      saved.report.body,
+      stringAt(saved, "report", "body"),
       new RegExp(`Reviewer commit: ${reviewerHead}`),
     );
   }));
@@ -134,10 +142,13 @@ test("an explicit task with --repo reads .factory.json at the task's head, not a
       { createPhaseRunner: runners.createPhaseRunner },
     );
     assert.deepEqual(runners.created, [{ checks: ["at-task-head"] }]);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDir, "explicit.json"), "utf8"),
     );
-    assert.equal(saved.executionConfig.factoryConfigCommit, head);
+    assert.equal(
+      valueAt(saved, "executionConfig", "factoryConfigCommit"),
+      head,
+    );
   }));
 
 test("an explicit task whose head is not in the repository fails with a clear message before any state or runner", () =>
@@ -250,11 +261,11 @@ test("a setup failure in the model sandbox exits 2 as checks-failed, with no mod
       runners.phases.map(({ phase }) => phase),
       ["implementation"],
     );
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDir, "setup-red.json"), "utf8"),
     );
-    assert.equal(saved.status, "checks-failed");
-    assert.equal(saved.setupFailure.commit, head);
+    assert.equal(valueAt(saved, "status"), "checks-failed");
+    assert.equal(valueAt(saved, "setupFailure", "commit"), head);
   }));
 
 test("the fixture runner without --repo loads nothing", () =>
@@ -274,9 +285,12 @@ test("the fixture runner without --repo loads nothing", () =>
       { encoding: "utf8" },
     );
     assert.doesNotMatch(result.stderr, /factory\.json/);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDir, "fixture.json"), "utf8"),
     );
-    assert.deepEqual(saved.executionConfig.checkCommands, []);
-    assert.equal(saved.executionConfig.factoryConfigCommit, null);
+    assert.deepEqual(valueAt(saved, "executionConfig", "checkCommands"), []);
+    assert.equal(
+      valueAt(saved, "executionConfig", "factoryConfigCommit"),
+      null,
+    );
   }));

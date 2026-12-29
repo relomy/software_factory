@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { typedRules } from "./ratchet-new-entries.ts";
 import { seededMessage } from "./ratchet-transfer.ts";
-import { isRecord, readJson } from "./test-support/json-reader.ts";
+import { isRecord, readJson, readRecord } from "./test-support/json-reader.ts";
 import {
   allowance,
   entries,
@@ -34,7 +34,7 @@ function oldMjs(
   repo.git("commit", "-qm", "grandfather old.mjs");
   repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
   const stored = () =>
-    JSON.parse(readFileSync(join(repo.cwd, allowance), "utf8"));
+    readRecord(readFileSync(join(repo.cwd, allowance), "utf8"));
   return { ...repo, base: repo.git("rev-parse", "HEAD"), stored };
 }
 

@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { abandonExecution, contentDigest } from "./abandon.ts";
 import type { AbandonInput } from "./abandon.ts";
 import { executionRun } from "./execution-run.ts";
+import { readRecord } from "../scripts/test-support/json-reader.ts";
 import { runTask } from "./engine.ts";
 import {
   SOURCE,
@@ -116,11 +117,12 @@ export async function crashedRun(
         warn: () => {},
       },
     },
-  ).catch((error) => {
-    if (!/simulated crash/u.test(error?.message)) throw error;
+  ).catch((error: unknown) => {
+    if (!(error instanceof Error && /simulated crash/u.test(error.message)))
+      throw error;
   });
   await writeFile(path, snapshot);
-  return { tracker, runId, path, saved: JSON.parse(snapshot) };
+  return { tracker, runId, path, saved: readRecord(snapshot) };
 }
 
 /** The operator's explicit local abandonment of one saved record, as the `abandon` command records it. */
@@ -131,7 +133,16 @@ export async function abandonSaved(
 ) {
   const path = join(state, `${id}.json`);
   const raw = await readFile(path, "utf8");
-  const record = JSON.parse(raw);
+  const record = readRecord(raw);
+  const { runId } = executionRun(
+    {
+      kind: typeof record.kind === "string" ? record.kind : undefined,
+      runId: record.runId,
+      diagnosticsRunIds: record.diagnosticsRunIds,
+      events: record.events,
+    },
+    id,
+  );
   return abandonExecution({
     stateDirectory: state,
     taskId: id,
@@ -139,9 +150,7 @@ export async function abandonSaved(
     evidence: "operator-notes/2026-11-15",
     attestStopped: true,
     expectedDigest: contentDigest(raw),
-    ...(executionRun(record, id).runId
-      ? { expectedRunId: executionRun(record, id).runId }
-      : {}),
+    ...(runId ? { expectedRunId: runId } : {}),
     ...extra,
   });
 }

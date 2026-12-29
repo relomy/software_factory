@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { readJson, valueAt } from "./test-support/json-reader.ts";
 import {
   runSupervised,
   type SupervisedRun,
@@ -72,8 +73,8 @@ test("supervisor captures a child terminated by signal", async () => {
 
     assert.equal(record.exitCode, null);
     assert.equal(record.signal, "SIGTERM");
-    const persisted = JSON.parse(await readFile(recordPath(record), "utf8"));
-    assert.equal(persisted.signal, "SIGTERM");
+    const persisted = readJson(await readFile(recordPath(record), "utf8"));
+    assert.equal(valueAt(persisted, "signal"), "SIGTERM");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

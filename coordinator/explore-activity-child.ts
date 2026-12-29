@@ -15,6 +15,11 @@ import { report } from "./fixtures/explore.ts";
 import { createFileBarrier } from "./file-barrier.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  arrayAt,
+  readJson,
+  stringsAt,
+} from "../scripts/test-support/json-reader.ts";
 
 const shared = process.env.ACTIVITY_SHARED as string;
 const name = process.env.ACTIVITY_NAME as string;
@@ -28,17 +33,18 @@ const log = (operation: string) =>
 
 const barrier = createFileBarrier({ shared, name, points: barriers });
 
-const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+const readJsonFile = (path: string): unknown =>
+  readJson(readFileSync(path, "utf8"));
 const tracker = {
   async readIssueLabels() {
     log("read");
-    return readJson(labelsPath);
+    return stringsAt(readJsonFile(labelsPath));
   },
   async addIssueLabel({ label }: { label: string }) {
     log("add");
     // Never settles and blocks nothing, so only the synchronization budget ends the add.
     if (process.env.ACTIVITY_STALL_ADD) await new Promise<never>(() => {});
-    const labels = readJson(labelsPath);
+    const labels = stringsAt(readJsonFile(labelsPath));
     if (!labels.includes(label)) labels.push(label);
     writeFileSync(labelsPath, JSON.stringify(labels));
   },
@@ -48,7 +54,7 @@ const tracker = {
     writeFileSync(
       labelsPath,
       JSON.stringify(
-        readJson(labelsPath).filter((item: string) => item !== label),
+        stringsAt(readJsonFile(labelsPath)).filter((item) => item !== label),
       ),
     );
   },
@@ -73,7 +79,7 @@ const deps = {
         };
       },
       async listComments() {
-        return readJson(commentsPath);
+        return arrayAt(readJsonFile(commentsPath));
       },
       async lockConversation() {
         return "locked";
@@ -81,7 +87,7 @@ const deps = {
       async createComment(_issue: number, body: string) {
         await barrier("early-save");
         log("comment");
-        const comments = readJson(commentsPath);
+        const comments = arrayAt(readJsonFile(commentsPath));
         const comment = { id: 100 + comments.length, body };
         writeFileSync(commentsPath, JSON.stringify([...comments, comment]));
         return comment;

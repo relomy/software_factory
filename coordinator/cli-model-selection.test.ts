@@ -11,6 +11,7 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 import type { PhaseContext, RunnerArguments } from "./cli-config-fixtures.ts";
+import { readJson, valueAt } from "../scripts/test-support/json-reader.ts";
 
 test("model commands reject unknown providers, omitted models and fixture providers without invocation", () =>
   withRoot(async ({ root, repository, stateDir }) => {
@@ -126,11 +127,11 @@ for (const provider of ["codex", "claude"])
             return {
               async run(phase: string, context: PhaseContext) {
                 assert.equal(phase, "implementation");
-                const saved = JSON.parse(
+                const saved = readJson(
                   await readFile(join(stateDir, "selection.json"), "utf8"),
                 );
                 assert.deepEqual(
-                  saved.executionConfig.modelSelection,
+                  valueAt(saved, "executionConfig", "modelSelection"),
                   selection,
                 );
                 assert.equal(
@@ -184,10 +185,13 @@ for (const provider of ["codex", "claude"])
         );
         assert.equal(code, 3);
         assert.deepEqual(phases, ["checks", "review"]);
-        const saved = JSON.parse(
+        const saved = readJson(
           await readFile(join(stateDir, "review-7.json"), "utf8"),
         );
-        assert.deepEqual(saved.executionConfig.modelSelection, selection);
+        assert.deepEqual(
+          valueAt(saved, "executionConfig", "modelSelection"),
+          selection,
+        );
       },
       { baseConfig: factoryJson({ checks: ["base-check"] }) },
     ));

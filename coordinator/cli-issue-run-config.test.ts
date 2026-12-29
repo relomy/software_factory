@@ -16,6 +16,11 @@ import {
 } from "./cli-config-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { UntrustedAuthorError } from "./trusted-text.ts";
+import {
+  readJson,
+  recordAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 
 test("an issue fetch failure precedes writer and runner creation and leaves no state", () =>
@@ -136,13 +141,15 @@ test("an issue run fetches once, keeps discussion inert, and uses an in-memory t
       ["!echo must stay text"],
     );
     assert.equal(await exists(join(stateDir, "requests")), false);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(
         join(stateDir, "github-owner-repo-name-issue-7-dry.json"),
         "utf8",
       ),
     );
-    assert.deepEqual(saved.request.comments, ["!echo must stay text"]);
+    assert.deepEqual(valueAt(saved, "request", "comments"), [
+      "!echo must stay text",
+    ]);
   }));
 
 test("--no-writers reads the issue through the session's runner and makes no write call", () =>
@@ -558,10 +565,11 @@ test("a direct run takes its commands from main's .factory.json and records them
     );
     assert.equal(code, 0);
     assert.deepEqual(runners.created, [{ checks: config.checks }]);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDir, "direct.json"), "utf8"),
     );
-    assert.deepEqual(saved.executionConfig.checkCommands, config.checks);
-    assert.deepEqual(saved.executionConfig.setupCommands, config.setup);
-    assert.equal(saved.executionConfig.factoryConfigCommit, mainTip);
+    const savedConfig = recordAt(saved, "executionConfig");
+    assert.deepEqual(savedConfig.checkCommands, config.checks);
+    assert.deepEqual(savedConfig.setupCommands, config.setup);
+    assert.equal(savedConfig.factoryConfigCommit, mainTip);
   }));

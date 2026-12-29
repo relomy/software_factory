@@ -8,6 +8,14 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  arrayAt,
+  readJson,
+  readJsonLines,
+  recordAt,
+  stringAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
+import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
@@ -62,21 +70,27 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       { encoding: "utf8", cwd: repository },
     );
     assert.notEqual(result.status, 0);
-    const output = JSON.parse(
+    const output = readJson(
       result.stdout.slice(0, result.stdout.indexOf("\n}") + 2),
     );
-    assert.equal(output.status, "failed");
-    assert.equal(output.phase, "implementation");
-    assert.match(output.error, /Fixture has no implementation outcome/);
-    assert.equal(output.evidence.length, 1);
-    assert.deepEqual(output.writerIdentity, { mode: "none", login: null });
+    assert.equal(valueAt(output, "status"), "failed");
+    assert.equal(valueAt(output, "phase"), "implementation");
+    assert.match(
+      stringAt(output, "error"),
+      /Fixture has no implementation outcome/,
+    );
+    assert.equal(arrayAt(output, "evidence").length, 1);
+    assert.deepEqual(valueAt(output, "writerIdentity"), {
+      mode: "none",
+      login: null,
+    });
     assert.match(result.stdout, /Writer identity: none/);
     assert.match(result.stderr, /Fixture has no implementation outcome/);
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(root, "state", "cli-fail.json"), "utf8"),
     );
-    assert.equal(saved.writerIdentity.mode, "none");
-    assert.equal(saved.report.status, "not-published");
+    assert.equal(valueAt(saved, "writerIdentity", "mode"), "none");
+    assert.equal(valueAt(saved, "report", "status"), "not-published");
     const diagnosticsDirectory = join(
       stateDirectory,
       "diagnostics",
@@ -86,15 +100,12 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
       diagnosticsDirectory,
       "coordinator-lifecycle.jsonl",
     );
-    const lifecycle = (await readFile(lifecyclePath, "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
+    const lifecycle = readJsonLines(await readFile(lifecyclePath, "utf8"));
     assert.deepEqual(
-      lifecycle.map(({ event }) => event),
+      lifecycle.map((entry) => valueAt(entry, "event")),
       ["run-started", "run-error", "run-ended", "process-exit"],
     );
-    const started = lifecycle[0];
+    const started = recordAt(lifecycle, 0);
     const coordinatorCheckout = fileURLToPath(new URL("..", import.meta.url));
     const coordinatorHead = git(coordinatorCheckout, "rev-parse", "HEAD");
     assert.notEqual(git(repository, "rev-parse", "HEAD"), coordinatorHead);
@@ -106,9 +117,14 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
         false,
       );
     }
-    assert.equal(new Set(lifecycle.map(({ runId }) => runId)).size, 1);
-    assert.equal(lifecycle.at(-1).exitCode, result.status);
-    assert.deepEqual(saved.diagnosticsRunIds, [lifecycle[0].runId]);
+    assert.equal(
+      new Set(lifecycle.map((entry) => valueAt(entry, "runId"))).size,
+      1,
+    );
+    assert.equal(valueAt(lifecycle, -1, "exitCode"), result.status);
+    assert.deepEqual(valueAt(saved, "diagnosticsRunIds"), [
+      valueAt(lifecycle, 0, "runId"),
+    ]);
     assert.equal((await stat(diagnosticsDirectory)).mode & 0o777, 0o700);
     assert.equal((await stat(lifecyclePath)).mode & 0o777, 0o600);
   } finally {

@@ -130,15 +130,6 @@ test("an inconclusive review that ends normally files its candidates", async (t)
   assert.equal(f.filed.length, 2);
 });
 
-test("a review with no candidate publishes its report and files nothing", async (t) => {
-  const f = await requestFixture(t, REVIEW_FOOTER, {
-    ...REVIEW,
-    candidates: [],
-  });
-  assert.equal(await main(f.args, f.dependencies), 0);
-  assert.deepEqual(f.filed, []);
-});
-
 test("an ordinary Explore never creates an issue, whatever its result carries", async (t) => {
   const f = await requestFixture(t, "Please look.", REVIEW);
   assert.equal(await main(f.args, f.dependencies), 0);

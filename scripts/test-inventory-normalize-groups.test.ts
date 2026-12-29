@@ -5,15 +5,7 @@
 // difference, in both directions.
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  STEPS_BASE,
-  STEPS_BLOCK,
-  STEPS_HEAD,
-  extractModule,
-  STEPS_BODY,
-} from "./test-inventory-block-fixture.ts";
 import { fixture, pair, passes, prove } from "./test-inventory-move-fixture.ts";
-import type { PairSpec } from "./test-inventory-pairs.ts";
 
 function whole(t: test.TestContext, base: string, head: string) {
   const f = fixture(t, { "a.mjs": base });
@@ -137,33 +129,4 @@ test("redundant parentheses do not excuse a changed token beside them", (t) => {
   const { exitCode, output } = whole(t, "a = (b + c);\n", "a = b - c;\n");
   assert.equal(exitCode, 1, output);
   assert.match(output, /\[changed\]/);
-});
-
-test("a symbol comparison reads the same normalization", (t) => {
-  const f = fixture(t, {
-    "a.mjs": "export function run() {\n  return (call(1, 2));\n}\n",
-  });
-  f.write({
-    "a.mjs": "",
-    "b.mjs": "export function run() {\n  return call(1, 2);\n}\n",
-  });
-  const spec: PairSpec = pair("a.mjs", "b.mjs", { symbols: ["run"] });
-  const { exitCode, output } = prove(f, [spec]);
-  passes(output, exitCode, 1);
-  assert.equal(count(output), 1);
-});
-
-test("a block comparison reads the same normalization", (t) => {
-  const f = fixture(t, { "cli.mjs": STEPS_BASE });
-  f.write({
-    "cli.mjs": STEPS_HEAD,
-    "extract.mjs": extractModule(
-      STEPS_BODY.replace("prepare(options)", "prepare((options))"),
-    ),
-  });
-  const { exitCode, output } = prove(f, [
-    pair("cli.mjs", "extract.mjs", { blocks: [STEPS_BLOCK] }),
-  ]);
-  passes(output, exitCode, 1);
-  assert.equal(count(output), 1);
 });

@@ -17,10 +17,6 @@
   "coordinator/activity-cli.test.ts": {
     "typescript(consistent-type-assertions)": 1
   },
-  "coordinator/activity-entry-processes.test.ts": {
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-member-access)": 2
-  },
   "coordinator/activity-fixtures.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
@@ -38,11 +34,6 @@
   },
   "coordinator/activity-records.test.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/activity-repair-fixtures.ts": {
-    "typescript(no-unsafe-argument)": 3,
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/activity-target.test.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -224,12 +215,7 @@
   },
   "coordinator/cli-independent-retry.test.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 7,
-    "typescript(no-unsafe-assignment)": 7,
-    "typescript(no-unsafe-call)": 2,
-    "typescript(no-unsafe-member-access)": 18,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/cli-independent-task-fixtures.ts": {
     "typescript(no-unsafe-return)": 1
@@ -239,14 +225,10 @@
   },
   "coordinator/cli-issue-run-config.test.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 4
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/cli-model-selection.test.ts": {
-    "typescript(consistent-type-assertions)": 1,
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 2
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/cli-options.ts": {
     "typescript(consistent-type-assertions)": 1,
@@ -255,12 +237,6 @@
   "coordinator/cli-output-ended-notes.test.ts": {
     "typescript(consistent-type-assertions)": 1,
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/cli-output-process.test.ts": {
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 10,
-    "typescript(no-unsafe-return)": 3
   },
   "coordinator/cli-output-saved-commit.test.ts": {
     "typescript(consistent-type-assertions)": 1,
@@ -284,23 +260,13 @@
     "typescript(no-non-null-assertion)": 1
   },
   "coordinator/cli-resume-checks.test.ts": {
-    "typescript(consistent-type-assertions)": 1,
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 9,
-    "typescript(no-unsafe-member-access)": 24
+    "typescript(consistent-type-assertions)": 1
   },
   "coordinator/cli-review-pr-config.test.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 6,
-    "typescript(no-unsafe-member-access)": 8
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/cli-setup-git-failure.test.ts": {
     "typescript(consistent-type-assertions)": 1
-  },
-  "coordinator/cli-task-head-config.test.ts": {
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 4,
-    "typescript(no-unsafe-member-access)": 10
   },
   "coordinator/cli.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -337,10 +303,7 @@
     "typescript(consistent-type-assertions)": 1
   },
   "coordinator/engine-failure-evidence.test.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 4,
-    "typescript(no-unsafe-assignment)": 7,
-    "typescript(no-unsafe-member-access)": 14
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/engine-model-commands.test.ts": {
     "typescript(consistent-type-assertions)": 1,
@@ -371,10 +334,7 @@
   },
   "coordinator/explore-activity-child.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-unsafe-assignment)": 4,
-    "typescript(no-unsafe-call)": 3,
-    "typescript(no-unsafe-member-access)": 5,
-    "typescript(no-unsafe-return)": 3
+    "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/explore-activity-decision.test.ts": {
     "typescript(consistent-type-assertions)": 1,
@@ -1427,12 +1387,7 @@
     "typescript(no-non-null-assertion)": 1
   },
   "coordinator/status-abandon-suggestion.test.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 5,
-    "typescript(no-unsafe-assignment)": 8,
-    "typescript(no-unsafe-call)": 7,
-    "typescript(no-unsafe-member-access)": 30,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/status-inspection.ts": {
     "eslint(complexity)": 1,
@@ -1446,13 +1401,6 @@
   },
   "coordinator/status-ownership.ts": {
     "typescript(no-non-null-assertion)": 1
-  },
-  "coordinator/status.test.ts": {
-    "typescript(consistent-type-assertions)": 1,
-    "typescript(no-unsafe-argument)": 1,
-    "typescript(no-unsafe-assignment)": 4,
-    "typescript(no-unsafe-call)": 5,
-    "typescript(no-unsafe-member-access)": 28
   },
   "coordinator/status.ts": {
     "eslint(complexity)": 1,
@@ -1645,8 +1593,7 @@
   },
   "scripts/coordinator-supervisor.test.ts": {
     "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-member-access)": 3,
+    "typescript(no-unsafe-member-access)": 2,
     "typescript(no-unsafe-return)": 4
   },
   "scripts/coordinator-supervisor.ts": {
@@ -1822,10 +1769,7 @@
     "typescript(consistent-type-assertions)": 1
   },
   "scripts/ratchet-transfer.test.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-member-access)": 4,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/ratchet-typescript.test.ts": {
     "typescript(no-unsafe-member-access)": 2
