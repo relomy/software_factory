@@ -1,4 +1,4 @@
-import { statfs } from "node:fs/promises";
+import { lstat, statfs, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { defaultStateDirectory } from "./state-directory.ts";
 import { errorMessageText, oneLine } from "./error-output.ts";
@@ -26,21 +26,16 @@ import {
 } from "./prune-records.ts";
 import type { Records, SavedRecord } from "./prune-records.ts";
 import { selectRun } from "./prune/select-run.ts";
-import {
-  CHECKOUT_SKIPPED,
-  checkoutSummary,
-  missingCheckout,
-  planCheckouts,
-  pruneCheckouts,
-} from "./prune/checkout-removal.ts";
-import type { CheckoutPlan } from "./prune/checkout-removal.ts";
-import { pathExists } from "./prune/checkout.ts";
+import { cleanCheckouts, planCheckouts } from "./prune/checkout-cleaning.ts";
+import type { CheckoutPlan } from "./prune/checkout-cleaning.ts";
 import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
 import {
+  DEFAULT_GIT_TIMEOUT_MS,
   DEPENDENCY_NAMES,
   holdReasonText,
   holdRemedies,
   realpathIfPresent,
+  setGitTimeLimit,
 } from "./prune/run-git.ts";
 import type { Hold } from "./prune/run-git.ts";
 import {
@@ -52,8 +47,9 @@ export { DEPENDENCY_NAMES };
 
 // Why a run with no dependency directory or cache to remove is skipped.
 const NOTHING_TO_REMOVE = "nothing to remove";
+
 export const PRUNE_USAGE =
-  "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run] [--remove-checkouts] [--wait <seconds>]";
+  "Usage: node coordinator/cli.ts prune [--state-dir <path>] [--dry-run] [--clean-checkouts] [--wait <seconds>]";
 
 /** The free space of a filesystem, as `fs.statfs` reports it. */
 interface FreeSpace {
@@ -64,8 +60,12 @@ interface FreeSpace {
 export interface PruneDependencies {
   stateDirectory?: string;
   dryRun?: boolean;
-  /** Also remove the checkout (`repository/`) of a successful run past the cutoff that holds no work; off by default. */
-  removeCheckouts?: boolean;
+  /** Also delete, from the checkout of a successful run past the cutoff, what its `.git` already holds; off by default. */
+  cleanCheckouts?: boolean;
+  /** How long one git call may take; tests inject a short one. */
+  gitTimeoutMs?: number;
+  /** Deletes one tracked file of a cleaned checkout; tests inject a failing one. */
+  removeFile?: (path: string) => Promise<void>;
   /** How long to wait for a lease that is held before refusing, in seconds; none by default. */
   waitSeconds?: number;
   /** How often to look again while waiting, in milliseconds; tests inject a short one. */
@@ -84,10 +84,8 @@ interface RunPlan {
   directory: string;
   /** The records naming the run directory. */
   saved?: SavedRecord[];
-  /** Present with `--remove-checkouts`, for a recorded run in a prune run. */
+  /** Present with `--clean-checkouts`, for a recorded run in a prune run. */
   checkout?: CheckoutPlan;
-  /** The checkout is gone or being removed, so nothing of the run is left to hold anything back. */
-  gone?: boolean;
   skipped?: string;
   /** Why the run's dependency output is kept and what releases it; a run held by its task's cache gets the holder's. */
   holdReasons?: Hold[];
@@ -112,6 +110,17 @@ interface RunPlan {
 // Every path of a plan that is removed: dependency directories and the cache, then temp folders.
 const removable = (plan: RunPlan) => [...plan.paths, ...plan.temporary];
 
+// Whether `lstat` finds the path itself, a symlink included and never followed. Only a missing path is false; any other
+// failure (EACCES, ELOOP) is a real error, so a path git or the filesystem hides is never taken for absent.
+const exists = (path: string) =>
+  lstat(path).then(
+    () => true,
+    (error: unknown) => {
+      if (isMissing(error, { notADirectory: true })) return false;
+      throw error;
+    },
+  );
+
 const bytesText = (bytes: number) => `${bytes} bytes`;
 const freeBytes = (space: FreeSpace) =>
   Number(space.bavail) * Number(space.bsize);
@@ -119,7 +128,9 @@ const freeBytes = (space: FreeSpace) =>
 async function pruneRuns({
   stateDirectory = defaultStateDirectory(),
   dryRun = false,
-  removeCheckouts = false,
+  cleanCheckouts: clean = false,
+  gitTimeoutMs = DEFAULT_GIT_TIMEOUT_MS,
+  removeFile = unlink,
   waitSeconds = 0,
   waitPollMs = LEASE_POLL_MS,
   now = () => new Date(),
@@ -153,6 +164,7 @@ async function pruneRuns({
     controller.abort(new Error("Prune interrupted by SIGTERM"));
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
+  setGitTimeLimit(gitTimeoutMs);
   try {
     return await pruneLocked(
       directory,
@@ -163,7 +175,7 @@ async function pruneRuns({
       stderr,
       controller.signal,
       now().getTime(),
-      removeCheckouts,
+      clean ? { removeFile } : undefined,
     );
   } finally {
     process.off("SIGINT", onInterrupt);
@@ -185,14 +197,12 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
   for (const task of owners.keys()) {
     const cache = join(cacheRoot, task);
     // oxlint-disable-next-line eslint/no-await-in-loop -- Look at one cache directory at a time.
-    if (await pathExists(cache)) caches.set(task, cache);
+    if (await exists(cache)) caches.set(task, cache);
   }
   for (let changed = true; changed;) {
     changed = false;
     for (const [task, runs] of owners) {
-      const skipped = runs.find(
-        (plan) => plan.skipped && !plan.retired && !plan.gone,
-      );
+      const skipped = runs.find((plan) => plan.skipped && !plan.retired);
       if (!skipped || !caches.has(task)) continue;
       for (const plan of runs)
         if (!plan.skipped) {
@@ -227,7 +237,6 @@ async function planRecordedRuns(
   runtime: string,
   records: Records,
   now?: number,
-  removeCheckouts = false,
 ) {
   const byDirectory = new Map<
     string,
@@ -257,15 +266,8 @@ async function planRecordedRuns(
       cacheRuns: new Map(),
     };
     byRecord.push(plan);
-    // Only `--remove-checkouts` treats a missing checkout as removed; without it the run is judged as before.
-    const missing = removeCheckouts
-      ? // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-        await missingCheckout(run, saved, now)
-      : undefined;
-    plan.gone = missing !== undefined;
-    if (missing) plan.skipped = CHECKOUT_SKIPPED[missing];
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-    plan.skipped ??= await selectRun(runtimeReal, run, saved, plan, now);
+    plan.skipped = await selectRun(runtimeReal, run, saved, plan, now);
     if (now !== undefined) {
       plan.unsuccessful = endedUnsuccessfully(saved);
       // oxlint-disable-next-line eslint/no-await-in-loop -- One run at a time.
@@ -307,20 +309,10 @@ async function planTemporary(
   }
 }
 
-async function planRuns(
-  directory: string,
-  records: Records,
-  now: number,
-  removeCheckouts: boolean,
-) {
+async function planRuns(directory: string, records: Records, now: number) {
   const runtime = join(directory, "runtime");
   const cacheRoot = join(directory, "cache");
-  const { byRecord, named } = await planRecordedRuns(
-    runtime,
-    records,
-    now,
-    removeCheckouts,
-  );
+  const { byRecord, named } = await planRecordedRuns(runtime, records, now);
   const found = await Promise.all(
     (await listNames(runtime)).map(async (name) => ({
       name,
@@ -345,9 +337,7 @@ async function planRuns(
   const prunedTasks = tasksToPrune(
     byRecord.map((plan) => ({
       tasks: plan.tasks,
-      skipped:
-        (plan.gone ? undefined : plan.skipped) ??
-        (plan.unsuccessful ? "unsuccessful" : undefined),
+      skipped: plan.skipped ?? (plan.unsuccessful ? "unsuccessful" : undefined),
     })),
   );
   for (const plan of byRecord)
@@ -465,17 +455,10 @@ async function pruneLocked(
   stderr: (line: string) => void,
   signal: AbortSignal,
   now: number,
-  removeCheckouts: boolean,
+  cleaning: { removeFile: (path: string) => Promise<void> } | undefined,
 ) {
   const records = await loadRecords(directory);
-  const { plans, prunedTasks } = await planRuns(
-    directory,
-    records,
-    now,
-    removeCheckouts,
-  );
-  if (removeCheckouts)
-    await planCheckouts(plans, join(directory, "runtime"), now);
+  const { plans, prunedTasks } = await planRuns(directory, records, now);
   const seen = new Set<string>();
   let estimate = 0;
   for (const plan of plans)
@@ -484,6 +467,9 @@ async function pruneLocked(
       // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
       estimate += await allocatedBytes(path, seen);
     }
+  const runtime = join(directory, "runtime");
+  if (cleaning)
+    estimate += await planCheckouts(plans, runtime, records, now, seen);
   const counts = { pruned: 0, skipped: 0, partly: 0 };
   // Run directories where a removal failed or was cut off: their task's cache stays with their dependency directories.
   const failedRuns = new Set<string>();
@@ -523,8 +509,16 @@ async function pruneLocked(
     for (const path of removable(plan)) stdout(`  ${path}`);
     for (const failure of failures) stdout(`  failed: ${failure}`);
   }
-  const checkouts = removeCheckouts
-    ? await pruneCheckouts(plans, { dryRun, remove, stdout, signal })
+  const checkouts = cleaning
+    ? await cleanCheckouts(plans, dryRun, {
+        ...cleaning,
+        remove,
+        reload: () => loadRecords(directory),
+        runtime,
+        now,
+        signal,
+        stdout,
+      })
     : undefined;
   counts.partly += await pruneInputs(directory, records, prunedTasks, {
     dryRun,
@@ -539,7 +533,7 @@ async function pruneLocked(
   );
   if (dryRun)
     stdout(
-      `would free about ${bytesText(estimate)} (allocated bytes of the dependency directories and cache, approximate: shared APFS extents cannot be seen from userspace, and a directory that cannot be read adds nothing)`,
+      `would free about ${bytesText(estimate)} (allocated bytes of the dependency directories${checkouts ? ", cache and checkout files" : " and cache"}, approximate: shared APFS extents cannot be seen from userspace, and a directory that cannot be read adds nothing)`,
     );
   else {
     const freed = freeBytes(await readFreeSpace(directory)) - before;
@@ -547,7 +541,7 @@ async function pruneLocked(
       `freed ${bytesText(freed)} (measured: filesystem free space before and after, may include other writers); dry-run estimate ${estimate} bytes`,
     );
   }
-  if (checkouts) stdout(checkoutSummary(checkouts, dryRun));
+  if (checkouts) stdout(checkouts.summary);
   return counts.partly > 0 || (checkouts?.failed ?? 0) > 0 || interrupted()
     ? 1
     : 0;
@@ -565,10 +559,10 @@ export async function runPruneCommand(
     if (arg === "--dry-run" && options.dryRun === undefined)
       options.dryRun = true;
     else if (
-      arg === "--remove-checkouts" &&
-      options.removeCheckouts === undefined
+      arg === "--clean-checkouts" &&
+      options.cleanCheckouts === undefined
     )
-      options.removeCheckouts = true;
+      options.cleanCheckouts = true;
     else if (
       arg === "--wait" &&
       options.waitSeconds === undefined &&

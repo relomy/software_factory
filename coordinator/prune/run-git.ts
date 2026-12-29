@@ -1,10 +1,12 @@
 // What `prune` asks git about a run repository: its worktrees, whether they are clean, and which dependency directories
 // in them git ignores with nothing tracked beneath, no repository inside, every directory inside them listable, and a
-// parent the owner can change. Private to `prune.ts`; it reads git and the disk and removes nothing.
-import { access, constants, readdir, realpath } from "node:fs/promises";
+// parent the owner can change. Private to `prune.ts`; it reads git and the disk and removes nothing. Every git call of
+// prune goes through here: nothing the repository configures is run, and a call has a time limit.
+import { execFileSync } from "node:child_process";
+import { access, constants, lstat, readdir, realpath } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { createHostGit, hostGit } from "../host-git.ts";
+import { gitChildEnv } from "../git-env.ts";
 import { isMissing } from "../missing-file.ts";
 import { contains } from "../prune-storage.ts";
 
@@ -22,28 +24,52 @@ export const DEPENDENCY_NAMES = new Set([
 // selecting a run (a filesystem error, a bug) is not that, and is reported as an error rather than as a dirty run.
 export class NotCleanError extends Error {}
 
-// Host git through the shared `hostGit` machinery, without optional locks and without the fsmonitor, so reading a
-// run repository's status changes nothing in it. Git's own exit code is data here (`check-ignore` exits 1 for "not
-// ignored"); a failure to run git at all throws.
-export const git = (cwd: string, ...args: string[]) =>
-  runGit(hostGit, cwd, args);
+/** How long one git call may take before it is killed and fails, keeping what it was asked about. */
+export const DEFAULT_GIT_TIMEOUT_MS = 5 * 60_000;
+let timeLimit = DEFAULT_GIT_TIMEOUT_MS;
+export function setGitTimeLimit(milliseconds: number) {
+  timeLimit = milliseconds;
+}
 
-// The same, for a listing that can pass the default output buffer (every ignored file of a checkout with its dependency
-// folders): a listing that still does not fit fails like any other git failure, which keeps the checkout.
-const LISTING_BUFFER = 1024 * 1024 * 1024;
-const hostGitListing = createHostGit({ maxBuffer: LISTING_BUFFER });
-export const gitListing = (cwd: string, ...args: string[]) =>
-  runGit(hostGitListing, cwd, args);
+// Room for the listing of every file of a checkout; a listing that still does not fit fails like any other git failure.
+const OUTPUT_LIMIT = 1024 * 1024 * 1024;
 
-async function runGit(run: typeof hostGit, cwd: string, args: string[]) {
-  try {
-    const stdout = run(
+/**
+ * Git's stdout as bytes, without optional locks, the fsmonitor or a lazy fetch from a remote, so reading a run
+ * repository changes nothing in it and runs nothing it names. A non-zero exit or the time limit throws.
+ */
+export function readGit(
+  cwd: string,
+  args: string[],
+  { input, env }: { input?: string; env?: Record<string, string> } = {},
+) {
+  return execFileSync(
+    "git",
+    ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
+    {
       cwd,
-      "--no-optional-locks",
-      "-c",
-      "core.fsmonitor=false",
-      ...args,
-    );
+      env: { ...gitChildEnv(), GIT_NO_LAZY_FETCH: "1", ...env },
+      ...(input === undefined ? {} : { input }),
+      maxBuffer: OUTPUT_LIMIT,
+      timeout: timeLimit,
+      killSignal: "SIGKILL",
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+}
+
+// Git's own exit code is data here (`check-ignore` exits 1 for "not ignored"); a failure to run git at all, or a call
+// past the time limit, throws. The output is not trimmed: a `-z` listing may start or end with a name's own blanks.
+export async function git(
+  cwd: string,
+  ...args: string[]
+): Promise<{ code: number; stdout: string }> {
+  return gitWith(cwd, args);
+}
+
+function gitWith(cwd: string, args: string[], env?: Record<string, string>) {
+  try {
+    const stdout = readGit(cwd, args, { env }).toString("utf8");
     return { code: 0, stdout };
   } catch (error) {
     if (
@@ -54,40 +80,72 @@ async function runGit(run: typeof hostGit, cwd: string, args: string[]) {
       return {
         code: error.status,
         stdout:
-          "stdout" in error && typeof error.stdout === "string"
-            ? error.stdout
+          "stdout" in error && Buffer.isBuffer(error.stdout)
+            ? error.stdout.toString("utf8")
             : "",
       };
     throw error;
   }
 }
 
-// `git status` reads a file whose stat differs from the index through the clean filter the repository configures, which
-// runs a command the checkout names. Each configured filter is given an empty command (git applies none) and made not
-// required, so reading the checkout runs nothing it configures. A file a filter would change then reads as changed, which
-// keeps the checkout.
-export async function gitWithoutFilters(cwd: string, ...args: string[]) {
+// The filter names `directory` and every submodule below it configure: `git status` reads a submodule with its own.
+async function filterNames(
+  directory: string,
+  names: Set<string>,
+): Promise<number> {
   const configured = await git(
-    cwd,
+    directory,
     "config",
+    "-z",
     "--name-only",
     "--get-regexp",
     "^filter\\.",
   );
   // Exit code 1 is "no such key": no filter is configured.
-  if (configured.code > 1) return configured;
-  const names = new Set<string>();
-  for (const key of configured.stdout.split("\n")) {
-    const name = /^filter\.(.+)\.[^.]+$/u.exec(key)?.[1];
-    if (name) names.add(name);
+  if (configured.code > 1) return configured.code;
+  for (const key of configured.stdout.split("\0")) {
+    const name = /^filter\.(.*)\.[^.]+$/su.exec(key)?.[1];
+    if (name !== undefined) names.add(name);
   }
-  const overrides = [...names].flatMap((name) =>
-    ["clean", "smudge", "process"]
-      .map((kind) => `filter.${name}.${kind}=`)
-      .concat(`filter.${name}.required=false`)
-      .flatMap((setting) => ["-c", setting]),
-  );
-  return git(cwd, ...overrides, ...args);
+  const staged = await git(directory, "ls-files", "-s", "-z");
+  if (staged.code !== 0) return staged.code;
+  for (const entry of staged.stdout.split("\0")) {
+    if (!entry.startsWith("160000 ")) continue;
+    const submodule = join(directory, entry.slice(entry.indexOf("\t") + 1));
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One submodule at a time.
+    const present = await lstat(join(submodule, ".git")).catch(() => undefined);
+    if (!present) continue;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One submodule at a time.
+    const failed = await filterNames(submodule, names);
+    if (failed !== 0) return failed;
+  }
+  return 0;
+}
+
+// `git status` reads a file whose stat differs from the index through the clean filter the repository configures, which
+// runs a command the checkout names. Each configured filter is given an empty command (git applies none) and made not
+// required, so reading the checkout runs nothing it configures. A file a filter would change then reads as changed, which
+// keeps the checkout. The overrides go through `GIT_CONFIG_KEY_n`: in `-c <key>=<value>` a filter name holding `=`
+// ends the key early, and the override would miss it.
+export async function gitWithoutFilters(cwd: string, ...args: string[]) {
+  const names = new Set<string>();
+  const failed = await filterNames(cwd, names);
+  if (failed !== 0) return { code: failed, stdout: "" };
+  const settings = [...names].flatMap((name) => [
+    [`filter.${name}.clean`, ""],
+    [`filter.${name}.smudge`, ""],
+    [`filter.${name}.process`, ""],
+    [`filter.${name}.required`, "false"],
+  ]);
+  const inherited = Number(process.env.GIT_CONFIG_COUNT ?? 0);
+  const env: Record<string, string> = {
+    GIT_CONFIG_COUNT: String(inherited + settings.length),
+  };
+  for (const [index, [key = "", value = ""]] of settings.entries()) {
+    env[`GIT_CONFIG_KEY_${inherited + index}`] = key;
+    env[`GIT_CONFIG_VALUE_${inherited + index}`] = value;
+  }
+  return gitWith(cwd, args, env);
 }
 
 // The real path, or undefined when the path is missing; any other failure (EACCES, ELOOP) is a real error.
@@ -162,7 +220,7 @@ export async function assertClean(
 // A listed name is removable only when git ignores it and tracks nothing beneath it. The path is given to git as a
 // literal: `./` keeps a name like `:(top)q` from being read as pathspec magic by `check-ignore`, which has no literal
 // mode, and `ls-files` is told so by its magic.
-async function removableByGit(root: string, subpath: string) {
+export async function removableByGit(root: string, subpath: string) {
   const ignored = await git(root, "check-ignore", "-q", "--", `./${subpath}`);
   if (ignored.code === 1) return false;
   if (ignored.code !== 0) throw new NotCleanError("git check-ignore failed");
@@ -206,7 +264,7 @@ export const isGitEntry = (name: string) => name.toLowerCase() === ".git";
 
 // Why the tree may hold a repository: a `.git` entry anywhere in it, links not followed, or a directory in it that
 // cannot be listed, returned as `unlisted`. Undefined when it holds none.
-async function repositoryHold(
+export async function repositoryHold(
   directory: string,
 ): Promise<{ unlisted?: string } | undefined> {
   const entries = await listable(directory);

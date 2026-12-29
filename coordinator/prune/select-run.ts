@@ -1,6 +1,7 @@
 // Which dependency directories of one run directory `prune` removes, and why a run is skipped. Private to `prune.ts`.
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { isCleanedCheckout } from "../cleaned-checkout.ts";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
 import { dependencySkipReason, endedUnsuccessfully } from "../prune-records.ts";
@@ -46,11 +47,15 @@ export async function selectRun(
     const roots = await worktreeRoots(runReal, repository);
     // An unsuccessful run's uncommitted work and moved task ref do not skip it: only ignored paths with nothing tracked
     // beneath go (`removableByGit`), so modified and untracked files stay.
+    // A cleaned checkout's missing files read as deletions, which are not work; its other worktrees are still judged.
+    const judged = isCleanedCheckout(repository)
+      ? roots.filter((root) => root !== repository)
+      : roots;
     if (!endedUnsuccessfully(saved))
       for (const { record: other } of saved)
         // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
         await assertClean(
-          roots,
+          judged,
           repository,
           other.runRepository?.taskRef,
           other.runRepository?.currentHead,

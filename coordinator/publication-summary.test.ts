@@ -238,14 +238,3 @@ test("a run that ended at its task branch reservation is summarized as stopped t
   });
   assert.equal(stoppedAt, "branch-reservation");
 });
-
-test("a run repository removed by prune is reported as no longer existing", async (t) => {
-  const { state } = await publishedRun(t);
-  const repositoryPath = state.runRepository?.repositoryPath;
-  assert.ok(repositoryPath);
-  await rm(repositoryPath, { recursive: true });
-  assert.match(
-    retainedPublicationCommit(state),
-    /^unavailable for recovery: the run repository no longer exists/u,
-  );
-});

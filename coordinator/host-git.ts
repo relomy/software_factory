@@ -12,12 +12,7 @@ const QUIET_STDIO: StdioOptions = ["ignore", "pipe", "pipe"];
 // child's stderr to this process; the default captures it quietly.
 export function createHostGit({
   stderr = "capture",
-  maxBuffer,
-}: {
-  stderr?: "capture" | "passthrough";
-  /** The most stdout bytes held; Node's default (1 MiB) when absent. */
-  maxBuffer?: number;
-} = {}) {
+}: { stderr?: "capture" | "passthrough" } = {}) {
   const stdio = stderr === "passthrough" ? undefined : QUIET_STDIO;
   return function hostGit(cwd: string, ...args: string[]) {
     return execFileSync("git", args, {
@@ -25,7 +20,6 @@ export function createHostGit({
       encoding: "utf8",
       env: gitChildEnv(),
       stdio,
-      ...(maxBuffer === undefined ? {} : { maxBuffer }),
     }).trim();
   };
 }

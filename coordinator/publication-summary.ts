@@ -1,6 +1,6 @@
 // The Actions summary facts for a stopped or finished publication: where it stopped, whether its commit is recoverable, and what to do next.
-import { existsSync } from "node:fs";
 import { hostGit } from "./host-git.ts";
+import { CLEANED_REFUSAL, isCleanedCheckout } from "./cleaned-checkout.ts";
 import {
   publicationIntent,
   publicationRecoveryProblem,
@@ -41,8 +41,8 @@ export function retainedPublicationCommit(state: PublicationState) {
     return "available";
   } catch {
     const path = state.runRepository?.repositoryPath;
-    return typeof path === "string" && !existsSync(path)
-      ? "unavailable for recovery: the run repository no longer exists (removed by `prune --remove-checkouts`)"
+    return typeof path === "string" && isCleanedCheckout(path)
+      ? `unavailable for recovery: ${CLEANED_REFUSAL}`
       : "unavailable for recovery in the recorded run repository";
   }
 }

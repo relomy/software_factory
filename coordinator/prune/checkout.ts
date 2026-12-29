@@ -1,301 +1,323 @@
-// Whether a run's checkout (`runtime/<run>/repository/`) holds anything worth keeping, for `prune --remove-checkouts`.
-// Private to `prune.ts`. Every doubt is a reason to keep: this module returns why the checkout stays, or undefined when
-// nothing in it is work. It reads git and the disk and removes nothing. Git runs as in `run-git.ts`: no optional locks and
-// no fsmonitor, and no hook is run by any command used here.
-//
-// "Published" is decided from the saved records of the run, never from the remote-tracking refs of the checkout (the run
-// repository has no remote, and a stale remote-tracking ref proves nothing): a commit is published when the coordinator
-// recorded pushing it with a pull request (`publication.commit` beside `publication.pullRequest`), or when it is part
-// of the history the run started from (`runRepository.startingCommit`). A commit is covered when it is that commit or
-// an ancestor of it. A squash-merged branch is therefore published, whether or not it was deleted afterwards.
-import { lstat, readdir, readFile, realpath } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { errorMessageText } from "../error-output.ts";
+// What `prune --clean-checkouts` may delete from one run's `repository/`: a tracked file whose bytes and mode the
+// repository already holds in `HEAD`, and an ignored, untracked .NET `bin` or `obj` folder beside a project file.
+// Private to `prune.ts`; it reads git and the disk and deletes nothing. Files are compared by hashing their bytes, never
+// through `git status`, so no git setting, index flag or filter hides a difference or runs anything. Every doubt keeps.
+import { createHash } from "node:crypto";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { isMissing } from "../missing-file.ts";
 import { contains } from "../prune-storage.ts";
 import {
   DEPENDENCY_NAMES,
   git,
-  gitListing,
-  gitWithoutFilters,
   isGitEntry,
-  realpathIfPresent,
-  worktreeRoots,
+  readGit,
+  removableByGit,
+  repositoryHold,
 } from "./run-git.ts";
 
-/** The commits the saved records of a run call published or the starting point. */
-export interface CheckoutFacts {
-  published: string[];
-  started: string[];
+/** A tracked file the repository holds: its path below the checkout, its object, and whether it is executable. */
+export interface HeldFile {
+  path: string;
+  oid: string;
+  executable: boolean;
 }
 
-/** The suffix a checkout gets when its removal starts; the rename is atomic, so `repository/` is whole or gone. */
-export const REMOVING_SUFFIX = ".removing";
+/** What one checkout may lose. `folders` and `tracked` (the folders of `HEAD`'s files) are absolute paths. */
+export interface CheckoutContents {
+  repository: string;
+  folders: string[];
+  files: HeldFile[];
+  /** Regular files and links under `folders`, plus `files`. */
+  deletable: number;
+  /** The other files of the checkout, `.git` and `skip` not counted: they stay. */
+  left: number;
+  /** Folders of `HEAD`'s regular files, deepest first: one the deletions leave empty goes. */
+  tracked: string[];
+}
 
-const OBJECT_NAME = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 const PROJECT_FILE = /\.(cs|fs|vb)proj$/iu;
-// Names that mark a git directory with an operation in progress.
-const IN_PROGRESS = [
-  "MERGE_HEAD",
-  "REBASE_HEAD",
-  "CHERRY_PICK_HEAD",
-  "REVERT_HEAD",
-  "BISECT_LOG",
-  "BISECT_START",
-  "rebase-merge",
-  "rebase-apply",
-  "sequencer",
-];
+const BUILD_FOLDERS = new Set(["bin", "obj"]);
+// How much object content one `cat-file --batch` is asked for.
+const BATCH_BYTES = 32 * 1024 * 1024;
 
-export const pathExists = (path: string) =>
-  lstat(path).then(
-    () => true,
-    (error: unknown) => {
-      if (isMissing(error, { notADirectory: true })) return false;
-      throw error;
-    },
-  );
+// Spellings a case-insensitive, Unicode-normalising disk takes for one name.
+const sameName = (path: string) => path.normalize("NFC").toLowerCase();
 
-// A directory in the checkout with a `.git` entry is another repository unless it is a worktree the run repository lists.
-// A directory that cannot be read may hold one, so it keeps the checkout.
-async function repositoryInside(
-  repository: string,
-  roots: Set<string>,
-): Promise<string | undefined> {
-  const walk = async (directory: string): Promise<string | undefined> => {
-    let entries;
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      return `${directory} cannot be read (${errorMessageText(error)})`;
-    }
-    for (const entry of entries) {
-      if (isGitEntry(entry.name)) {
-        if (directory === repository && entry.name === ".git") continue;
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One directory at a time.
-        if (!roots.has((await realpathIfPresent(directory)) ?? directory))
-          return `${directory} holds another git repository`;
-        continue;
-      }
-      if (entry.isDirectory()) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one directory at a time.
-        const found = await walk(join(directory, entry.name));
-        if (found !== undefined) return found;
-      }
-    }
-    return undefined;
-  };
-  return walk(repository);
-}
-
-// Whether an ignored path is regenerable or build output: below a directory prune removes, or below a .NET `bin` or `obj`
-// whose parent holds a project file.
-async function regenerable(root: string, path: string) {
-  const parts = path.replace(/\/$/u, "").split("/");
-  const last = parts.length - 1;
-  for (const [index, name] of parts.entries()) {
-    const full = join(root, ...parts.slice(0, index + 1));
-    if (DEPENDENCY_NAMES.has(name)) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-      if (index < last || (await lstat(full)).isSymbolicLink()) return true;
-    }
-    if ((name === "bin" || name === "obj") && index < last) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-      const siblings = await readdir(join(root, ...parts.slice(0, index)));
-      if (siblings.some((sibling) => PROJECT_FILE.test(sibling))) return true;
-    }
+const lstatIfPresent = (path: string) => {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    if (isMissing(error, { notADirectory: true })) return undefined;
+    throw error;
   }
-  return false;
-}
+};
 
-// Why one checkout (the repository or a worktree of it) holds work: staged, unstaged or untracked files, a path marked so
-// that status hides its edits, or an ignored file that is not regenerable. Another worktree of the repository, ignored in this one, is judged on its own.
-async function workInTree(root: string, roots: Set<string>) {
-  const status = await gitWithoutFilters(
-    root,
-    "status",
-    "--porcelain",
-    "--untracked-files=all",
-    "--ignore-submodules=none",
-  );
-  if (status.code !== 0) return `${root}: git status failed`;
-  if (status.stdout !== "") return `${root} is not clean`;
-  // `git status` says nothing of an edit to a path marked skip-worktree or assume-unchanged: `ls-files -v` tags such a path
-  // with a letter other than `H`.
-  const tagged = await gitListing(root, "ls-files", "-v", "-z");
-  if (tagged.code !== 0) return `${root}: git ls-files failed`;
-  const hidden = tagged.stdout
-    .split("\0")
-    .find((entry) => entry !== "" && !entry.startsWith("H "));
-  if (hidden !== undefined)
-    return `${root} marks a path to be ignored by git status: ${hidden.slice(2)}`;
-  const ignored = await gitListing(
-    root,
-    "ls-files",
-    "-z",
-    "--others",
-    "--ignored",
-    "--exclude-standard",
-  );
-  if (ignored.code !== 0) return `${root}: git ls-files failed`;
-  for (const path of ignored.stdout.split("\0")) {
-    if (path === "") continue;
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-    const real = await realpathIfPresent(join(root, path));
-    if (real !== undefined && roots.has(real)) continue;
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-    if (!(await regenerable(root, path)))
-      return `${root} holds an ignored file that is not regenerable: ${path}`;
-  }
-  return undefined;
-}
+const blobHash = (oid: string, contents: Buffer) =>
+  createHash(oid.length === 64 ? "sha256" : "sha1")
+    .update(`blob ${contents.length}\0`)
+    .update(contents)
+    .digest("hex");
 
-// Lock files and operations in progress in the git directories (the repository's and each worktree's). The object store
-// is not walked: it is large, and git keeps no lock there that matters to a checkout that is never used again.
-async function gitDirectoryState(common: string) {
-  const directories = [common];
-  const worktrees = join(common, "worktrees");
-  if (await pathExists(worktrees))
-    for (const name of await readdir(worktrees))
-      directories.push(join(worktrees, name));
-  const lockOrOperation = async (
-    directory: string,
-  ): Promise<string | undefined> => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (entry.name.endsWith(".lock") || entry.name === "gc.pid")
-        return `${path} is a lock file`;
-      if (directory === common && entry.name === "objects") continue;
-      if (entry.isDirectory()) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One directory at a time.
-        const found = await lockOrOperation(path);
-        if (found !== undefined) return found;
-      }
-    }
-    return undefined;
-  };
-  for (const directory of directories) {
-    for (const name of IN_PROGRESS)
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-      if (await pathExists(join(directory, name)))
-        return `${join(directory, name)} shows an operation in progress`;
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One directory at a time.
-    const found = await lockOrOperation(directory);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-}
-
-// Whether any other run repository borrows this one's objects. A sibling that cannot be examined is taken to.
-async function borrowedBy(runtime: string, repository: string) {
-  const objects = await realpath(join(repository, ".git", "objects"));
-  for (const name of await readdir(runtime)) {
-    const alternates = join(
-      runtime,
-      name,
-      "repository",
-      ".git",
-      "objects",
-      "info",
-      "alternates",
-    );
-    if (alternates.startsWith(`${repository}/`)) continue;
-    let text: string;
-    try {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
-      text = await readFile(alternates, "utf8");
-    } catch (error) {
-      if (isMissing(error, { notADirectory: true })) continue;
-      return `${alternates} cannot be read (${errorMessageText(error)})`;
-    }
-    for (const line of text.split("\n"))
-      if (line.trim() !== "") {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One path at a time.
-        const lent = await realpathIfPresent(
-          resolve(dirname(alternates), "..", line.trim()),
-        );
-        if (lent === undefined || lent === objects)
-          return `${alternates} borrows the objects of this checkout`;
-      }
-  }
-  return undefined;
-}
-
-// Commits the checkout holds that no record calls published or the starting point: any ref, the head of the repository
-// and of each worktree, a stash, or an entry of a reflog.
-async function unpublishedCommit(
-  repository: string,
-  roots: string[],
-  facts: CheckoutFacts,
-) {
-  const covered = [...facts.published, ...facts.started];
-  if (!covered.every((name) => OBJECT_NAME.test(name)))
-    return "a saved record names a commit that is not an object name";
-  const heads: string[] = [];
-  for (const root of roots) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
-    const head = await git(root, "rev-parse", "--verify", "HEAD^{commit}");
-    if (head.code !== 0) return `${root} has no commit at its HEAD`;
-    heads.push(head.stdout.trim());
-  }
-  const listed = await git(
+// Why the checkout is not its own, complete repository: only then does it hold the objects its files are compared with.
+async function repositoryProblem(repository: string) {
+  const own = await git(
     repository,
-    "rev-list",
-    "--max-count=1",
-    "--all",
-    "--reflog",
-    ...heads,
-    "--not",
-    ...covered,
+    "rev-parse",
+    "--show-toplevel",
+    "--git-common-dir",
   );
-  if (listed.code !== 0)
-    return "git cannot compare its commits with the published ones";
-  return listed.stdout === ""
-    ? undefined
-    : `commit ${listed.stdout.slice(0, 12)} is not published and not the start of the run`;
+  const [top, common = ""] = own.stdout.split("\n");
+  // Git names the common directory relative to where it was asked from, unless it is elsewhere.
+  if (top !== repository || common !== ".git")
+    return "it is not its own git repository";
+  if (lstatSync(join(repository, ".git")).isSymbolicLink())
+    return "its .git is a link";
+  const objects = join(repository, ".git", "objects");
+  if (lstatIfPresent(join(objects, "info", "alternates")))
+    return "it borrows objects from another repository";
+  const linked = [
+    objects,
+    ...readdirSync(objects, { recursive: true, encoding: "utf8" }).map((name) =>
+      join(objects, name),
+    ),
+  ].find((path) => lstatSync(path).isSymbolicLink());
+  return linked === undefined ? undefined : `its object store holds a link`;
+}
+
+// The `-z` entries of a listing as `[fields, path]`, the output untrimmed.
+async function listed(repository: string, ...args: string[]) {
+  const result = await git(repository, ...args);
+  if (result.code !== 0) throw new Error(`git ${args[0]} failed`);
+  return result.stdout
+    .split("\0")
+    .filter((entry) => entry !== "")
+    .map((entry) => {
+      const tab = entry.indexOf("\t");
+      return {
+        fields: entry.slice(0, tab).split(" "),
+        path: entry.slice(tab + 1),
+      };
+    });
+}
+
+// Every entry of `HEAD`, a link and a submodule included.
+const headEntries = async (repository: string) =>
+  (await listed(repository, "ls-tree", "-r", "-z", "--full-tree", "HEAD")).map(
+    ({ fields: [mode = "", , oid = ""], path }) => ({ mode, oid, path }),
+  );
+
+// The regular files of `HEAD` the index holds unchanged and unflagged: `H` is neither skip-worktree nor
+// assume-unchanged.
+async function unflagged(
+  repository: string,
+  head: Awaited<ReturnType<typeof headEntries>>,
+): Promise<HeldFile[]> {
+  const index = new Set(
+    (await listed(repository, "ls-files", "-s", "-v", "-z")).map(
+      ({ fields: [tag, mode, oid], path }) =>
+        tag === "H" ? `${mode} ${oid} ${path}` : "",
+    ),
+  );
+  return head.flatMap(({ mode, oid, path }) =>
+    (mode === "100644" || mode === "100755") &&
+    index.has(`${mode} ${oid} ${path}`)
+      ? [{ path, oid, executable: mode === "100755" }]
+      : [],
+  );
 }
 
 /**
- * Why `repository` stays, or undefined when it holds no work. Anything git or the disk cannot answer is a reason to
- * keep it, never an error.
+ * Whether `path` below `repository` is reached through plain folders only, none of them a repository of its own, every
+ * name spelled as the disk spells it (a case-insensitive or Unicode-normalising disk opens other spellings). `names`
+ * keeps the listing of each folder already asked for.
  */
-export async function checkoutHold(
-  runDirectory: string,
+export function reachable(
   repository: string,
-  facts: CheckoutFacts,
-): Promise<string | undefined> {
-  try {
-    const stats = await lstat(repository);
-    if (!stats.isDirectory() || stats.isSymbolicLink())
-      return `${repository} is not a plain directory`;
-    const roots = await worktreeRoots(runDirectory, repository);
-    // A worktree outside the checkout would be left without its git directory.
-    const outside = roots.find((root) => !contains(repository, root));
-    if (outside !== undefined)
-      return `worktree ${outside} is outside the checkout`;
-    const rootSet = new Set(roots);
-    const inside = await repositoryInside(repository, rootSet);
-    if (inside !== undefined) return inside;
-    for (const root of roots) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
-      const work = await workInTree(root, rootSet);
-      if (work !== undefined) return work;
-    }
-    const common = join(repository, ".git");
-    const state = await gitDirectoryState(common);
-    if (state !== undefined) return state;
-    const stash = await git(
-      repository,
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      "refs/stash",
-    );
-    if (stash.code === 0) return "it holds a stash";
-    const unpublished = await unpublishedCommit(repository, roots, facts);
-    if (unpublished !== undefined) return unpublished;
-    return await borrowedBy(dirname(runDirectory), repository);
-  } catch (error) {
-    return `it could not be judged: ${errorMessageText(error)}`;
+  path: string,
+  names: Map<string, Set<string>>,
+) {
+  let folder = repository;
+  const parts = path.split("/");
+  for (const [index, part] of parts.entries()) {
+    // Never `.git` itself, whatever a commit claims to track there. A name that was not UTF-8 reads as U+FFFD.
+    if (part === ".." || isGitEntry(part) || part.includes("\uFFFD"))
+      return false;
+    let listing = names.get(folder);
+    if (!listing) names.set(folder, (listing = new Set(readdirSync(folder))));
+    if (!listing.has(part)) return false;
+    folder = join(folder, part);
+    if (index === parts.length - 1) break;
+    if (!lstatIfPresent(folder)?.isDirectory()) return false;
+    if (lstatIfPresent(join(folder, ".git"))) return false;
   }
+  return true;
+}
+
+/** Whether the file on disk is still the object's bytes and mode, reached as above, with no second hard link. */
+export function holdsFile(
+  repository: string,
+  file: HeldFile,
+  names: Map<string, Set<string>>,
+) {
+  if (!reachable(repository, file.path, names)) return false;
+  const path = join(repository, file.path);
+  const stats = lstatIfPresent(path);
+  if (!stats?.isFile() || stats.nlink !== 1) return false;
+  if (Boolean(stats.mode & 0o100) !== file.executable) return false;
+  return blobHash(file.oid, readFileSync(path)) === file.oid;
+}
+
+// The objects that are present and readable and whose content is what their name says, read in batches.
+function readableObjects(repository: string, sizes: Map<string, number>) {
+  const readable = new Set<string>();
+  let batch: string[] = [];
+  let bytes = 0;
+  const read = () => {
+    if (batch.length === 0) return;
+    const output = readGit(repository, ["cat-file", "--batch"], {
+      input: `${batch.join("\n")}\n`,
+    });
+    let at = 0;
+    for (const oid of batch) {
+      const end = output.indexOf("\n", at);
+      const [, type, size] = output.toString("utf8", at, end).split(" ");
+      at = end + 1;
+      if (type === "missing") continue;
+      const contents = output.subarray(at, at + Number(size));
+      if (type === "blob" && blobHash(oid, contents) === oid) readable.add(oid);
+      at += Number(size) + 1;
+    }
+    batch = [];
+    bytes = 0;
+  };
+  for (const [oid, size] of sizes) {
+    if (bytes + size > BATCH_BYTES) read();
+    batch.push(oid);
+    bytes += size;
+  }
+  read();
+  return readable;
+}
+
+/** Whether `folder` is build output git does not hold: ignored, nothing tracked beneath, no repository inside, listable. */
+export async function isBuildOutput(
+  repository: string,
+  folder: string,
+  headPaths: string[],
+) {
+  const below = relative(repository, folder);
+  // Also refuses a folder that has since become a link, or lies below one or below another repository.
+  if (!reachable(repository, below, new Map())) return false;
+  if (!lstatIfPresent(folder)?.isDirectory()) return false;
+  const beside = readdirSync(join(folder, ".."), { withFileTypes: true });
+  if (!beside.some((entry) => entry.isFile() && PROJECT_FILE.test(entry.name)))
+    return false;
+  // `removableByGit` asks the index; a path only `HEAD` still tracks is kept too.
+  if (!(await removableByGit(repository, below))) return false;
+  const prefix = `${sameName(below)}/`;
+  if (headPaths.some((path) => sameName(path).startsWith(prefix))) return false;
+  return (await repositoryHold(folder)) === undefined;
+}
+
+// Walks the checkout for build output, and counts every file that is not git's own or below `skip`.
+async function walk(repository: string, headPaths: string[], skip: string[]) {
+  const folders: string[] = [];
+  let files = 0;
+  let built = 0;
+  const visit = async (
+    directory: string,
+    inBuild: boolean,
+    search: boolean,
+  ) => {
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (directory === repository && isGitEntry(entry.name)) continue;
+      if (skip.some((skipped) => contains(skipped, path))) continue;
+      if (!entry.isDirectory()) {
+        files++;
+        if (inBuild) built++;
+        continue;
+      }
+      const searching = search && !DEPENDENCY_NAMES.has(entry.name);
+      const output =
+        searching &&
+        !inBuild &&
+        BUILD_FOLDERS.has(entry.name) &&
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
+        (await isBuildOutput(repository, path, headPaths));
+      if (output) folders.push(path);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one folder at a time.
+      await visit(path, inBuild || output, searching);
+    }
+  };
+  await visit(repository, false, true);
+  return { folders, files, built };
+}
+
+/** The paths `HEAD` tracks, for `isBuildOutput`. */
+export const headPathsOf = async (repository: string) =>
+  (await headEntries(repository)).map((entry) => entry.path);
+
+/**
+ * What `repository` may lose, or why all of it stays (`hold`). `skip` are the paths another rule removes. A git call or a
+ * read that fails throws; the caller keeps the checkout.
+ */
+export async function checkoutContents(
+  repository: string,
+  skip: string[],
+): Promise<CheckoutContents | { hold: string }> {
+  if (!lstatIfPresent(repository)?.isDirectory())
+    return { hold: `${repository} is not a folder` };
+  const problem = await repositoryProblem(repository);
+  if (problem) return { hold: problem };
+  const head = await headEntries(repository);
+  const headPaths = head.map((entry) => entry.path);
+  const { folders, files, built } = await walk(repository, headPaths, skip);
+  const names = new Map<string, Set<string>>();
+  // Ignore files stay: without them a later prune no longer sees what a cleaned checkout ignores.
+  const candidates = (await unflagged(repository, head)).filter(
+    (file) =>
+      !/(^|\/)\.gitignore$/iu.test(file.path) &&
+      !folders.some((folder) =>
+        contains(folder, join(repository, file.path)),
+      ) &&
+      holdsFile(repository, file, names),
+  );
+  const readable = readableObjects(
+    repository,
+    new Map(
+      candidates.map((file) => [
+        file.oid,
+        lstatSync(join(repository, file.path)).size,
+      ]),
+    ),
+  );
+  const held = candidates.filter((file) => readable.has(file.oid));
+  const deletable = held.length + built;
+  return {
+    repository,
+    folders,
+    files: held,
+    deletable,
+    left: files - deletable,
+    tracked: [
+      ...new Set(
+        headPaths.flatMap((path) =>
+          path
+            .split("/")
+            .slice(0, -1)
+            .map((_, index, parts) =>
+              join(repository, ...parts.slice(0, index + 1)),
+            ),
+        ),
+      ),
+    ].sort((a, b) => b.length - a.length),
+  };
 }
