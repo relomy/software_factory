@@ -8,7 +8,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { runExploreCommand } from "./explore.ts";
-import { exploreFinalEnded } from "./activity.ts";
+import { exploreFinalEnded } from "./saved-record-end.ts";
 import {
   fakeTracker,
   operations,

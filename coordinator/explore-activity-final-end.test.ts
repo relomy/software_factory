@@ -9,7 +9,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { acquireLease, releaseLease } from "./lease.ts";
 import { runExploreCommand } from "./explore.ts";
-import { exploreFinalEnded } from "./activity.ts";
+import { exploreFinalEnded } from "./saved-record-end.ts";
 import { EXPLORE_SOURCE, LABEL } from "./explore-activity-fixtures.ts";
 import {
   fakeTracker,

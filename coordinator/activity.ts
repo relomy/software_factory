@@ -9,13 +9,13 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { recordKind } from "./execution-run.ts";
+import { recordEnded } from "./saved-record-end.ts";
 import {
   assertCanonicalAdmission,
   issueNeedsAttention,
   publishedPullRequestNumber,
   publishedPullRequestRepository,
   exploreReportUnpublished,
-  recordEnded,
   type FactsRecord,
   type PublishedState,
 } from "./activity/record-state.ts";
@@ -65,16 +65,10 @@ export {
   type ActivityTarget,
 } from "./activity/activity-target.ts";
 export {
-  abandonmentEvidence,
   assertCanonicalAdmission,
-  exploreFinalEnded,
-  exploreResolved,
   issueNeedsAttention,
   publishedPullRequestNumber,
   publishedPullRequestRepository,
-  recordEnded,
-  recordResolved,
-  updateBranchEnded,
   type PublishedState,
 } from "./activity/record-state.ts";
 export {

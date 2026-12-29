@@ -13,7 +13,7 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 import { report } from "./fixtures/explore.ts";
-import { exploreFinalEnded } from "./activity.ts";
+import { exploreFinalEnded } from "./saved-record-end.ts";
 import {
   fakeTracker,
   operations,

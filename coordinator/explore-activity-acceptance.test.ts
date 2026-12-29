@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { exploreFinalEnded } from "./activity.ts";
+import { exploreFinalEnded } from "./saved-record-end.ts";
 import { EXPLORE_SOURCE } from "./explore-activity-fixtures.ts";
 import {
   fakeTracker,
