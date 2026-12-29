@@ -118,18 +118,20 @@ test("the ordinary prompt says candidates and areasExamined are null, the review
 
 test("the review prompt sets the readability rules for a candidate's problemAndEvidence", async () => {
   const review = await render(REVIEW_VARIANT.body);
-  assert.match(review, /two or three plain sentences/u);
-  assert.match(
-    review,
-    /table, before\/after code sketch, call tree, Mermaid diagram or short list/u,
-  );
-  assert.match(review, /one main visual/u);
-  assert.match(review, /paragraphs to three sentences/u);
-  assert.match(review, /`path:line`/u);
+  // Each rule as a whole sentence, so a changed or negated rule fails.
+  for (const rule of [
+    "Open with the problem and the proposed change, in two or three plain sentences, before any label or evidence.",
+    "Then show the idea in whatever form makes it clearest: a table, before/after code sketch, call tree, Mermaid diagram or short list. Use prose if it is clearer.",
+    "Use one main visual, and do not repeat it in prose.",
+    "Keep paragraphs to three sentences.",
+    "Support every claim about current code with `path:line`.",
+  ])
+    assert.ok(review.includes(rule), rule);
   // The evidence the prompt asked for before is still asked for.
   for (const kept of [
     "**Files**",
-    "**Why it is strong**",
+    "**Problem and evidence** (the friction, and the files, symbols and commits that show it)",
+    "**Why it is strong** (the three criteria one by one: evidence of cost, deletion test, named payoff)",
     "**Dependency category**",
     "**Decision records**",
   ])
