@@ -3,7 +3,7 @@
 // the head the reviewer left, as a review question does.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { finishPhase, modelWorkOf } from "./phase-outcome.ts";
+import { finishPhase, modelWorkOf, type ModelWork } from "./phase-outcome.ts";
 import { normalizeResult } from "./phase-result.ts";
 import { assessReview } from "./review-evidence.ts";
 
@@ -138,7 +138,7 @@ test("modelWorkOf keeps the model work a thrown error carries and drops any of t
     choices: ["x"],
     blocker: "none",
     details: "d",
-  };
+  } satisfies ModelWork;
   assert.deepEqual(modelWorkOf({ modelWork: work }), work);
   assert.deepEqual(modelWorkOf({ modelWork: {} }), {});
   for (const error of [

@@ -42,11 +42,13 @@ interface NativeSummary {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// A coverage record maps each mutant id to the number of times it was hit.
+// A coverage record maps each mutant id to the number of times it was hit. Writer: mutation-node-preload.ts writes `{ file, coverage }` for each test file when its process exits.
 const isCoverageData = (value: unknown): value is CoverageData =>
   isRecord(value) &&
   Object.values(value).every((hits) => typeof hits === "number");
 
+// Writer: mutation-node-reporter.ts prints each `test:summary` event of Node's test runner as one JSON line (`file` when the
+// summary is of one file, `duration_ms`, `counts`).
 const isNativeSummary = (value: unknown): value is NativeSummary => {
   if (!isRecord(value) || !isRecord(value.counts)) return false;
   const { file, duration_ms: duration, counts } = value;

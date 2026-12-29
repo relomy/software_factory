@@ -20,6 +20,7 @@ interface LeaseRecord {
   cleanupError?: string;
 }
 
+// Writers: `acquireOnce` writes `{ taskId, pid, token, acquiredAt }` below, and `releaseLease` rewrites the file with `cleanupError`.
 const isLeaseRecord = (value: unknown): value is LeaseRecord =>
   typeof value === "object" &&
   value !== null &&

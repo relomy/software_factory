@@ -1,14 +1,18 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { strandedRunningRun, withEnvironment } from "./abandon-fixture.ts";
 import { inspect } from "./status-inspection.ts";
 import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 import {
   arrayAt,
   readJson,
+  readRecord,
   stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
@@ -403,36 +407,52 @@ test("an unreadable whole-directory lease marks every task incomplete", async ()
   }
 });
 
-test("status lists a saved record whose fields have the wrong type as an error, not as a task", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
-  try {
-    const records = {
-      "wrong-status": { taskId: "wrong-status", status: 3 },
-      "wrong-events": { taskId: "wrong-events", events: {} },
-      "wrong-history": { taskId: "wrong-history", history: "text" },
-      "wrong-repository": { taskId: "wrong-repository", runRepository: "x" },
-      "wrong-publication": { taskId: "wrong-publication", publication: [] },
+test("status lists a saved record whose fields have the wrong type as an error, not as a task", () =>
+  withEnvironment(async (environment) => {
+    const { path } = await strandedRunningRun(environment);
+    const record = readRecord(await readFile(path, "utf8"));
+    await rm(path);
+    const saved = {
+      "wrong-status": { ...record, taskId: "wrong-status", status: 3 },
+      "wrong-events": { ...record, taskId: "wrong-events", events: {} },
+      "wrong-history": { ...record, taskId: "wrong-history", history: "text" },
+      "wrong-repository": {
+        ...record,
+        taskId: "wrong-repository",
+        runRepository: "x",
+      },
+      "wrong-publication": {
+        ...record,
+        taskId: "wrong-publication",
+        publication: [],
+      },
       "not-an-object": [],
     };
-    for (const [name, record] of Object.entries(records))
+    for (const [name, contents] of Object.entries(saved))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Write the fixtures one by one.
-      await writeFile(join(directory, `${name}.json`), JSON.stringify(record));
+      await writeFile(
+        join(environment.stateDirectory, `${name}.json`),
+        JSON.stringify(contents),
+      );
     const result = spawnSync(
       process.execPath,
-      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+      [
+        "coordinator/cli.ts",
+        "status",
+        "--state-dir",
+        environment.stateDirectory,
+        "--json",
+      ],
       { encoding: "utf8" },
     );
     const output = readJson(result.stdout);
     assert.deepEqual(tasksOf(result.stdout), []);
     assert.equal(valueAt(output, "complete"), false);
     const errors = arrayAt(output, "errors");
-    assert.equal(errors.length, Object.keys(records).length);
+    assert.equal(errors.length, Object.keys(saved).length);
     for (const error of errors)
       assert.equal(
         stringAt(error, "message"),
         "Cannot read or parse existing evidence",
       );
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+  }));

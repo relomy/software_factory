@@ -4,7 +4,9 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { claudeAssistantText } from "./provider-stream-fixtures.ts";
 import { observeResolvedModel } from "./resolved-model-observation.ts";
+import { readRecord } from "../scripts/test-support/json-reader.ts";
 
 const turn = { iterations: [{ sessionId: "session-1" }] };
 
@@ -19,8 +21,8 @@ async function observe(lines: string[]) {
   });
 }
 
-const assistant = (model: unknown) =>
-  JSON.stringify({ type: "assistant", message: { model } });
+// An assistant line of a Claude session, as `claude --print --output-format stream-json` writes it.
+const assistant = (model: string) => claudeAssistantText("text", { model });
 
 test("a session whose assistant records name one model reports it", async () => {
   const observed = await observe([assistant("model-a"), assistant("model-a")]);
@@ -41,7 +43,7 @@ for (const [name, line] of [
 
 test("an assistant record whose message is not an object names no model", async () => {
   const observed = await observe([
-    JSON.stringify({ type: "assistant", message: "text" }),
+    JSON.stringify({ ...readRecord(assistant("model-a")), message: "text" }),
   ]);
   assert.equal(observed.status, "unknown");
 });

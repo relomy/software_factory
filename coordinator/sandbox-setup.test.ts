@@ -1,7 +1,7 @@
 // What `setupFailureOf` takes from a thrown error: the failed setup command it carries, and nothing else.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setupFailureOf } from "./sandbox-setup.ts";
+import { setupFailureOf, type SetupFailure } from "./sandbox-setup.ts";
 
 const failure = {
   command: "pnpm install",
@@ -9,7 +9,7 @@ const failure = {
   output: "boom",
   hint: "run it again",
   commit: "a".repeat(40),
-};
+} satisfies SetupFailure;
 
 test("an error that carries a setup failure yields it", () => {
   assert.deepEqual(setupFailureOf({ setupFailure: failure }), failure);

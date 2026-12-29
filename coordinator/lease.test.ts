@@ -1,13 +1,14 @@
 /* oxlint-disable eslint/no-await-in-loop -- The rounds and releases run one at a time, in order. */
 // The run lease: one per repository, and the whole-directory lease that excludes them all.
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { abandonExecution } from "./abandon.ts";
 import { acquireLease, listLeases, releaseLease } from "./lease.ts";
 import { runPruneCommand } from "./prune.ts";
+import { readRecord } from "../scripts/test-support/json-reader.ts";
 
 const HELD = /Another task holds the single-active-task lease/;
 
@@ -177,7 +178,8 @@ test("a refusal by a lease that cannot be read says how to clear it", async () =
 test("a lease file that is JSON but not a lease record is an unreadable lease, and its release leaves it", async () => {
   await withDirectory(async (directory) => {
     const held = await acquireLease(directory, "whole");
-    await writeFile(held.path, JSON.stringify({ taskId: "whole", pid: "1" }));
+    const written = readRecord(await readFile(held.path, "utf8"));
+    await writeFile(held.path, JSON.stringify({ ...written, pid: "1" }));
     await assert.rejects(
       acquireLease(directory, "z"),
       /an unreadable lease; lease active-task\.lock/,

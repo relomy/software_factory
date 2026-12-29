@@ -41,7 +41,7 @@ function requireText(value: unknown, name: string) {
   return value.trim();
 }
 
-/** The fields of a saved record that abandonment reads or writes. The fields it checks itself below stay `unknown` until checked. */
+/** The fields of a saved record that abandonment reads or writes. The fields it checks itself below stay `unknown` until checked. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; this module adds the operator event. */
 interface AbandonableState extends ExecutionRecord {
   taskId?: unknown;
   status?: unknown;
