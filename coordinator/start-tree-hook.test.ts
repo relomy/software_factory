@@ -322,7 +322,8 @@ plain(
     );
     assert.throws(
       verdict,
-      /\.githooks\/commit-msg hook could not run: exit 126/u,
+      // bash reports a missing interpreter as 126, dash as 127.
+      /\.githooks\/commit-msg hook could not run: exit 12[67]/u,
     );
   },
 );

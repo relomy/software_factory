@@ -93,36 +93,47 @@ function runStartTreeHooks({
   diagnosticsDirectory: string;
   writers: RunInputs["writers"];
 }) {
-  const repositoryPath = resolveRepositoryPath(options);
-  const hooks = createRunStartTreeHook({
-    sourcePath: repositoryPath,
-    setupCommands: stringsOf(
-      resumePublication ? savedExecution?.setupCommands : commands.setup,
-    ),
-    diffBase,
-    diagnosticsDirectory,
-    secrets: writers?.secrets ?? (() => []),
-    createSetupPreparer: privateGitSetup,
-    git: hostGit,
-  });
+  // `--repo` is resolved on first use: a run that never gates or checks a title needs none.
+  let opened: ReturnType<typeof open> | undefined;
+  function open() {
+    const repositoryPath = resolveRepositoryPath(options);
+    const hooks = createRunStartTreeHook({
+      sourcePath: repositoryPath,
+      setupCommands: stringsOf(
+        resumePublication ? savedExecution?.setupCommands : commands.setup,
+      ),
+      diffBase,
+      diagnosticsDirectory,
+      secrets: writers?.secrets ?? (() => []),
+      createSetupPreparer: privateGitSetup,
+      git: hostGit,
+    });
+    return { repositoryPath, hooks };
+  }
   return {
-    close: () => hooks.close(),
+    close: async () => {
+      await opened?.hooks.close();
+    },
     hookGate:
       options.runner === "sandcastle"
-        ? (range: { base: string; head: string }) =>
-            checkCommitHooks({
+        ? async (range: { base: string; head: string }) => {
+            const { repositoryPath, hooks } = (opened ??= open());
+            return checkCommitHooks({
               repositoryPath,
               ...range,
               startTreeHook: hooks.at(range.base),
-            })
+            });
+          }
         : undefined,
-    checkTitle: ((request) =>
-      checkCommitMessage({
+    checkTitle: (async (request) => {
+      const { repositoryPath, hooks } = (opened ??= open());
+      return checkCommitMessage({
         repositoryPath,
         base: request.startingCommit,
         message: request.title,
         startTreeHook: hooks.at(request.startingCommit),
-      })) satisfies TitleCheck,
+      });
+    }) satisfies TitleCheck,
   };
 }
 
@@ -167,6 +178,17 @@ function inspectTaskWorkspace(repository: unknown) {
       ) !== "",
   };
 }
+// Recovery of a saved independent run reopens its recorded repository (never the source checkout).
+const repositoryReopener =
+  (resumePublication: boolean) => (metadata: unknown, retainedRef: unknown) =>
+    resumePublication
+      ? reopenRunRepository(metadata, {
+          git: hostGit,
+          retainedRef,
+          restoreTaskRef: true,
+        })
+      : reconcileRunRepository(metadata, { git: hostGit });
+
 // Three non-null assertions, links the types cannot express (a guard would be new behaviour):
 // `savedExecution!.provider` (`Object.hasOwn(savedExecution ?? {}, ...)` holds only for a defined `savedExecution`), and
 // `options.issue!` and `sourceIssue!` in a retry refusal (a retry is routed from `--issue`, which names the source issue).
@@ -268,8 +290,13 @@ export async function executeAdmittedRun(
 
   // One checkout of the starting commit, set up once, serves the gate and the title check (`start-tree-hook.ts`).
   const startTreeHooks = runStartTreeHooks({
-    ...{ options, diagnosticsDirectory, writers, commands, resumePublication },
-    ...{ savedExecution, diffBase: inputs.diffBase },
+    options,
+    commands,
+    resumePublication,
+    savedExecution,
+    diffBase: inputs.diffBase,
+    diagnosticsDirectory,
+    writers,
   });
   let state;
   let runError;
@@ -317,15 +344,7 @@ export async function executeAdmittedRun(
                 record,
               })
           : undefined,
-      // Recovery of a saved independent run reopens its recorded repository (never the source checkout).
-      reopenRunRepository: (metadata: unknown, retainedRef: unknown) =>
-        resumePublication
-          ? reopenRunRepository(metadata, {
-              git: hostGit,
-              retainedRef,
-              restoreTaskRef: true,
-            })
-          : reconcileRunRepository(metadata, { git: hostGit }),
+      reopenRunRepository: repositoryReopener(resumePublication),
       inspectTaskWorkspace,
       intervention: options.intervention,
       ...(writers
