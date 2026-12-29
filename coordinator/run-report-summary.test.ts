@@ -53,3 +53,23 @@ test("the summary needs the end's status to read an invalid result", () => {
   // @ts-expect-error TS2741: a state without its status, on purpose
   assert.equal(summary({ reasonKind: "invalid-result" }), none);
 });
+
+test("the summary warns when the pull request title was not checked", () => {
+  const lines: string[] = [];
+  appendRunReportSummary(
+    lines,
+    {},
+    { status: "human-review", titleCheck: "not-checked" },
+  );
+  assert.match(lines.join("\n"), /Warnings:\n- .*title.*not checked/iu);
+  const passed: string[] = [];
+  appendRunReportSummary(
+    passed,
+    {},
+    { status: "human-review", titleCheck: "passed" },
+  );
+  assert.doesNotMatch(passed.join("\n"), /not checked/iu);
+  const older: string[] = [];
+  appendRunReportSummary(older, {}, { status: "human-review" });
+  assert.doesNotMatch(older.join("\n"), /not checked/iu);
+});

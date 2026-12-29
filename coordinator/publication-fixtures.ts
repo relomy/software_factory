@@ -3,6 +3,7 @@ import "./test-git-env.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SavedTitleCheck } from "./invalid-pr-title.ts";
 import type { publishDraftPullRequest } from "./publication.ts";
 import {
   createScratchRepo,
@@ -43,6 +44,7 @@ export interface RunView {
   startingCommit?: string;
   currentHead?: string;
   prTitle?: string;
+  titleCheck?: SavedTitleCheck;
   publication?: {
     branch?: string;
     commit?: string;

@@ -242,14 +242,18 @@ test("a commit message the commit-msg hook rejects is returned with its output",
       base,
       message: "Unify loaders (#1)",
     });
-    assert.match(rejection!, /subject must start with feat:/u);
-    assert.equal(
+    assert.equal(rejection.outcome, "rejected");
+    assert.match(
+      rejection.outcome === "rejected" ? rejection.output : "",
+      /subject must start with feat:/u,
+    );
+    assert.deepEqual(
       await checkCommitMessage({
         repositoryPath: root,
         base,
         message: "feat: unify loaders",
       }),
-      undefined,
+      { outcome: "passed" },
     );
   });
 });
@@ -266,20 +270,24 @@ test("a commit-msg hook that rejects with a flood of output yields a bounded rej
       base,
       message: "anything",
     });
-    assert.ok(rejection!.length <= ERROR_EXCERPT_LIMIT);
+    assert.equal(rejection.outcome, "rejected");
+    assert.ok(
+      rejection.outcome === "rejected" &&
+        rejection.output.length <= ERROR_EXCERPT_LIMIT,
+    );
   });
 });
 
 test("a commit-msg hook that rejects with no output still rejects", async () => {
   await withRepo(async (root, base) => {
     await installHook(root, "commit-msg", "exit 1");
-    assert.equal(
+    assert.deepEqual(
       await checkCommitMessage({
         repositoryPath: root,
         base,
         message: "anything",
       }),
-      "",
+      { outcome: "rejected", output: "" },
     );
   });
 });
@@ -307,15 +315,72 @@ test("a commit-msg hook that cannot be started is a failure, not a rejection", a
   });
 });
 
-test("a commit message is not checked when the repository has no commit-msg hook", async () => {
+test("a commit-msg hook that names a missing interpreter through env is a failure, not a rejection", async () => {
   await withRepo(async (root, base) => {
-    assert.equal(
+    await installHook(
+      root,
+      "commit-msg",
+      "exec /usr/bin/env nonexistent-interpreter",
+    );
+    await assert.rejects(
+      checkCommitMessage({ repositoryPath: root, base, message: "anything" }),
+      /commit-msg hook could not run.*nonexistent-interpreter.*No such file or directory/u,
+    );
+  });
+});
+
+test("a commit-msg hook that exits 127 by itself still rejects the title", async () => {
+  await withRepo(async (root, base) => {
+    await installHook(root, "commit-msg", "echo 'lint: not found'; exit 127");
+    assert.deepEqual(
       await checkCommitMessage({
         repositoryPath: root,
         base,
         message: "anything",
       }),
-      undefined,
+      { outcome: "rejected", output: "lint: not found" },
     );
   });
 });
+
+test("a commit message is not checked when the repository has no commit-msg hook", async () => {
+  await withRepo(async (root, base) => {
+    assert.deepEqual(
+      await checkCommitMessage({
+        repositoryPath: root,
+        base,
+        message: "anything",
+      }),
+      { outcome: "not-checked" },
+    );
+  });
+});
+
+for (const [label, script, cause] of [
+  ["cannot be started", "#!/nonexistent/interpreter\n", /ENOENT|ENOEXEC/u],
+  ["is killed by a signal", "#!/bin/sh\nkill -9 $$\n", /SIGKILL/u],
+  [
+    "names a missing interpreter through env",
+    "#!/usr/bin/env nonexistent-interpreter\n",
+    /nonexistent-interpreter.*No such file or directory/u,
+  ],
+] as const) {
+  for (const name of ["commit-msg", "pre-commit"]) {
+    test(`a ${name} hook that ${label} fails the gate and is not a bypass`, async () => {
+      await withRepo(async (root, base) => {
+        const head = await commitFile(root, "a.txt", "feat: add a");
+        const hook = join(root, ".git", "hooks", name);
+        await mkdir(join(root, ".git", "hooks"), { recursive: true });
+        await writeFile(hook, script);
+        await chmod(hook, 0o755);
+        await assert.rejects(
+          checkCommitHooks({ repositoryPath: root, base, head }),
+          (error: unknown) =>
+            error instanceof Error &&
+            error.message.includes(`The ${name} hook`) &&
+            cause.test(error.message),
+        );
+      });
+    });
+  }
+}

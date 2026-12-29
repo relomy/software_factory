@@ -1,4 +1,5 @@
 import { inertProse } from "./mentions.ts";
+import type { SavedTitleCheck } from "./invalid-pr-title.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 import { readReview, type SavedReviewState } from "./saved-review.ts";
@@ -37,6 +38,8 @@ export function appendRunReportSummary(
     unpushedReviewCommit?: string;
     // Each repair of the pull request body's issue references, as a warning.
     prBodyRepairs?: string[];
+    // Absent in a run saved before the title check was recorded.
+    titleCheck?: SavedTitleCheck;
   },
 ) {
   const summaries: string[] = [];
@@ -70,10 +73,11 @@ export function appendRunReportSummary(
       "",
       `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`,
     );
-  if (state.prBodyRepairs?.length)
-    lines.push(
-      "",
-      "Warnings:",
-      ...state.prBodyRepairs.map((warning) => `- ${warning}`),
+  const warnings = [...(state.prBodyRepairs ?? [])];
+  if (state.titleCheck === "not-checked")
+    warnings.push(
+      "The pull request title was not checked: no commit-msg hook was found in the target repository.",
     );
+  if (warnings.length)
+    lines.push("", "Warnings:", ...warnings.map((warning) => `- ${warning}`));
 }

@@ -13,7 +13,11 @@ import {
   type PublishTask,
 } from "./pull-request-body.ts";
 import { withTextHash } from "./text-hash.ts";
-import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
+import {
+  InvalidPrTitle,
+  type SavedTitleCheck,
+  type TitleCheck,
+} from "../invalid-pr-title.ts";
 import {
   workflowPaths,
   WorkflowFilesNeedHuman,
@@ -104,6 +108,24 @@ export interface PublishState extends SavedDiffBaseInputs {
   prBody?: unknown;
   // Warnings for the run report: each repair of the pull request body's issue references.
   prBodyRepairs?: string[];
+  // The pull request title check: absent in a run saved before it was recorded, or with no title check configured.
+  titleCheck?: SavedTitleCheck;
+}
+
+// Asks the title check, if any, and saves a passed or not-checked verdict; a rejection ends the run.
+async function recordTitleCheck(
+  state: PublishState,
+  title: string,
+  startingCommit: string,
+  checkTitle: TitleCheck | undefined,
+) {
+  const verdict = await checkTitle?.({
+    title,
+    startingCommit,
+  });
+  if (verdict?.outcome === "rejected")
+    throw new InvalidPrTitle(title, verdict.output);
+  if (verdict) state.titleCheck = verdict.outcome;
 }
 
 // A closed, unmerged pull request of an earlier run, which a new one replaces; a saved pull request of this run
@@ -339,11 +361,7 @@ export async function publishDraftPullRequest({
       throw new Error(
         "Publication requires the run's pull request title and body",
       );
-    const rejection = await checkTitle?.({
-      title: prTitle,
-      startingCommit: state.startingCommit,
-    });
-    if (rejection !== undefined) throw new InvalidPrTitle(prTitle, rejection);
+    await recordTitleCheck(state, prTitle, state.startingCommit, checkTitle);
     // GitHub closes the source issue when this pull request merges into the default branch.
     pullRequest = await tracker.createDraftPullRequest({
       branch,
