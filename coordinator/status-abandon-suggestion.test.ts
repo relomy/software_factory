@@ -115,11 +115,13 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
       readJson(run(["status", "--state-dir", directory, "--json"]).stdout),
       "tasks",
     );
-    const get = (id: string) =>
-      valueAt(
-        tasks.find((task) => valueAt(task, "taskId") === id),
-        "suggestedAbandon",
+    const get = (id: string) => {
+      const task = tasks.find(
+        (candidate) => valueAt(candidate, "taskId") === id,
       );
+      assert.ok(task, `status lists no task ${id}`);
+      return valueAt(task, "suggestedAbandon");
+    };
     assert.equal(valueAt(get("running"), "args", -1), "run-1");
     assert.equal(valueAt(get("explore"), "args", -1), "explore");
     assert.equal(get("resolved"), undefined);
