@@ -28,3 +28,50 @@ export const readRecord = (text: string): Record<string, unknown> => {
   assert.ok(isRecord(value));
   return value;
 };
+
+// The value at a path of object keys and array indexes, or `undefined` when
+// any step is missing or not a container. A negative index counts from the end.
+export const valueAt = (
+  root: unknown,
+  ...path: readonly (string | number)[]
+): unknown => {
+  let current = root;
+  for (const key of path) {
+    if (typeof key === "number") {
+      current = Array.isArray(current) ? current.at(key) : undefined;
+    } else {
+      current = isRecord(current) ? current[key] : undefined;
+    }
+  }
+  return current;
+};
+
+// The record at a path; throws when the value there is not a record.
+export const recordAt = (
+  root: unknown,
+  ...path: readonly (string | number)[]
+): Record<string, unknown> => {
+  const value = valueAt(root, ...path);
+  assert.ok(isRecord(value), `no record at ${path.join(".")}`);
+  return value;
+};
+
+// The array at a path; throws when the value there is not an array.
+export const arrayAt = (
+  root: unknown,
+  ...path: readonly (string | number)[]
+): unknown[] => {
+  const value = valueAt(root, ...path);
+  assert.ok(Array.isArray(value), `no array at ${path.join(".")}`);
+  return value;
+};
+
+// The strings of the array at a path; throws when it holds anything else.
+export const stringsAt = (
+  root: unknown,
+  ...path: readonly (string | number)[]
+): string[] =>
+  arrayAt(root, ...path).map((item) => {
+    assert.equal(typeof item, "string");
+    return String(item);
+  });

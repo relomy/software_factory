@@ -12,6 +12,11 @@ import {
   createScratchRepo,
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
+import {
+  arrayAt,
+  readJson,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 test("an Implement request retries a rejected push and reconciles lost responses at the retained commit", () =>
   withSource(async ({ source, stateDir, root }) => {
@@ -173,8 +178,8 @@ test("an Implement request retries a rejected push and reconciles lost responses
         };
       },
     };
-    const saved = async () =>
-      JSON.parse(
+    const saved = async (): Promise<unknown> =>
+      readJson(
         await readFile(
           join(stateDir, "github-owner-repo-issue-29.json"),
           "utf8",
@@ -182,30 +187,34 @@ test("an Implement request retries a rejected push and reconciles lost responses
       );
     assert.equal(await quiet(args, dependencies), 1);
     const original = await saved();
-    const intent = original.events.find(
-      (event: { type: string }) => event.type === "publication-started",
+    const intent = arrayAt(original, "events").find(
+      (event) => valueAt(event, "type") === "publication-started",
     );
+    const branch = String(valueAt(intent, "branch"));
     assert.equal(
       await gitPublisher.remoteBranchSha({
-        branch: intent.branch,
+        branch,
         recovery: undefined,
         runRepository: undefined,
       }),
       null,
     );
-    assert.match(original.error, /private diagnostic/u);
+    assert.match(String(valueAt(original, "error")), /private diagnostic/u);
     assert.doesNotMatch(comments[0]!.body, /private diagnostic/u);
     assert.match(comments[0]!.body, /Actions job summary/u);
     assert.equal(
       git(
-        original.runRepository.repositoryPath,
+        String(valueAt(original, "runRepository", "repositoryPath")),
         "rev-parse",
-        intent.retainedRef,
+        String(valueAt(intent, "retainedRef")),
       ),
       head,
     );
     git(source, "commit", "-q", "--allow-empty", "-m", "advance main");
-    const { repositoryPath, taskRef } = original.runRepository;
+    const repositoryPath = String(
+      valueAt(original, "runRepository", "repositoryPath"),
+    );
+    const taskRef = String(valueAt(original, "runRepository", "taskRef"));
     git(repositoryPath, "update-ref", "-d", taskRef, head!);
     await rm(rejection);
     const recoveryArgs = args.map((arg) => (arg === "m" ? "new-model" : arg));
@@ -216,7 +225,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.equal(git(repositoryPath, "rev-parse", taskRef), head);
     assert.equal(
       await gitPublisher.remoteBranchSha({
-        branch: intent.branch,
+        branch,
         recovery: undefined,
         runRepository: undefined,
       }),
@@ -225,29 +234,38 @@ test("an Implement request retries a rejected push and reconciles lost responses
     assert.equal(pullRequest, undefined);
     failChecks = false;
     assert.equal(await quiet(recoveryArgs, dependencies), 1);
-    assert.equal((await saved()).publication, undefined);
+    assert.equal(valueAt(await saved(), "publication"), undefined);
     assert.equal(
       await gitPublisher.remoteBranchSha({
-        branch: intent.branch,
+        branch,
         recovery: undefined,
         runRepository: undefined,
       }),
       head,
     );
     assert.equal(await quiet(recoveryArgs, dependencies), 1);
-    assert.equal((await saved()).publication, undefined);
+    assert.equal(valueAt(await saved(), "publication"), undefined);
     assert.equal(await quiet(recoveryArgs, dependencies), 1);
-    assert.equal((await saved()).publication.pullRequest.number, 3);
+    assert.equal(
+      valueAt(await saved(), "publication", "pullRequest", "number"),
+      3,
+    );
     assert.equal(await quiet(recoveryArgs, dependencies), 0);
     const recovered = await saved();
-    assert.equal(recovered.publication.commit, head);
-    assert.equal(recovered.report.status, "updated");
-    assert.equal(recovered.startingCommit, original.startingCommit);
-    assert.deepEqual(recovered.executionConfig, original.executionConfig);
+    assert.equal(valueAt(recovered, "publication", "commit"), head);
+    assert.equal(valueAt(recovered, "report", "status"), "updated");
+    assert.equal(
+      valueAt(recovered, "startingCommit"),
+      valueAt(original, "startingCommit"),
+    );
+    assert.deepEqual(
+      valueAt(recovered, "executionConfig"),
+      valueAt(original, "executionConfig"),
+    );
     assert.equal(comments.length, 1);
     assert.ok(
-      recovered.reportHistory.some(
-        (entry: { status: string }) => entry.status === "failed",
+      arrayAt(recovered, "reportHistory").some(
+        (entry) => valueAt(entry, "status") === "failed",
       ),
     );
     assert.deepEqual(phases, [

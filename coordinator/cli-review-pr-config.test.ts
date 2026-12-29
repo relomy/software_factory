@@ -9,6 +9,7 @@ import {
   reviewPrEnvironment,
   runCli,
 } from "./cli-config-fixtures.ts";
+import { readJson, valueAt } from "../scripts/test-support/json-reader.ts";
 
 test("--review-pr takes its commands from the base branch tip on origin, and checks the PR head", () =>
   reviewPrEnvironment(
@@ -31,20 +32,25 @@ test("--review-pr takes its commands from the base branch tip on origin, and che
       assert.deepEqual(runners.created, [{ checks: ["base-check"] }]);
       const checks = runners.phases.find(({ phase }) => phase === "checks")!;
       assert.equal(checks.context.currentHead, prHead);
-      const saved = JSON.parse(
+      const saved = readJson(
         await readFile(join(stateDir, "review-7.json"), "utf8"),
       );
-      assert.deepEqual(saved.executionConfig.checkCommands, ["base-check"]);
-      assert.equal(saved.executionConfig.factoryConfigCommit, baseTip);
-      assert.equal(saved.startingCommit, prHead);
+      assert.deepEqual(valueAt(saved, "executionConfig", "checkCommands"), [
+        "base-check",
+      ]);
+      assert.equal(
+        valueAt(saved, "executionConfig", "factoryConfigCommit"),
+        baseTip,
+      );
+      assert.equal(valueAt(saved, "startingCommit"), prHead);
       // The review compares against the merge-base with the fetched base tip, wired through the CLI.
       assert.deepEqual(
         {
-          targetBranch: saved.pullRequestReview.targetBranch,
-          targetTip: saved.pullRequestReview.targetTip,
-          mergeBase: saved.pullRequestReview.mergeBase,
-          head: saved.pullRequestReview.head,
-          diffEmpty: saved.pullRequestReview.diffEmpty,
+          targetBranch: valueAt(saved, "pullRequestReview", "targetBranch"),
+          targetTip: valueAt(saved, "pullRequestReview", "targetTip"),
+          mergeBase: valueAt(saved, "pullRequestReview", "mergeBase"),
+          head: valueAt(saved, "pullRequestReview", "head"),
+          diffEmpty: valueAt(saved, "pullRequestReview", "diffEmpty"),
         },
         {
           targetBranch: "main",

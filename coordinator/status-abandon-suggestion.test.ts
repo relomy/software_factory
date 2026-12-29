@@ -4,6 +4,13 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import {
+  arrayAt,
+  readJson,
+  recordAt,
+  stringsAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 test("status suggestion can retire a stranded execution without invented evidence", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory status ' quote-"));
@@ -17,16 +24,19 @@ test("status suggestion can retire a stranded execution without invented evidenc
       spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
-    const status = JSON.parse(
+    const status = readJson(
       run(["status", "--state-dir", directory, "--json"]).stdout,
     );
-    const args = status.tasks[0].suggestedAbandon.args;
+    const args = stringsAt(status, "tasks", 0, "suggestedAbandon", "args");
     assert.equal(run(args).status, 1);
     args[args.indexOf("--reason") + 1] = "work stopped";
     assert.equal(run(args).status, 0);
-    const event = JSON.parse(await readFile(path, "utf8")).events.at(-1);
-    assert.equal(event.reason, "work stopped");
-    assert.equal(Object.hasOwn(event.attestation, "evidence"), false);
+    const event = valueAt(readJson(await readFile(path, "utf8")), "events", -1);
+    assert.equal(valueAt(event, "reason"), "work stopped");
+    assert.equal(
+      Object.hasOwn(recordAt(event, "attestation"), "evidence"),
+      false,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -54,9 +64,9 @@ test("printed command survives shell parsing and preserves supplied evidence", a
       { encoding: "utf8" },
     );
     assert.equal(result.status, 0, result.stderr);
-    const event = JSON.parse(await readFile(path, "utf8")).events.at(-1);
+    const event = valueAt(readJson(await readFile(path, "utf8")), "events", -1);
     assert.equal(
-      event.attestation.evidence,
+      valueAt(event, "attestation", "evidence"),
       " log reference: operator’s note ",
     );
   } finally {
@@ -101,18 +111,21 @@ test("suggestions bind the selected record and exclude resolved or corrupt recor
       spawnSync(process.execPath, ["coordinator/cli.ts", ...args], {
         encoding: "utf8",
       });
-    const tasks = JSON.parse(
-      run(["status", "--state-dir", directory, "--json"]).stdout,
-    ).tasks;
+    const tasks = arrayAt(
+      readJson(run(["status", "--state-dir", directory, "--json"]).stdout),
+      "tasks",
+    );
     const get = (id: string) =>
-      tasks.find((task: { taskId: string }) => task.taskId === id)
-        .suggestedAbandon;
-    assert.equal(get("running").args.at(-1), "run-1");
-    assert.equal(get("explore").args.at(-1), "explore");
+      valueAt(
+        tasks.find((task) => valueAt(task, "taskId") === id),
+        "suggestedAbandon",
+      );
+    assert.equal(valueAt(get("running"), "args", -1), "run-1");
+    assert.equal(valueAt(get("explore"), "args", -1), "explore");
     assert.equal(get("resolved"), undefined);
     assert.equal(get("corrupt"), undefined);
     assert.equal(get("conflicting"), undefined);
-    const args = get("running").args;
+    const args = stringsAt(get("running"), "args");
     args[args.indexOf("--reason") + 1] = "stopped";
     await writeFile(
       join(directory, "running.json"),
@@ -156,20 +169,21 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
       );
     const result = run(["--json"]);
     assert.equal(result.status, 0);
-    const output = JSON.parse(result.stdout);
-    assert.equal(output.complete, true);
-    assert.deepEqual(output.errors, []);
-    assert.equal(output.tasks.length, 1);
-    const task = output.tasks[0];
-    assert.equal(task.saved.outcome, "checks-failed");
-    assert.equal(task.saved.phase, "checks");
-    assert.equal(task.group, "Recent outcomes");
-    assert.equal(task.statePath, statePath);
+    const output = readJson(result.stdout);
+    assert.equal(valueAt(output, "complete"), true);
+    assert.deepEqual(valueAt(output, "errors"), []);
+    assert.equal(arrayAt(output, "tasks").length, 1);
+    const task = valueAt(output, "tasks", 0);
+    assert.equal(valueAt(task, "saved", "outcome"), "checks-failed");
+    assert.equal(valueAt(task, "saved", "phase"), "checks");
+    assert.equal(valueAt(task, "group"), "Recent outcomes");
+    assert.equal(valueAt(task, "statePath"), statePath);
     assert.deepEqual(
       Object.fromEntries(
-        Object.entries<{ assessment: string }>(task.prerequisites).map(
-          ([name, value]) => [name, value.assessment],
-        ),
+        Object.entries(recordAt(task, "prerequisites")).map(([name, value]) => [
+          name,
+          valueAt(value, "assessment"),
+        ]),
       ),
       {
         savedState: "present",
@@ -182,9 +196,15 @@ test("JSON and detail retain recovery assessments while inspection leaves eviden
         repositoryIntegrity: "cannot assess",
       },
     );
-    assert.equal(task.prerequisites.savedHead.path, statePath);
-    assert.equal(task.prerequisites.repositoryIntegrity.path, null);
-    assert.equal(task.evidencePaths[1].path, evidencePath);
+    assert.equal(
+      valueAt(task, "prerequisites", "savedHead", "path"),
+      statePath,
+    );
+    assert.equal(
+      valueAt(task, "prerequisites", "repositoryIntegrity", "path"),
+      null,
+    );
+    assert.equal(valueAt(task, "evidencePaths", 1, "path"), evidencePath);
     assert.doesNotMatch(result.stdout, /private check output|safe to resume/);
     const detail = run(["--task-id", "checks"]);
     assert.equal(detail.status, 0);

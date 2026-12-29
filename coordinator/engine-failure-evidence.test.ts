@@ -6,6 +6,12 @@ import test from "node:test";
 import { runTask } from "./engine.ts";
 import { task, coordinatorIdentity, implemented } from "./engine-fixtures.ts";
 import type { PhaseContext } from "./run-task-types.ts";
+import {
+  arrayAt,
+  readJson,
+  recordAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 test("invalid phase verdict preserves returned evidence and records structured failure with unknown usage", async () => {
   const stateDirectory = await mkdtemp(
@@ -36,23 +42,29 @@ test("invalid phase verdict preserves returned evidence and records structured f
       ),
       /Unsupported implementation result/,
     );
-    const state = JSON.parse(
+    const state = readJson(
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
-    const refs = state.history[0].evidence;
+    const refs = arrayAt(state, "history", 0, "evidence");
     assert.equal(refs.length, 2);
-    const returnedArtifact = JSON.parse(
-      await readFile(join(stateDirectory, refs[0].path), "utf8"),
+    const returnedArtifact = readJson(
+      await readFile(
+        join(stateDirectory, String(valueAt(refs, 0, "path"))),
+        "utf8",
+      ),
     );
-    assert.deepEqual(returnedArtifact.returned, raw);
-    const failureArtifact = JSON.parse(
-      await readFile(join(stateDirectory, refs[1].path), "utf8"),
+    assert.deepEqual(valueAt(returnedArtifact, "returned"), raw);
+    const failureArtifact = readJson(
+      await readFile(
+        join(stateDirectory, String(valueAt(refs, 1, "path"))),
+        "utf8",
+      ),
     );
     assert.match(
-      failureArtifact.error.fields.message,
+      String(valueAt(failureArtifact, "error", "fields", "message")),
       /Unsupported implementation result/,
     );
-    assert.equal(state.history[0].result, undefined);
+    assert.equal(valueAt(state, "history", 0, "result"), undefined);
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
@@ -83,25 +95,23 @@ test("thrown errors retain non-enumerable partial data without inventing usage",
       ),
       /transport stopped/,
     );
-    const state = JSON.parse(
+    const state = readJson(
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
-    const evidence = JSON.parse(
+    const evidence = readJson(
       await readFile(
-        join(stateDirectory, state.history[0].evidence[0].path),
+        join(
+          stateDirectory,
+          String(valueAt(state, "history", 0, "evidence", 0, "path")),
+        ),
         "utf8",
       ),
     );
+    const partial = recordAt(evidence, "error", "fields", "partialResult");
+    assert.equal(partial.stdout, "partial response");
+    assert.equal(valueAt(partial, "iterations", 0, "usage"), undefined);
     assert.equal(
-      evidence.error.fields.partialResult.stdout,
-      "partial response",
-    );
-    assert.equal(
-      evidence.error.fields.partialResult.iterations[0].usage,
-      undefined,
-    );
-    assert.equal(
-      evidence.error.fields.partialResult.iterations[0].sessionId,
+      valueAt(partial, "iterations", 0, "sessionId"),
       "partial-session",
     );
   } finally {
@@ -150,15 +160,18 @@ test("check errors preserve diagnostic filenames and structured failure metadata
       /Run aborted/,
     );
 
-    const saved = JSON.parse(
+    const saved = readJson(
       await readFile(join(stateDirectory, "pilot-task.json"), "utf8"),
     );
-    assert.equal(saved.checkAttempts[0].result, "error");
-    assert.deepEqual(saved.checkAttempts[0].diagnostics, [
+    assert.equal(valueAt(saved, "checkAttempts", 0, "result"), "error");
+    assert.deepEqual(valueAt(saved, "checkAttempts", 0, "diagnostics"), [
       "check-attempt-001-check-01.stdout",
       "check-attempt-001-check-01.error.json",
     ]);
-    assert.deepEqual(saved.checkAttempts[0].diagnostic, diagnostic);
+    assert.deepEqual(
+      valueAt(saved, "checkAttempts", 0, "diagnostic"),
+      diagnostic,
+    );
   } finally {
     await rm(stateDirectory, { recursive: true, force: true });
   }
