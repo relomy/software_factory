@@ -56,8 +56,7 @@ function retryRefusalFacts(
 ) {
   return { code, taskId, runId, ...source };
 }
-// What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
-// whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
+
 // The unpublished report the engine kept in state (`report.ts`); a report in any other state prints nothing.
 function printUnpublishedReport(report: unknown) {
   if (
@@ -86,6 +85,8 @@ function retryFactsOf(state: SavedRecord) {
 const retainedCommitOf = (saved: SavedRecord | undefined) =>
   saved ? retainedPublicationCommit(saved) : undefined;
 
+// What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
+// whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
 function inspectTaskWorkspace(repository: unknown) {
   const { repositoryPath, taskRef, taskWorkspace } =
     parseRecordedRunRepository(repository);
