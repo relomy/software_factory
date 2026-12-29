@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 
 // Typed JSON reading for tests: `JSON.parse` returns `any`, so a test that
 // reads JSON through it needs no cast or allowance entry when it reads through
-// these instead. Every result is `unknown`; narrow with `isRecord`, `typeof`
-// or `in`.
+// these instead. `readJson`, `readJsonLines` and `valueAt` return `unknown`;
+// narrow with `isRecord`, `typeof` or `in`. `readRecord`, `recordAt`,
+// `arrayAt`, `stringAt` and `stringsAt` return a typed value and throw when
+// the text or the value at the path has another shape.
 
 // One whole JSON document; throws on malformed text.
 export const readJson = (text: string): unknown => JSON.parse(text);
