@@ -35,7 +35,7 @@ export interface InspectedState extends Omit<
   candidateFilingError?: unknown;
   reviewIssueClosed?: unknown;
   reviewCloseError?: unknown;
-  investigationOutcome?: string;
+  investigationOutcome?: string | null;
   updateBranch?: { outcome?: unknown } | null;
   currentPhase?: string;
   inputIdentity?: unknown;
@@ -59,15 +59,15 @@ export function isInspectedState(value: unknown): value is InspectedState {
       "status",
       "failedPhase",
       "currentHead",
-      "investigationOutcome",
       "currentPhase",
     ].every((key) => isOptionalString(value[key])) &&
     (value.startedAt === undefined ||
       value.startedAt === null ||
       typeof value.startedAt === "string") &&
-    (value.terminationReason === undefined ||
-      value.terminationReason === null ||
-      typeof value.terminationReason === "string") &&
+    // An Explore run saves both as `null` until it has them.
+    ["terminationReason", "investigationOutcome"].every(
+      (key) => value[key] === null || isOptionalString(value[key]),
+    ) &&
     (value.events === undefined || Array.isArray(value.events)) &&
     (value.history === undefined || Array.isArray(value.history)) &&
     ["runRepository", "publication"].every(

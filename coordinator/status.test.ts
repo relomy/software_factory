@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { strandedRunningRun, withEnvironment } from "./abandon-fixture.ts";
 import { inspect } from "./status-inspection.ts";
+import { main } from "./cli.ts";
+import { exploreFixture } from "./explore-fixtures.ts";
 import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 import {
   arrayAt,
@@ -151,6 +153,37 @@ test("completed Explore state retains its explicit run and saved outcome", async
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("an Explore run that is still investigating is inspected from the record it saved", async (t) => {
+  const f = await exploreFixture(t);
+  assert.ok(f.args[2] !== undefined);
+  const stateDirectory = join(f.args[2], "state");
+  let during: { status: number | null; stdout: string } | undefined;
+  // The investigation has no result yet: the record is the one the run itself saved on the way here.
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      during = spawnSync(
+        process.execPath,
+        [
+          "coordinator/cli.ts",
+          "status",
+          "--state-dir",
+          stateDirectory,
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      throw new Error("end the run here");
+    },
+  });
+  await main(f.args, f.dependencies);
+  assert.ok(during !== undefined);
+  const output = readJson(during.stdout);
+  assert.deepEqual(valueAt(output, "errors"), []);
+  assert.equal(during.status, 0);
+  assert.equal(valueAt(output, "tasks", 0, "saved", "outcome"), null);
+  assert.equal(valueAt(output, "tasks", 0, "saved", "terminationReason"), null);
 });
 
 test("orders and limits terminal outcomes while retaining all JSON results", async () => {
