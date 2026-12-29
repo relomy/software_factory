@@ -4,9 +4,14 @@ import { dirname, join } from "node:path";
 import { cleanedWorktrees, isCleanedCheckout } from "../cleaned-checkout.ts";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
-import { dependencySkipReason, endedUnsuccessfully } from "../prune-records.ts";
-import type { SavedRecord } from "../prune-records.ts";
+import {
+  cacheHold,
+  dependencySkipReason,
+  endedUnsuccessfully,
+} from "../prune-records.ts";
+import type { Records, SavedRecord } from "../prune-records.ts";
 import { keptPath } from "../prune-storage.ts";
+import { nothingOnDisk } from "./disk-check.ts";
 import {
   assertClean,
   findDependencyDirectories,
@@ -19,9 +24,17 @@ import { runWorktreePath } from "./checkout.ts";
 
 /** What `selectRun` fills in for a run it selects. */
 interface SelectedPlan {
+  tasks: string[];
   paths: string[];
   containers: Map<string, string>;
   holdReasons?: Hold[];
+  unjudged?: boolean;
+}
+
+/** What a prune run looks at on disk before it asks git; the end of a run has none and always asks. */
+export interface DiskFirst {
+  stateDirectory: string;
+  records: Records;
 }
 
 // Chooses one run directory's dependency directories into `plan.paths`; returns why the run is skipped, if it is.
@@ -31,6 +44,7 @@ export async function selectRun(
   saved: SavedRecord[],
   plan: SelectedPlan,
   now?: number,
+  diskFirst?: DiskFirst,
 ): Promise<string | undefined> {
   const skipped = dependencySkipReason(saved, now);
   if (skipped) return skipped;
@@ -43,6 +57,15 @@ export async function selectRun(
   }
   if (runtimeReal === undefined || dirname(runReal) !== runtimeReal)
     return "run directory is outside runtime";
+  // A task whose records hold its cache is reported so only when the run is clean, so git is still asked.
+  if (
+    diskFirst &&
+    !plan.tasks.some((task) => cacheHold(task, diskFirst.records, now)) &&
+    (await nothingOnDisk(diskFirst.stateDirectory, runReal, plan.tasks))
+  ) {
+    plan.unjudged = true;
+    return undefined;
+  }
   const repository = join(runReal, "repository");
   try {
     const roots = await worktreeRoots(runReal, repository);

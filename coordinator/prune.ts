@@ -26,6 +26,7 @@ import {
 } from "./prune-records.ts";
 import type { Records, SavedRecord } from "./prune-records.ts";
 import { selectRun } from "./prune/select-run.ts";
+import type { DiskFirst } from "./prune/select-run.ts";
 import { cleanCheckouts, planCheckouts } from "./prune/checkout-cleaning.ts";
 import type { CheckoutPlan } from "./prune/checkout-cleaning.ts";
 import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
@@ -94,6 +95,8 @@ interface RunPlan {
   retired?: boolean;
   /** A record of the run is an unsuccessful end, selected by age: its task's inputs folder stays. */
   unsuccessful?: boolean;
+  /** Nothing to remove by the disk alone, so git was not asked whether the run is clean: it may be dirty, and its tasks' cache and inputs folders stay if they appear later in this prune. */
+  unjudged?: boolean;
   /** `agent-*` and `check-*` entries of `tmp/` of an ended successful run, removed whatever `skipped` says. */
   temporary: string[];
   /** Why the temp-folder rule left the run alone, when that is worth telling. */
@@ -190,7 +193,8 @@ async function pruneRuns({
 // A `.venv` is an APFS clone of its task's cache, so the dependency directories and `cache/<task>` go together or not
 // at all. While any run directory of a task is skipped, unless only as a retired end, the task's other runs are held back
 // with its cache (repeated, as holding a run back can hold back the other tasks it names). Otherwise the cache goes with
-// the last run that is pruned.
+// the last run that is pruned. A run git was not asked about holds a cache like a skipped one: the cache was not there when
+// the run was looked at.
 async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
   const owners = new Map<string, RunPlan[]>();
   for (const plan of plans)
@@ -205,10 +209,12 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
   for (let changed = true; changed;) {
     changed = false;
     for (const [task, runs] of owners) {
-      const skipped = runs.find((plan) => plan.skipped && !plan.retired);
+      const skipped = runs.find(
+        (plan) => plan.unjudged || (plan.skipped && !plan.retired),
+      );
       if (!skipped || !caches.has(task)) continue;
       for (const plan of runs)
-        if (!plan.skipped) {
+        if (!plan.skipped && !plan.unjudged) {
           plan.skipped = `cache held: ${skipped.directory} skipped`;
           plan.paths = [];
           // The directories that keep the other run are what keeps this one too.
@@ -218,7 +224,9 @@ async function pairCaches(cacheRoot: string, plans: RunPlan[]) {
     }
   }
   for (const [task, cache] of caches) {
-    const runs = owners.get(task)!.filter((plan) => !plan.skipped);
+    const runs = owners
+      .get(task)!
+      .filter((plan) => !plan.skipped && !plan.unjudged);
     if (runs.length === 0) continue;
     const last = runs.reduce((a, b) => (a.directory < b.directory ? b : a));
     last.paths.push(cache);
@@ -240,6 +248,7 @@ async function planRecordedRuns(
   runtime: string,
   records: Records,
   now?: number,
+  diskFirst?: DiskFirst,
 ) {
   const byDirectory = new Map<
     string,
@@ -270,7 +279,14 @@ async function planRecordedRuns(
     };
     byRecord.push(plan);
     // oxlint-disable-next-line eslint/no-await-in-loop -- One run or path at a time; nothing is retried.
-    plan.skipped = await selectRun(runtimeReal, run, saved, plan, now);
+    plan.skipped = await selectRun(
+      runtimeReal,
+      run,
+      saved,
+      plan,
+      now,
+      diskFirst,
+    );
     if (now !== undefined) {
       plan.unsuccessful = endedUnsuccessfully(saved);
       // oxlint-disable-next-line eslint/no-await-in-loop -- One run at a time.
@@ -315,7 +331,10 @@ async function planTemporary(
 async function planRuns(directory: string, records: Records, now: number) {
   const runtime = join(directory, "runtime");
   const cacheRoot = join(directory, "cache");
-  const { byRecord, named } = await planRecordedRuns(runtime, records, now);
+  const { byRecord, named } = await planRecordedRuns(runtime, records, now, {
+    stateDirectory: directory,
+    records,
+  });
   const found = await Promise.all(
     (await listNames(runtime)).map(async (name) => ({
       name,
@@ -336,13 +355,7 @@ async function planRuns(directory: string, records: Records, now: number) {
   }));
   plans.push(...byRecord);
   await pairCaches(cacheRoot, byRecord);
-  // An unsuccessful run's task keeps its inputs folder: only its dependency output and cache go.
-  const prunedTasks = tasksToPrune(
-    byRecord.map((plan) => ({
-      tasks: plan.tasks,
-      skipped: plan.skipped ?? (plan.unsuccessful ? "unsuccessful" : undefined),
-    })),
-  );
+  const prunedTasks = tasksToPrune(byRecord);
   for (const plan of byRecord)
     if (!plan.skipped && plan.paths.length === 0)
       plan.skipped = NOTHING_TO_REMOVE;
