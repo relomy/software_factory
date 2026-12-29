@@ -42,16 +42,21 @@ const spawnCounter = new URL(
 // The suite is CPU-bound (about 750 CPU-seconds, mostly spawned node and git
 // processes), with no single slow file: the slowest when measured, the
 // unattended writer tests (now coordinator/unattended-*.test.ts), was about a
-// tenth of it. A GitHub-hosted ubuntu-latest runner has 2 CPUs
-// and finished in 293-343 s with 2 files at a time (515 s serially, 391-455 s
-// with 3-8, which only adds contention and one timing flake). So hosts with
-// fewer than 4 CPUs get a longer suite ceiling and at least 2 files at a time.
-// node's own default is one fewer than the CPU count, which is 1 there.
+// tenth of it. A GitHub-hosted ubuntu-latest runner has 4 CPUs: 4 files at a
+// time ran about 9% faster there than node's default of one fewer, with no new
+// failure (#1571). Earlier samples on 2 CPUs finished in 293-343 s with 2 files
+// at a time (515 s serially, 391-455 s with 3-8, which only added contention and
+// one timing flake). So hosts with fewer than 4 CPUs get a longer suite ceiling
+// and at least 2 files at a time, hosts with 4 run one file per CPU, and larger
+// ones keep node's default.
 const SMALL_HOST_CPUS = 4;
 export function hostLimits(cpus = availableParallelism()) {
   return cpus < SMALL_HOST_CPUS
     ? { suiteTimeoutMs: 450_000, testConcurrency: Math.max(cpus, 2) }
-    : { suiteTimeoutMs: 300_000, testConcurrency: Math.max(cpus - 1, 1) };
+    : {
+        suiteTimeoutMs: 300_000,
+        testConcurrency: cpus === SMALL_HOST_CPUS ? cpus : cpus - 1,
+      };
 }
 
 // FACTORY_UNIT_SUITE_TIMEOUT_MS, when set and not empty, replaces the

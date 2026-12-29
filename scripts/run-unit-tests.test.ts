@@ -187,10 +187,15 @@ test("a small host runs two files at a time under a longer suite ceiling", () =>
     suiteTimeoutMs: 450_000,
     testConcurrency: 2,
   });
-  // node's own default (one fewer than the CPU count) and the 300 s ceiling stay.
+  // Four CPUs, a hosted Linux runner: one file per CPU under the 300 s ceiling.
   assert.deepEqual(hostLimits(4), {
     suiteTimeoutMs: 300_000,
-    testConcurrency: 3,
+    testConcurrency: 4,
+  });
+  // Larger hosts keep node's own default, one fewer than the CPU count.
+  assert.deepEqual(hostLimits(5), {
+    suiteTimeoutMs: 300_000,
+    testConcurrency: 4,
   });
   assert.deepEqual(hostLimits(12), {
     suiteTimeoutMs: 300_000,
