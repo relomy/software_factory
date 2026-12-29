@@ -40,6 +40,7 @@ async function recordHold(
   run: string,
   records: Records,
   now: number,
+  resolved: Map<string, string>,
 ) {
   const runReal = (await realpathIfPresent(run)) ?? run;
   const saved: SavedRecord[] = [];
@@ -48,8 +49,13 @@ async function recordHold(
     const path = item.record.runRepository?.repositoryPath;
     if (typeof path !== "string") continue;
     const named = dirname(resolve(path));
-    // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
-    if (((await realpathIfPresent(named)) ?? named) !== runReal) continue;
+    const real =
+      resolved.get(named) ??
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
+      (await realpathIfPresent(named)) ??
+      named;
+    resolved.set(named, real);
+    if (real !== runReal) continue;
     saved.push(item);
     if (resolve(path) !== join(named, "repository")) elsewhere.push(path);
   }
@@ -65,6 +71,37 @@ async function recordHold(
   return checkoutNotDueReason(saved, now);
 }
 
+// What the checkout of one run may lose, and the bytes that would free, or why it is kept.
+async function planCheckout(
+  plan: CleaningPlan,
+  records: Records,
+  now: number,
+  seen: Set<string>,
+  runtimeReal: string | undefined,
+  resolved: Map<string, string>,
+): Promise<CheckoutPlan> {
+  const runReal = (await realpathIfPresent(plan.directory)) ?? plan.directory;
+  try {
+    const hold = await recordHold(runtimeReal, runReal, records, now, resolved);
+    if (hold) return { hold };
+    const contents = await checkoutContents(join(runReal, "repository"), [
+      ...plan.paths,
+      ...plan.temporary,
+    ]);
+    if ("hold" in contents) return contents;
+    let bytes = 0;
+    for (const path of [
+      ...contents.folders,
+      ...contents.files.map((file) => join(contents.repository, file.path)),
+    ])
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
+      bytes += await allocatedBytes(path, seen);
+    return { ...contents, bytes };
+  } catch (error) {
+    return { hold: `it could not be read: ${errorMessageText(error)}` };
+  }
+}
+
 /** Looks at the checkout of each recorded run, adding the bytes it would free to `seen`'s total. Deletes nothing. */
 export async function planCheckouts(
   plans: CleaningPlan[],
@@ -72,43 +109,27 @@ export async function planCheckouts(
   records: Records,
   now: number,
   seen: Set<string>,
+  signal: AbortSignal,
 ) {
   const runtimeReal = await realpathIfPresent(runtime);
+  // The real path of each folder a record names, looked up once for all the runs.
+  const resolved = new Map<string, string>();
   let total = 0;
   for (const plan of plans) {
     if (!plan.saved) continue;
-    const runReal =
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One run at a time.
-      (await realpathIfPresent(plan.directory)) ?? plan.directory;
-    try {
-      const hold =
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One run at a time.
-        await recordHold(runtimeReal, runReal, records, now);
-      const contents = hold
-        ? { hold }
-        : // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
-          await checkoutContents(join(runReal, "repository"), [
-            ...plan.paths,
-            ...plan.temporary,
-          ]);
-      if ("hold" in contents) {
-        plan.checkout = contents;
-        continue;
-      }
-      let bytes = 0;
-      for (const path of [
-        ...contents.folders,
-        ...contents.files.map((file) => join(contents.repository, file.path)),
-      ])
-        // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
-        bytes += await allocatedBytes(path, seen);
-      total += bytes;
-      plan.checkout = { ...contents, bytes };
-    } catch (error) {
-      plan.checkout = {
-        hold: `it could not be read: ${errorMessageText(error)}`,
-      };
-    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One checkout at a time.
+    const checkout = await planCheckout(
+      plan,
+      records,
+      now,
+      seen,
+      runtimeReal,
+      resolved,
+    );
+    plan.checkout = checkout;
+    if (!("hold" in checkout)) total += checkout.bytes;
+    // An interrupt ends the prune here, a dry run too.
+    signal.throwIfAborted();
   }
   return total;
 }
@@ -203,6 +224,15 @@ async function removeEmptied(contents: CheckoutContents) {
   }
 }
 
+// Whether a cleaning cut off after its last file left a folder to remove.
+const leftEmptied = ({ repository, tracked }: CheckoutContents) =>
+  isCleanedCheckout(repository) &&
+  tracked.some(
+    (folder) =>
+      lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() &&
+      readdirSync(folder).length === 0,
+  );
+
 interface Counts {
   cleaned: number;
   kept: number;
@@ -233,19 +263,23 @@ async function cleanOne(
     stdout(`${run} checkout kept: ${reason}`);
   };
   if (signal.aborted) return keep("interrupted");
+  // Nothing will change, so the records need not be read again.
+  if (nothing && !leftEmptied(contents)) {
+    counts.empty++;
+    return;
+  }
   const hold = await recordHold(
     await realpathIfPresent(runtime),
     run,
     await reload(),
     now,
+    new Map(),
   );
   if (hold) return keep(hold);
   const result = nothing
     ? { deleted: 0, bytes: 0, failures: [] }
     : await cleanCheckout(contents, dependencies);
-  // Also finishes the folders of a cleaning cut off after its last file.
-  if (result.failures.length === 0 && isCleanedCheckout(contents.repository))
-    await removeEmptied(contents);
+  if (result.failures.length === 0) await removeEmptied(contents);
   if (result.failures.length > 0) {
     counts.failed++;
     stdout(

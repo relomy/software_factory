@@ -86,6 +86,18 @@ test("a filter of a submodule in the checkout does not run", async () => {
   });
 });
 
+test("the fsmonitor command of the checkout does not run", async () => {
+  await withPruneState(async (state) => {
+    const run = await oldRun(state, "t", { directories: ["node_modules"] });
+    const ran = join(state.stateDirectory, "ran");
+    git(run.repository, "config", "core.fsmonitor", sentinel(ran));
+    for (const args of EVERY_PRUNE) {
+      await prune(state, args, clock);
+      assert.equal(await exists(ran), false, args.join(" "));
+    }
+  });
+});
+
 test("a missing object is not fetched from a remote the checkout names", async () => {
   await withPruneState(async (state) => {
     const run = await oldRun(state, "t");

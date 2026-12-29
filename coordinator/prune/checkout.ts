@@ -37,6 +37,7 @@ export interface CheckoutContents {
 }
 
 const PROJECT_FILE = /\.(cs|fs|vb)proj$/iu;
+const ENV_FILE = /^\.env(\.|$)/iu;
 const BUILD_FOLDERS = new Set(["bin", "obj"]);
 // How much object content one `cat-file --batch` is asked for.
 const BATCH_BYTES = 32 * 1024 * 1024;
@@ -200,7 +201,23 @@ function readableObjects(repository: string, sizes: Map<string, number>) {
   return readable;
 }
 
-/** Whether `folder` is build output git does not hold: ignored, nothing tracked beneath, no repository inside, listable. */
+// A folder that has `HEAD` and `objects` may be a bare repository, whose commits can be held nowhere else; a `.env`
+// file is kept wherever it lies.
+function holdsBareRepositoryOrEnv(folder: string): boolean {
+  const entries = readdirSync(folder, { withFileTypes: true });
+  const names = new Set(entries.map((entry) => sameName(entry.name)));
+  if (names.has("head") && names.has("objects")) return true;
+  return entries.some((entry) =>
+    entry.isDirectory()
+      ? holdsBareRepositoryOrEnv(join(folder, entry.name))
+      : ENV_FILE.test(entry.name),
+  );
+}
+
+/**
+ * Whether `folder` is build output git does not hold: ignored, nothing tracked beneath, no repository or `.env` file
+ * inside, listable.
+ */
 export async function isBuildOutput(
   repository: string,
   folder: string,
@@ -217,7 +234,9 @@ export async function isBuildOutput(
   if (!(await removableByGit(repository, below))) return false;
   const prefix = `${sameName(below)}/`;
   if (headPaths.some((path) => sameName(path).startsWith(prefix))) return false;
-  return (await repositoryHold(folder)) === undefined;
+  // `repositoryHold` first: it finds a folder that cannot be listed.
+  if ((await repositoryHold(folder)) !== undefined) return false;
+  return !holdsBareRepositoryOrEnv(folder);
 }
 
 // Walks the checkout for build output, and counts every file that is not git's own or below `skip`.

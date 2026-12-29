@@ -4,10 +4,11 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { unlink } from "node:fs/promises";
+import { chmod, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
+import { isCleanedCheckout } from "./cleaned-checkout.ts";
 import { hostGit } from "./host-git.ts";
 import { factoryRun, markerOf, withFlag } from "./prune-checkouts-fixture.ts";
 import { exists, withPruneState } from "./prune-fixture.ts";
@@ -115,5 +116,17 @@ test("a checkout that is only missing keeps the message it always had", async ()
         ),
       /ENOENT.*storage retained/su,
     );
+  });
+});
+
+test("a marker that cannot be looked for is not taken as absent", async () => {
+  await withPruneState(async (state) => {
+    const run = await factoryRun(state);
+    await chmod(run.runDirectory, 0o000);
+    try {
+      assert.throws(() => isCleanedCheckout(run.repository), /EACCES/u);
+    } finally {
+      await chmod(run.runDirectory, 0o700);
+    }
   });
 });

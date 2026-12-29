@@ -69,6 +69,30 @@ for (const [name, arrange, kept] of [
     "App/bin/Debug/App.dll",
   ],
   [
+    "a bare repository inside",
+    async (run: RunFixture) => {
+      git(run.repository, "init", "-q", "--bare", "App/bin/Debug/mirror.git");
+    },
+    "App/bin/Debug/mirror.git/HEAD",
+  ],
+  [
+    "a bare repository as itself",
+    async (run: RunFixture) => {
+      git(run.repository, "init", "-q", "--bare", "App/bin");
+    },
+    "App/bin/HEAD",
+  ],
+  [
+    "a .env file inside",
+    async (run: RunFixture) => write(run, "App/bin/Debug/.env", "KEY=1\n"),
+    "App/bin/Debug/.env",
+  ],
+  [
+    "a .env.local file inside, in capitals",
+    async (run: RunFixture) => write(run, "App/bin/.ENV.local", "KEY=1\n"),
+    "App/bin/.ENV.local",
+  ],
+  [
     "a folder inside that cannot be read",
     async (run: RunFixture) => chmod(file(run, "App/bin/Debug"), 0o000),
     "App/bin/Debug",

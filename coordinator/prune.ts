@@ -469,7 +469,7 @@ async function pruneLocked(
     }
   const runtime = join(directory, "runtime");
   if (cleaning)
-    estimate += await planCheckouts(plans, runtime, records, now, seen);
+    estimate += await planCheckouts(plans, runtime, records, now, seen, signal);
   const counts = { pruned: 0, skipped: 0, partly: 0 };
   // Run directories where a removal failed or was cut off: their task's cache stays with their dependency directories.
   const failedRuns = new Set<string>();
