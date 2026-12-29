@@ -36,6 +36,8 @@ import {
   holdRemedies,
   realpathIfPresent,
   setGitTimeLimit,
+  useGitBinary,
+  useGitOnPath,
 } from "./prune/run-git.ts";
 import type { Hold } from "./prune/run-git.ts";
 import {
@@ -166,6 +168,7 @@ async function pruneRuns({
   process.once("SIGTERM", onTerminate);
   setGitTimeLimit(gitTimeoutMs);
   try {
+    useGitBinary();
     return await pruneLocked(
       directory,
       dryRun,
@@ -178,6 +181,8 @@ async function pruneRuns({
       clean ? { removeFile } : undefined,
     );
   } finally {
+    // The end-of-run cleanup shares these calls in a process that can outlive the binary's folder.
+    useGitOnPath();
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);
     await releaseLease(lock, PRUNE_LEASE_OWNER);

@@ -4,8 +4,9 @@
 // prune goes through here: nothing the repository configures is run, and a call has a time limit.
 import { execFileSync } from "node:child_process";
 import { access, constants, lstat, readdir, realpath } from "node:fs/promises";
+import { accessSync } from "node:fs";
 import type { Dirent } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { gitChildEnv } from "../git-env.ts";
 import { isMissing } from "../missing-file.ts";
 import { contains } from "../prune-storage.ts";
@@ -31,6 +32,41 @@ export function setGitTimeLimit(milliseconds: number) {
   timeLimit = milliseconds;
 }
 
+const GIT_ON_PATH = "git";
+let gitCommand = GIT_ON_PATH;
+
+// How long the lookup may take, or one git call when that is shorter.
+const LOOKUP_TIMEOUT_MS = 10_000;
+
+/**
+ * Makes the calls that follow start the git binary itself: on a Mac the `git` on `PATH` is Apple's launcher, which costs
+ * more than most calls do. Git names the folder it is in; without a usable answer the calls keep the `git` on `PATH`.
+ * An inherited `GIT_EXEC_PATH` would be the answer whatever git runs, so the lookup does not see it.
+ */
+export function useGitBinary() {
+  gitCommand = GIT_ON_PATH;
+  try {
+    const folder = execFileSync(GIT_ON_PATH, ["--exec-path"], {
+      env: { ...gitChildEnv(), GIT_EXEC_PATH: undefined },
+      encoding: "utf8",
+      timeout: Math.min(timeLimit, LOOKUP_TIMEOUT_MS),
+      killSignal: "SIGKILL",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).replace(/\n$/u, "");
+    const binary = join(folder, "git");
+    if (!isAbsolute(binary)) return;
+    accessSync(binary, constants.X_OK);
+    gitCommand = binary;
+  } catch {
+    // The `git` on `PATH` stays, and a git that does not work fails in the first real call.
+  }
+}
+
+/** Makes the calls that follow start the `git` on `PATH` again. */
+export function useGitOnPath() {
+  gitCommand = GIT_ON_PATH;
+}
+
 // Room for the listing of every file of a checkout; a listing that still does not fit fails like any other git failure.
 const OUTPUT_LIMIT = 1024 * 1024 * 1024;
 
@@ -43,19 +79,27 @@ export function readGit(
   args: string[],
   { input, env }: { input?: string; env?: Record<string, string> } = {},
 ) {
-  return execFileSync(
-    "git",
-    ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
-    {
-      cwd,
-      env: { ...gitChildEnv(), GIT_NO_LAZY_FETCH: "1", ...env },
-      ...(input === undefined ? {} : { input }),
-      maxBuffer: OUTPUT_LIMIT,
-      timeout: timeLimit,
-      killSignal: "SIGKILL",
-      stdio: ["pipe", "pipe", "pipe"],
-    },
-  );
+  const command = gitCommand;
+  try {
+    return execFileSync(
+      command,
+      ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
+      {
+        cwd,
+        env: { ...gitChildEnv(), GIT_NO_LAZY_FETCH: "1", ...env },
+        ...(input === undefined ? {} : { input }),
+        maxBuffer: OUTPUT_LIMIT,
+        timeout: timeLimit,
+        killSignal: "SIGKILL",
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+  } catch (error) {
+    // Node's message starts with the command it ran; the report says `git` whichever one that was.
+    if (error instanceof Error)
+      error.message = error.message.replace(command, GIT_ON_PATH);
+    throw error;
+  }
 }
 
 // Git's own exit code is data here (`check-ignore` exits 1 for "not ignored"); a failure to run git at all, or a call
