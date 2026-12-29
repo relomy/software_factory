@@ -1,6 +1,6 @@
 // The inputs folders `prune` removes: `<state directory>/inputs/<task id>/`, the images a run downloaded from its issue.
-// A folder follows its task's run directories (removed when every run directory of the task is one `prune` would prune);
-// a folder no record names goes only once no starting run can still need it. Private to `prune.ts`.
+// A folder follows its task's run directories: it is removed when every one of them is selected, none ended unsuccessfully
+// and git was asked about each (`tasksToPrune`). A folder no record names goes only once no starting run can still need it. Private to `prune.ts`.
 import type { Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -48,8 +48,8 @@ export function tasksToPrune(plans: SelectedRun[]) {
 
 /**
  * One plan for each folder under `inputs/` that a record names through a pruned run, and for each folder no record names.
- * `prunedTasks` holds the tasks whose every run directory `prune` selects; any other task named by a record keeps its
- * folder and is not listed.
+ * `prunedTasks` is what `tasksToPrune` gives; any other task named by a record, such as one with a run git was not asked
+ * about, keeps its folder and is not listed.
  */
 async function planInputs(
   stateDirectory: string,

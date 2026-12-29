@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { issueTaskId } from "./issue-task.ts";
 import { inputsDirectoryOf } from "./run-storage-directory.ts";
 import {
   addRun,
@@ -80,6 +81,26 @@ test("keeps the inputs folder while another run of the same task is skipped", ()
     const inputs = await addInputs(state, "alpha");
     await prune(state);
     assert.ok(await exists(inputs));
+  }));
+
+test("keeps the inputs folder of an old failed issue run that loses its dependency directories", () =>
+  withPruneState(async (state) => {
+    const task = issueTaskId("owner-repo", 5);
+    const run = await addRun(state, {
+      task,
+      status: "failed",
+      directories: ["node_modules"],
+      record: {
+        finishedAt: "2026-12-01T10:00:00.000Z",
+        sourceAssociation: { repo: "owner/repo", issue: 5 },
+        publication: undefined,
+      },
+    });
+    const inputs = await addInputs(state, task);
+    const result = await prune(state);
+    assert.equal(result.exitCode, 0, result.text + result.errorText);
+    assert.equal(await exists(join(run.repository, "node_modules")), false);
+    assert.equal(await exists(join(inputs, "image-1.png")), true, result.text);
   }));
 
 test("removes a folder with no record only when it is older than the time a starting run needs", () =>

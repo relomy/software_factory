@@ -5,7 +5,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { join } from "node:path";
 import test from "node:test";
@@ -198,6 +198,30 @@ test("a dirty run is still judged by git with a folder that cannot be read", () 
     } finally {
       await chmod(closed, 0o700);
     }
+  }));
+
+test("a clean run whose only dependency entry is a link is still pruned", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha", directories: [] });
+    const target = join(state.stateDirectory, "elsewhere");
+    await mkdir(target);
+    const link = join(run.repository, "node_modules");
+    await symlink(target, link);
+    const result = await prune(state);
+    assert.match(result.text, /runtime\/alpha pruned/u);
+    assert.equal(await exists(link), false);
+    assert.equal(await exists(target), true);
+  }));
+
+test("a clean run whose only dependency directory is in a worktree beside the repository is still pruned", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "alpha", directories: [] });
+    const beside = join(run.runDirectory, "beside");
+    git(run.repository, "worktree", "add", "-q", "--detach", beside, run.head);
+    await mkdir(join(beside, "node_modules"));
+    const result = await prune(state);
+    assert.match(result.text, /runtime\/alpha pruned/u);
+    assert.equal(await exists(join(beside, "node_modules")), false);
   }));
 
 test("a dependency directory in a kept folder is no reason to ask git", () =>
