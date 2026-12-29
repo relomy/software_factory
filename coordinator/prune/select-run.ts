@@ -15,6 +15,7 @@ import {
   worktreeRoots,
 } from "./run-git.ts";
 import type { Hold } from "./run-git.ts";
+import { isRunWorktree } from "./checkout.ts";
 
 /** What `selectRun` fills in for a run it selects. */
 interface SelectedPlan {
@@ -47,10 +48,15 @@ export async function selectRun(
     const roots = await worktreeRoots(runReal, repository);
     // An unsuccessful run's uncommitted work and moved task ref do not skip it: only ignored paths with nothing tracked
     // beneath go (`removableByGit`), so modified and untracked files stay.
-    // A cleaned checkout's missing files read as deletions, which are not work; its other worktrees are still judged.
-    const judged = isCleanedCheckout(repository)
+    // A cleaned checkout's missing files read as deletions, which are not work: the main copy is not judged, and in a
+    // worktree cleaning reaches, unstaged deletions are passed over. Its other worktrees are judged in full.
+    const cleaned = isCleanedCheckout(repository);
+    const judged = cleaned
       ? roots.filter((root) => root !== repository)
       : roots;
+    const deletionsExpected = new Set(
+      cleaned ? judged.filter((root) => isRunWorktree(repository, root)) : [],
+    );
     if (!endedUnsuccessfully(saved))
       for (const { record: other } of saved)
         // oxlint-disable-next-line eslint/no-await-in-loop -- One record at a time.
@@ -59,6 +65,7 @@ export async function selectRun(
           repository,
           other.runRepository?.taskRef,
           other.runRepository?.currentHead,
+          deletionsExpected,
         );
     const holds: Hold[] = [];
     for (const root of roots) {

@@ -197,17 +197,26 @@ export async function worktreeRoots(runDirectory: string, repository: string) {
   return [...roots];
 }
 
-// Throws when git cannot show that every checkout is clean and the task ref still names the recorded head.
+// Throws when git cannot show that every checkout is clean and the task ref still names the recorded head. In a root of
+// `deletionsExpected` a file that is only missing from the work tree (`D` in the second column) does not count.
 export async function assertClean(
   roots: string[],
   repository: string,
   taskRef: unknown,
   head: unknown,
+  deletionsExpected: Set<string>,
 ) {
   for (const root of roots) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- One git process at a time.
     const status = await gitWithoutFilters(root, "status", "--porcelain");
-    if (status.code !== 0 || status.stdout !== "")
+    const work = status.stdout
+      .split("\n")
+      .filter(
+        (line) =>
+          line !== "" &&
+          !(deletionsExpected.has(root) && line.startsWith(" D ")),
+      );
+    if (status.code !== 0 || work.length > 0)
       throw new NotCleanError(`${root} is not clean`);
   }
   if (typeof taskRef !== "string" || !taskRef.startsWith("refs/"))

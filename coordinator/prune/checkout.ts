@@ -1,10 +1,12 @@
-// What `prune --clean-checkouts` may delete from one run's `repository/`: a tracked file whose bytes and mode the
-// repository already holds in `HEAD`, and an ignored, untracked .NET `bin` or `obj` folder beside a project file.
+// What `prune --clean-checkouts` may delete from one run's `repository/` and from the run's worktrees under its
+// `.sandcastle/worktrees/`: a tracked file whose bytes and mode the repository already holds in that copy's `HEAD`, and
+// an ignored, untracked .NET `bin` or `obj` folder beside a project file.
 // Private to `prune.ts`; it reads git and the disk and deletes nothing. Files are compared by hashing their bytes, never
 // through `git status`, so no git setting, index flag or filter hides a difference or runs anything. Every doubt keeps.
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
 import { contains } from "../prune-storage.ts";
 import {
@@ -23,8 +25,11 @@ export interface HeldFile {
   executable: boolean;
 }
 
-/** What one checkout may lose. `folders` and `tracked` (the folders of `HEAD`'s files) are absolute paths. */
-export interface CheckoutContents {
+/**
+ * What one copy of the code, the main one or a worktree, may lose. `folders` and `tracked` (the folders of `HEAD`'s
+ * files) are absolute paths.
+ */
+export interface CopyContents {
   repository: string;
   folders: string[];
   files: HeldFile[];
@@ -34,6 +39,16 @@ export interface CheckoutContents {
   left: number;
   /** Folders of `HEAD`'s regular files, deepest first: one the deletions leave empty goes. */
   tracked: string[];
+}
+
+/** What the checkout of one run may lose: the main copy first, then each of its worktrees that is not kept. */
+export interface CheckoutContents {
+  repository: string;
+  copies: CopyContents[];
+  deletable: number;
+  left: number;
+  /** Each worktree that stays whole, with why. */
+  keptWorktrees: string[];
 }
 
 const PROJECT_FILE = /\.(cs|fs|vb)proj$/iu;
@@ -60,20 +75,29 @@ const blobHash = (oid: string, contents: Buffer) =>
     .update(contents)
     .digest("hex");
 
-// Why the checkout is not its own, complete repository: only then does it hold the objects its files are compared with.
-async function repositoryProblem(repository: string) {
+// Whether git, asked in `root`, takes `root` for a work tree of the repository in `repository`.
+async function readsAsOwn(repository: string, root: string) {
   const own = await git(
-    repository,
+    root,
     "rev-parse",
     "--show-toplevel",
     "--git-common-dir",
   );
   const [top, common = ""] = own.stdout.split("\n");
-  // Git names the common directory relative to where it was asked from, unless it is elsewhere.
-  if (top !== repository || common !== ".git")
+  // Git spells these relative or absolute: a `commondir` file, which Sandcastle writes, makes them absolute.
+  return (
+    own.code === 0 &&
+    top === root &&
+    realpathSync(resolve(root, common)) === join(repository, ".git")
+  );
+}
+
+// Why the checkout is not its own, complete repository: only then does it hold the objects its files are compared with.
+async function repositoryProblem(repository: string) {
+  const own = join(repository, ".git");
+  if (lstatIfPresent(own)?.isSymbolicLink()) return "its .git is a link";
+  if (!(await readsAsOwn(repository, repository)))
     return "it is not its own git repository";
-  if (lstatSync(join(repository, ".git")).isSymbolicLink())
-    return "its .git is a link";
   const objects = join(repository, ".git", "objects");
   if (lstatIfPresent(join(objects, "info", "alternates")))
     return "it borrows objects from another repository";
@@ -239,8 +263,13 @@ export async function isBuildOutput(
   return !holdsBareRepositoryOrEnv(folder);
 }
 
-// Walks the checkout for build output, and counts every file that is not git's own or below `skip`.
-async function walk(repository: string, headPaths: string[], skip: string[]) {
+// Walks one copy for build output, not below `others`, and counts every file that is not git's own or below `skip`.
+async function walk(
+  repository: string,
+  headPaths: string[],
+  skip: string[],
+  others?: string,
+) {
   const folders: string[] = [];
   let files = 0;
   let built = 0;
@@ -264,7 +293,8 @@ async function walk(repository: string, headPaths: string[], skip: string[]) {
         if (inBuild) built++;
         continue;
       }
-      const searching = search && !DEPENDENCY_NAMES.has(entry.name);
+      const searching =
+        search && !DEPENDENCY_NAMES.has(entry.name) && path !== others;
       const output =
         searching &&
         !inBuild &&
@@ -284,26 +314,65 @@ async function walk(repository: string, headPaths: string[], skip: string[]) {
 export const headPathsOf = async (repository: string) =>
   (await headEntries(repository)).map((entry) => entry.path);
 
+// The folders in which Sandcastle puts a run's worktrees. Nothing below is ever taken for the main copy's.
+const worktreesOf = (repository: string) =>
+  join(repository, ".sandcastle", "worktrees");
+
+// The one line of a file that is itself a regular file, not a link.
+const lineOf = (path: string) =>
+  lstatSync(path).isFile()
+    ? readFileSync(path, "utf8").replace(/\n$/u, "")
+    : "";
+
 /**
- * What `repository` may lose, or why all of it stays (`hold`). `skip` are the paths another rule removes. A git call or a
- * read that fails throws; the caller keeps the checkout.
+ * Whether `worktree` lies directly under `.sandcastle/worktrees/` and is registered in this `.git/worktrees/` with the
+ * links matching both ways: it and the folders above it are plain, its `.git` file names a plain folder there, that entry
+ * names the file and this `.git` back, and it is not locked. False for any doubt.
  */
-export async function checkoutContents(
+export function isRunWorktree(repository: string, worktree: string) {
+  const own = join(repository, ".git");
+  const registry = join(own, "worktrees");
+  const parent = worktreesOf(repository);
+  if (dirname(worktree) !== parent) return false;
+  try {
+    const plain = [dirname(parent), parent, worktree, own, registry];
+    if (!plain.every((folder) => lstatSync(folder).isDirectory())) return false;
+    const pointer = /^gitdir: (.+)$/u.exec(lineOf(join(worktree, ".git")))?.[1];
+    if (pointer === undefined) return false;
+    const entry = resolve(worktree, pointer);
+    return (
+      dirname(entry) === registry &&
+      lstatSync(entry).isDirectory() &&
+      resolve(entry, lineOf(join(entry, "gitdir"))) ===
+        join(worktree, ".git") &&
+      resolve(entry, lineOf(join(entry, "commondir"))) === own &&
+      !lstatIfPresent(join(entry, "locked"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+// What one copy may lose. `others`, given for the main copy, is the folder of the worktrees: nothing below it is taken.
+async function copyContents(
   repository: string,
   skip: string[],
-): Promise<CheckoutContents | { hold: string }> {
-  if (!lstatIfPresent(repository)?.isDirectory())
-    return { hold: `${repository} is not a folder` };
-  const problem = await repositoryProblem(repository);
-  if (problem) return { hold: problem };
+  others?: string,
+): Promise<CopyContents> {
   const head = await headEntries(repository);
   const headPaths = head.map((entry) => entry.path);
-  const { folders, files, built } = await walk(repository, headPaths, skip);
+  const { folders, files, built } = await walk(
+    repository,
+    headPaths,
+    skip,
+    others,
+  );
   const names = new Map<string, Set<string>>();
   // Ignore files stay: without them a later prune no longer sees what a cleaned checkout ignores.
   const candidates = (await unflagged(repository, head)).filter(
     (file) =>
       !/(^|\/)\.gitignore$/iu.test(file.path) &&
+      !(others && contains(others, join(repository, file.path))) &&
       !folders.some((folder) =>
         contains(folder, join(repository, file.path)),
       ) &&
@@ -338,5 +407,65 @@ export async function checkoutContents(
         ),
       ),
     ].sort((a, b) => b.length - a.length),
+  };
+}
+
+// The folders under `.sandcastle/worktrees/`; `isRunWorktree` says which of them may lose anything.
+function worktreeFolders(repository: string) {
+  const parent = worktreesOf(repository);
+  if (!lstatIfPresent(parent)?.isDirectory()) return [];
+  return readdirSync(parent, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(parent, entry.name))
+    .sort();
+}
+
+/**
+ * What `repository` and its worktrees may lose, or why all of it stays (`hold`). `skip` are the paths another rule
+ * removes. A git call or a read that fails for the main copy throws, and the caller keeps the checkout; one that fails
+ * for a worktree keeps that worktree.
+ */
+export async function checkoutContents(
+  repository: string,
+  skip: string[],
+): Promise<CheckoutContents | { hold: string }> {
+  if (!lstatIfPresent(repository)?.isDirectory())
+    return { hold: `${repository} is not a folder` };
+  const problem = await repositoryProblem(repository);
+  if (problem) return { hold: problem };
+  const worktrees: CopyContents[] = [];
+  const keptWorktrees: string[] = [];
+  const others = worktreesOf(repository);
+  for (const worktree of worktreeFolders(repository)) {
+    try {
+      if (
+        isRunWorktree(repository, worktree) &&
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
+        (await readsAsOwn(repository, worktree))
+      )
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
+        worktrees.push(await copyContents(worktree, skip));
+      else
+        keptWorktrees.push(
+          `${worktree}: it and its entry in .git/worktrees/ do not match, or it is locked`,
+        );
+    } catch (error) {
+      keptWorktrees.push(
+        `${worktree}: it could not be read: ${errorMessageText(error)}`,
+      );
+    }
+  }
+  const main = await copyContents(
+    repository,
+    [...skip, ...worktrees.map((copy) => copy.repository)],
+    others,
+  );
+  const copies = [main, ...worktrees];
+  return {
+    repository,
+    copies,
+    deletable: copies.reduce((sum, copy) => sum + copy.deletable, 0),
+    left: copies.reduce((sum, copy) => sum + copy.left, 0),
+    keptWorktrees,
   };
 }
