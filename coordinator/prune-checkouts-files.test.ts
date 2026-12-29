@@ -340,12 +340,16 @@ for (const [name, arrange] of [
   [
     "is told its work tree is elsewhere",
     async (run: RunFixture) => {
+      // Git ignores `core.worktree` beside a `commondir` file, which only a run that opened a sandbox has.
+      await unlink(file(run, ".git/commondir"));
       git(run.repository, "config", "core.worktree", run.runDirectory);
     },
   ],
   [
     "is told its work tree is a folder of its own",
     async (run: RunFixture) => {
+      // Git ignores `core.worktree` beside a `commondir` file, which only a run that opened a sandbox has.
+      await unlink(file(run, ".git/commondir"));
       git(run.repository, "config", "core.worktree", file(run, "src"));
     },
   ],

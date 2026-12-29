@@ -2,7 +2,7 @@
 // records, what `checkout.ts` finds deletable in each, the deletions and their report. Private to `prune.ts`.
 import { lstatSync, readdirSync } from "node:fs";
 import { rmdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isCleanedCheckout, markCheckoutCleaned } from "../cleaned-checkout.ts";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
@@ -15,8 +15,9 @@ import {
   holdsFile,
   isBuildOutput,
   reachable,
+  isRunWorktree,
 } from "./checkout.ts";
-import type { CheckoutContents } from "./checkout.ts";
+import type { CheckoutContents, CopyContents } from "./checkout.ts";
 import { realpathIfPresent } from "./run-git.ts";
 
 /** What `--clean-checkouts` found for one run: why its checkout stays, or what may go and its bytes. */
@@ -90,10 +91,10 @@ async function planCheckout(
     ]);
     if ("hold" in contents) return contents;
     let bytes = 0;
-    for (const path of [
-      ...contents.folders,
-      ...contents.files.map((file) => join(contents.repository, file.path)),
-    ])
+    for (const path of contents.copies.flatMap((copy) => [
+      ...copy.folders,
+      ...copy.files.map((file) => join(copy.repository, file.path)),
+    ]))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Measure one path at a time.
       bytes += await allocatedBytes(path, seen);
     return { ...contents, bytes };
@@ -149,14 +150,17 @@ export interface CleaningDependencies {
 
 const INTERRUPTED = "the prune was interrupted";
 
-// Deletes what `contents` lists, each judged once more just before it goes: build folders first (a project file marks
-// them, and it is itself a tracked file), and no tracked file when a folder stayed.
+// Whether a copy is still the main one or a matching worktree, asked before each deletion and removal in it.
+const stillOwn = (main: string, copy: CopyContents) =>
+  copy.repository === main || isRunWorktree(main, copy.repository);
+
+// Deletes what `contents` lists, each judged once more just before it goes: in each copy the build folders first (a
+// project file marks them, and it is itself a tracked file), and no tracked file of a copy when a folder of it stayed.
 async function cleanCheckout(
   contents: CheckoutContents,
   { remove, removeFile, signal, now }: CleaningDependencies,
 ) {
-  const { repository } = contents;
-  const names = new Map<string, Set<string>>();
+  const main = contents.repository;
   const failures: string[] = [];
   let deleted = 0;
   let bytes = 0;
@@ -166,40 +170,56 @@ async function cleanCheckout(
     bytes,
     failures: reasons,
   });
-  markCheckoutCleaned(repository, new Date(now));
-  const headPaths = await headPathsOf(repository);
-  for (const folder of contents.folders) {
-    if (signal.aborted) return stopped([INTERRUPTED]);
-    try {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
-      if (!(await isBuildOutput(repository, folder, headPaths))) continue;
-      const files = readdirSync(folder, {
-        recursive: true,
-        withFileTypes: true,
-      }).filter((entry) => !entry.isDirectory()).length;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
-      const size = await allocatedBytes(folder, seen);
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
-      await remove(folder);
-      deleted += files;
-      bytes += size;
-    } catch (error) {
-      failures.push(`${folder}: ${errorMessageText(error)}`);
+  const toBeCleaned = contents.copies.filter(
+    (copy) => copy.repository !== main && copy.files.length > 0,
+  );
+  markCheckoutCleaned(
+    main,
+    new Date(now),
+    toBeCleaned.map((copy) => basename(copy.repository)),
+  );
+  for (const copy of contents.copies) {
+    const { repository, folders } = copy;
+    const names = new Map<string, Set<string>>();
+    const failed = failures.length;
+    const headPaths =
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One copy at a time.
+      folders.length > 0 ? await headPathsOf(repository) : [];
+    for (const folder of folders) {
+      if (signal.aborted) return stopped([INTERRUPTED]);
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
+        const output = await isBuildOutput(repository, folder, headPaths);
+        if (!output || !stillOwn(main, copy)) continue;
+        const files = readdirSync(folder, {
+          recursive: true,
+          withFileTypes: true,
+        }).filter((entry) => !entry.isDirectory()).length;
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
+        const size = await allocatedBytes(folder, seen);
+        // oxlint-disable-next-line eslint/no-await-in-loop -- One folder at a time.
+        await remove(folder);
+        deleted += files;
+        bytes += size;
+      } catch (error) {
+        failures.push(`${folder}: ${errorMessageText(error)}`);
+      }
     }
-  }
-  if (failures.length > 0) return stopped(failures);
-  for (const file of contents.files) {
-    if (signal.aborted) return stopped([INTERRUPTED]);
-    const path = join(repository, file.path);
-    try {
-      if (!holdsFile(repository, file, names)) continue;
-      const size = lstatSync(path).blocks * 512;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Delete one file at a time.
-      await removeFile(path);
-      deleted++;
-      bytes += size;
-    } catch (error) {
-      failures.push(`${path}: ${errorMessageText(error)}`);
+    if (failures.length > failed) continue;
+    for (const file of copy.files) {
+      if (signal.aborted) return stopped([INTERRUPTED]);
+      const path = join(repository, file.path);
+      try {
+        if (!stillOwn(main, copy) || !holdsFile(repository, file, names))
+          continue;
+        const size = lstatSync(path).blocks * 512;
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Delete one file at a time.
+        await removeFile(path);
+        deleted++;
+        bytes += size;
+      } catch (error) {
+        failures.push(`${path}: ${errorMessageText(error)}`);
+      }
     }
   }
   return stopped(failures);
@@ -207,30 +227,38 @@ async function cleanCheckout(
 
 // Removes the folders of tracked files that are left empty; `rmdir` refuses one that is not.
 async function removeEmptied(contents: CheckoutContents) {
-  const names = new Map<string, Set<string>>();
-  for (const folder of contents.tracked) {
-    const below = folder.slice(contents.repository.length + 1);
-    try {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Deepest first, one at a time.
-      if (reachable(contents.repository, below, names)) await rmdir(folder);
-    } catch (error) {
-      const stays =
-        isMissing(error, { notADirectory: true }) ||
-        (error instanceof Error &&
-          "code" in error &&
-          error.code === "ENOTEMPTY");
-      if (!stays) throw error;
+  for (const copy of contents.copies) {
+    const names = new Map<string, Set<string>>();
+    for (const folder of copy.tracked) {
+      const below = folder.slice(copy.repository.length + 1);
+      try {
+        if (
+          stillOwn(contents.repository, copy) &&
+          reachable(copy.repository, below, names)
+        )
+          // oxlint-disable-next-line eslint/no-await-in-loop -- Deepest first, one at a time.
+          await rmdir(folder);
+      } catch (error) {
+        const stays =
+          isMissing(error, { notADirectory: true }) ||
+          (error instanceof Error &&
+            "code" in error &&
+            error.code === "ENOTEMPTY");
+        if (!stays) throw error;
+      }
     }
   }
 }
 
 // Whether a cleaning cut off after its last file left a folder to remove.
-const leftEmptied = ({ repository, tracked }: CheckoutContents) =>
+const leftEmptied = ({ repository, copies }: CheckoutContents) =>
   isCleanedCheckout(repository) &&
-  tracked.some(
-    (folder) =>
-      lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() &&
-      readdirSync(folder).length === 0,
+  copies.some(({ tracked }) =>
+    tracked.some(
+      (folder) =>
+        lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() &&
+        readdirSync(folder).length === 0,
+    ),
   );
 
 interface Counts {
@@ -250,6 +278,8 @@ async function cleanOne(
 ) {
   const { stdout, reload, runtime, now, signal } = dependencies;
   const nothing = contents.deletable === 0;
+  for (const worktree of contents.keptWorktrees)
+    stdout(`${run} checkout worktree kept: ${worktree}`);
   if (dryRun) {
     counts[nothing ? "empty" : "cleaned"]++;
     if (!nothing)

@@ -74,16 +74,16 @@ test("tracked files the repository holds go; .git is untouched and restores them
     assert.equal(result.exitCode, 0, result.errorText);
     for (const path of paths)
       assert.equal(await exists(file(run, path)), false, path);
-    // Folders left empty go; the checkout itself, its ignore file and its other worktree stay.
+    // Folders left empty go; the checkout itself and its ignore file stay. The run's worktree is cleaned too.
     assert.equal(await exists(file(run, "src")), false);
     assert.equal(await exists(file(run, ".gitignore")), true);
     assert.ok(run.worktree);
     assert.equal(
       await exists(join(run.worktree, "src", "deep", "er", "app.ts")),
-      true,
+      false,
     );
     assert.deepEqual(await gitDirectory(run.repository), metadata);
-    assert.match(result.text, /checkout cleaned: 3 files \(\d+ bytes\)/u);
+    assert.match(result.text, /checkout cleaned: 6 files \(\d+ bytes\)/u);
     assert.match(result.text, /checkouts: cleaned 1, kept 0, failed 0/u);
     git(run.repository, "checkout-index", "-a", "-f");
     for (const [index, path] of paths.entries())
