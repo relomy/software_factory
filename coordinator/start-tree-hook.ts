@@ -16,6 +16,9 @@ import { openValidationSandbox } from "./publication-validation.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
 import { shellQuote } from "./shell-quote.ts";
 
+// What the hook script prints last, with its exit code.
+const EXIT_MARKER = "factory-commit-msg-exit=";
+
 const TRACKED_HOOKS = [".husky/commit-msg", ".githooks/commit-msg"];
 
 export interface StartTreeHook {
@@ -152,11 +155,8 @@ export function createStartTreeHook({
         }),
         {},
       );
-      return hookVerdict(
-        tracked,
-        result.exitCode,
-        `${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
-      );
+      const { exitCode, output } = hookOutcome(tracked, result);
+      return hookVerdict(tracked, exitCode, output);
     },
     async close() {
       const hook = await opened?.catch(() => undefined);
@@ -188,19 +188,43 @@ export function hookScript({
   const target = shellQuote(hook);
   const file = shellQuote(messageFile);
   return `${toolchain}
-cd ${shellQuote(checkout)}
-export PATH="$PWD/node_modules/.bin:$PATH"
-if grep -q '_/husky.sh' ${target} && [ ! -f "$(dirname ${target})/_/husky.sh" ]; then
-  echo "The hook sources _/husky.sh, which husky generates and the starting commit does not track" >&2
-  exit 126
-fi
-if [ "$(head -c 2 ${target})" = '#!' ]; then
-  [ -x ${target} ] || chmod +x ${target}
-  ${target} ${file}
-else
-  sh -e ${target} ${file}
-fi
-exit $?`;
+run() {
+  cd ${shellQuote(checkout)}
+  export PATH="$PWD/node_modules/.bin:$PATH"
+  if grep -q '_/husky.sh' ${target} && [ ! -f "$(dirname ${target})/_/husky.sh" ]; then
+    echo "The hook sources _/husky.sh, which husky generates and the starting commit does not track" >&2
+    return 126
+  fi
+  if [ "$(head -c 2 ${target})" = '#!' ]; then
+    [ -x ${target} ] || chmod +x ${target}
+    ${target} ${file}
+  else
+    sh -e ${target} ${file}
+  fi
+}
+run
+code=$?
+printf '\n${EXIT_MARKER}%s\n' "$code"
+exit $code`;
+}
+
+// The hook's exit code and output from what the sandbox returned. The script ends by printing its own exit code: the
+// sandbox reads a shell a signal killed as exit 1 (`proc.exitCode ?? 1`), which would be a rejection. Without the
+// printed code the script did not finish, so the run fails naming the hook.
+export function hookOutcome(
+  path: string,
+  result: { exitCode: number; stdout?: string; stderr?: string },
+) {
+  const stdout = result.stdout ?? "";
+  const printed = new RegExp(`\\n${EXIT_MARKER}(\\d+)\\n$`, "u").exec(stdout);
+  const output =
+    `${printed ? stdout.slice(0, printed.index) : stdout}${result.stderr ?? ""}`.trim();
+  if (!printed)
+    throw couldNotRun(
+      path,
+      `did not finish (exit ${result.exitCode})${output ? `: ${errorExcerpt(output)}` : ""}`,
+    );
+  return { exitCode: Number(printed[1]), output };
 }
 
 // The verdict on a hook's exit code: 126 is a hook the shell could not start (not executable, bad interpreter), 127 a

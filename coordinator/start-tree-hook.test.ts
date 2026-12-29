@@ -10,6 +10,7 @@ import { hostGit } from "./host-git.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
 import {
   createStartTreeHook,
+  hookOutcome,
   hookScript,
   trackedHookOf,
   hookVerdict,
@@ -217,12 +218,19 @@ async function verdictOf(
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
-  let output = "";
-  proc.stdout.on("data", (chunk) => (output += String(chunk)));
-  proc.stderr.on("data", (chunk) => (output += String(chunk)));
+  let stdout = "";
+  let stderr = "";
+  proc.stdout.on("data", (chunk) => (stdout += String(chunk)));
+  proc.stderr.on("data", (chunk) => (stderr += String(chunk)));
   await new Promise((resolve) => proc.on("close", resolve));
-  return () =>
-    hookVerdict(`.githooks/${name}`, proc.exitCode ?? 1, output.trim());
+  return () => {
+    const { exitCode, output } = hookOutcome(`.githooks/${name}`, {
+      exitCode: proc.exitCode ?? 1,
+      stdout,
+      stderr,
+    });
+    return hookVerdict(`.githooks/${name}`, exitCode, output);
+  };
 }
 
 plain("a hook that exits 1 is a rejection with its output", async (t) => {
@@ -241,6 +249,21 @@ plain(
     assert.throws(
       verdict,
       /\.githooks\/commit-msg hook could not run: killed/u,
+    );
+  },
+);
+
+plain(
+  "a script whose shell a signal kills fails with the hook, not a rejection",
+  async (t) => {
+    const verdict = await verdictOf(
+      t,
+      "commit-msg",
+      "#!/bin/sh\nkill -9 $PPID\nsleep 5\n",
+    );
+    assert.throws(
+      verdict,
+      /\.githooks\/commit-msg hook could not run: did not finish/u,
     );
   },
 );
