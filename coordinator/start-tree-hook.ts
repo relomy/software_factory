@@ -34,6 +34,28 @@ interface StartTreeHookConfig {
   git: (cwd: string, ...args: string[]) => string;
 }
 
+// The tracked `commit-msg` hook at `startingCommit`, if any. `git ls-tree` prints nothing for an absent path and fails
+// for a lookup it cannot answer (a missing commit or repository): that fails the run, it does not mean no hook.
+export function trackedHookOf({
+  sourcePath,
+  startingCommit,
+  git,
+}: {
+  sourcePath: string;
+  startingCommit: string;
+  git: StartTreeHookConfig["git"];
+}) {
+  try {
+    return TRACKED_HOOKS.find((path) =>
+      git(sourcePath, "ls-tree", "--name-only", startingCommit, "--", path),
+    );
+  } catch (error) {
+    throw new Error(`The commit-msg hook lookup failed: ${causeOf(error)}`, {
+      cause: error,
+    });
+  }
+}
+
 // The run's one hook checkout, opened for the first starting commit asked for; a different commit is a bug.
 export function createRunStartTreeHook(config: StartTreeHookConfig) {
   let current: { commit: string; hook: StartTreeHook } | undefined;
@@ -63,14 +85,7 @@ export function createStartTreeHook({
   createSetupPreparer,
   git,
 }: StartTreeHookConfig & { startingCommit: string }): StartTreeHook {
-  const tracked = TRACKED_HOOKS.find((path) => {
-    try {
-      git(sourcePath, "cat-file", "-e", `${startingCommit}:${path}`);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  const tracked = trackedHookOf({ sourcePath, startingCommit, git });
   let opened: ReturnType<typeof open> | undefined;
   let messages = 0;
 

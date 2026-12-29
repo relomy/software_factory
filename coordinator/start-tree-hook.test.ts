@@ -11,6 +11,7 @@ import { privateGitSetup } from "./private-git-setup.ts";
 import {
   createStartTreeHook,
   hookScript,
+  trackedHookOf,
   hookVerdict,
 } from "./start-tree-hook.ts";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
@@ -61,7 +62,7 @@ async function target(
     t.after(() => created.close());
     return created;
   };
-  return { hook };
+  return { hook, source, startingCommit };
 }
 
 const subjectRule = `#!/bin/sh
@@ -139,6 +140,32 @@ plain(
     assert.deepEqual(await hook().checkMessage("anything"), {
       outcome: "not-checked",
     });
+  },
+);
+
+plain(
+  "a lookup that git cannot answer fails the run instead of reporting no tracked hook",
+  async (t) => {
+    const { source } = await target(t, { "README.md": "readme\n" });
+    const missing = "0".repeat(40);
+    assert.throws(
+      () =>
+        trackedHookOf({
+          sourcePath: source,
+          startingCommit: missing,
+          git: hostGit,
+        }),
+      /commit-msg hook lookup failed/u,
+    );
+    assert.throws(
+      () =>
+        trackedHookOf({
+          sourcePath: join(source, "absent"),
+          startingCommit: missing,
+          git: hostGit,
+        }),
+      /commit-msg hook lookup failed/u,
+    );
   },
 );
 
