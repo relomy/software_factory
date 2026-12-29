@@ -21,7 +21,7 @@ The goldens factory_ops reads ([the list](../coordinator/README.md#fixtures-fact
 
 ## Unit runner
 
-The unit runner prints failures to stderr as they occur, then one totals line and one `slowest files:` line. The default per-test timeout is 90 seconds. The supervisor kills the suite after five minutes (seven and a half on a host with fewer than four CPUs); `FACTORY_UNIT_SUITE_TIMEOUT_MS` (a positive integer of milliseconds) replaces that limit, and any other value exits 2. Build a child process's environment with `childEnv` (`scripts/test-support/child-env.ts`) so the leftover-process sweep finds it.
+The unit runner prints failures to stderr as they occur, then one totals line and one `slowest files:` line. With `FACTORY_LIST_FILE_TIMES=1`, as in CI's unit parts, a `file times (<n> CPUs, <m> at once):` line with every file's time replaces the slowest line. The default per-test timeout is 90 seconds. The supervisor kills the suite after five minutes (seven and a half on a host with fewer than four CPUs); `FACTORY_UNIT_SUITE_TIMEOUT_MS` (a positive integer of milliseconds) replaces that limit, and any other value exits 2. Build a child process's environment with `childEnv` (`scripts/test-support/child-env.ts`) so the leftover-process sweep finds it.
 
 The factory's model and review sandboxes grant the same test-running access, and `/bin/ps` cannot run in either because it is setuid. There the runner prints `Leftover-process sweep unavailable in this sandbox; test results are unaffected.` The coordinator's host sweep at the run's end covers leftovers, with its documented misses ([sandbox boundaries](coordinator/sandbox-boundaries.md#repositories-and-sandboxes)).
 

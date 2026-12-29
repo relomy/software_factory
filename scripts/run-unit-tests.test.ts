@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -36,10 +36,13 @@ function writePassingFiles(
 
 function runRunner(
   files: string[],
-  { env = process.env, dropNodeOptions = false } = {},
+  { env = process.env, dropNodeOptions = false, listFileTimes = false } = {},
 ) {
   return spawnSync(process.execPath, [fileURLToPath(runner), ...files], {
-    env: childEnv(env, { dropNodeOptions }),
+    env: {
+      ...childEnv(env, { dropNodeOptions }),
+      ...(listFileTimes && { FACTORY_LIST_FILE_TIMES: "1" }),
+    },
     encoding: "utf8",
     timeout: 60_000,
   });
@@ -81,6 +84,27 @@ test("a passing run names the five slowest files, slowest first", (t) => {
     [...durationsInSeconds].sort((a, b) => b - a),
     line,
   );
+});
+
+test("FACTORY_LIST_FILE_TIMES=1 lists every file's time with the CPU count and the files at once", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "unit-test-fixture-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = writePassingFiles(root, 7);
+  const result = runRunner(files, { listFileTimes: true });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const [, line = ""] = result.stdout.split("\n");
+  const header = `file times (${availableParallelism()} CPUs, ${hostLimits().testConcurrency} at once): `;
+  assert.ok(line.startsWith(header), result.stdout);
+  const entries = line.slice(header.length).split(" · ");
+  assert.equal(entries.length, 7, line);
+  for (const index of files.keys()) {
+    assert.ok(
+      entries.some((entry) => entry.endsWith(`file-${index}.test.mjs`)),
+      line,
+    );
+  }
+  assert.ok(!result.stdout.includes("slowest files"), result.stdout);
 });
 
 test("a failing run still names the slowest files after the totals", (t) => {
@@ -163,10 +187,15 @@ test("a small host runs two files at a time under a longer suite ceiling", () =>
     suiteTimeoutMs: 450_000,
     testConcurrency: 2,
   });
-  // node's own default (one fewer than the CPU count) and the 300 s ceiling stay.
+  // Four CPUs, a hosted Linux runner: one file per CPU under the 300 s ceiling.
   assert.deepEqual(hostLimits(4), {
     suiteTimeoutMs: 300_000,
-    testConcurrency: 3,
+    testConcurrency: 4,
+  });
+  // Larger hosts keep node's own default, one fewer than the CPU count.
+  assert.deepEqual(hostLimits(5), {
+    suiteTimeoutMs: 300_000,
+    testConcurrency: 4,
   });
   assert.deepEqual(hostLimits(12), {
     suiteTimeoutMs: 300_000,
