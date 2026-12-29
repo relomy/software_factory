@@ -31,12 +31,11 @@ import { cleanCheckouts, planCheckouts } from "./prune/checkout-cleaning.ts";
 import type { CheckoutPlan } from "./prune/checkout-cleaning.ts";
 import { pruneInputs, tasksToPrune } from "./prune/inputs.ts";
 import {
-  DEFAULT_GIT_TIMEOUT_MS,
   DEPENDENCY_NAMES,
   holdReasonText,
   holdRemedies,
   realpathIfPresent,
-  setGitTimeLimit,
+  withDirectGit,
 } from "./prune/run-git.ts";
 import type { Hold } from "./prune/run-git.ts";
 import {
@@ -65,6 +64,8 @@ export interface PruneDependencies {
   cleanCheckouts?: boolean;
   /** How long one git call may take; tests inject a short one. */
   gitTimeoutMs?: number;
+  /** Apple's git launcher, passed by for the binary behind it; tests inject a stand-in. */
+  appleGit?: string;
   /** Deletes one tracked file of a cleaned checkout; tests inject a failing one. */
   removeFile?: (path: string) => Promise<void>;
   /** How long to wait for a lease that is held before refusing, in seconds; none by default. */
@@ -132,7 +133,8 @@ async function pruneRuns({
   stateDirectory = defaultStateDirectory(),
   dryRun = false,
   cleanCheckouts: clean = false,
-  gitTimeoutMs = DEFAULT_GIT_TIMEOUT_MS,
+  gitTimeoutMs,
+  appleGit,
   removeFile = unlink,
   waitSeconds = 0,
   waitPollMs = LEASE_POLL_MS,
@@ -167,18 +169,19 @@ async function pruneRuns({
     controller.abort(new Error("Prune interrupted by SIGTERM"));
   process.once("SIGINT", onInterrupt);
   process.once("SIGTERM", onTerminate);
-  setGitTimeLimit(gitTimeoutMs);
   try {
-    return await pruneLocked(
-      directory,
-      dryRun,
-      readFreeSpace,
-      remove,
-      stdout,
-      stderr,
-      controller.signal,
-      now().getTime(),
-      clean ? { removeFile } : undefined,
+    return await withDirectGit({ timeoutMs: gitTimeoutMs, appleGit }, () =>
+      pruneLocked(
+        directory,
+        dryRun,
+        readFreeSpace,
+        remove,
+        stdout,
+        stderr,
+        controller.signal,
+        now().getTime(),
+        clean ? { removeFile } : undefined,
+      ),
     );
   } finally {
     process.off("SIGINT", onInterrupt);
