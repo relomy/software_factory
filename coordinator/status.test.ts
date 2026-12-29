@@ -9,17 +9,15 @@ import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 import {
   arrayAt,
   readJson,
+  stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
 
 const tasksOf = (stdout: string): unknown[] =>
   arrayAt(readJson(stdout), "tasks");
 const leasesOf = (output: unknown): unknown[] => arrayAt(output, "leases");
-const leasePathName = (lease: unknown): string | undefined => {
-  const path = valueAt(lease, "path");
-  assert.equal(typeof path, "string");
-  return typeof path === "string" ? path.split("/").pop() : undefined;
-};
+const leasePathName = (lease: unknown): string | undefined =>
+  stringAt(lease, "path").split("/").pop();
 
 test("status reports saved outcomes, attention, filtering and incomplete inspection without writing state", async () => {
   const directory = await mkdtemp(join(tmpdir(), "factory-status-"));

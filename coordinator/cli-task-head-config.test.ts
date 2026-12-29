@@ -14,7 +14,11 @@ import {
   writeTask,
 } from "./cli-config-fixtures.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
-import { readJson, valueAt } from "../scripts/test-support/json-reader.ts";
+import {
+  readJson,
+  stringAt,
+  valueAt,
+} from "../scripts/test-support/json-reader.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
 
@@ -95,7 +99,7 @@ test("--no-writers with a reviewer commit re-checks the new head and creates no 
     });
     assert.equal(valueAt(saved, "report", "status"), "not-published");
     assert.match(
-      String(valueAt(saved, "report", "body")),
+      stringAt(saved, "report", "body"),
       new RegExp(`Reviewer commit: ${reviewerHead}`),
     );
   }));

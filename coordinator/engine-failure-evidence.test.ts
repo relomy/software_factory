@@ -10,6 +10,7 @@ import {
   arrayAt,
   readJson,
   recordAt,
+  stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
 
@@ -48,20 +49,14 @@ test("invalid phase verdict preserves returned evidence and records structured f
     const refs = arrayAt(state, "history", 0, "evidence");
     assert.equal(refs.length, 2);
     const returnedArtifact = readJson(
-      await readFile(
-        join(stateDirectory, String(valueAt(refs, 0, "path"))),
-        "utf8",
-      ),
+      await readFile(join(stateDirectory, stringAt(refs, 0, "path")), "utf8"),
     );
     assert.deepEqual(valueAt(returnedArtifact, "returned"), raw);
     const failureArtifact = readJson(
-      await readFile(
-        join(stateDirectory, String(valueAt(refs, 1, "path"))),
-        "utf8",
-      ),
+      await readFile(join(stateDirectory, stringAt(refs, 1, "path")), "utf8"),
     );
     assert.match(
-      String(valueAt(failureArtifact, "error", "fields", "message")),
+      stringAt(failureArtifact, "error", "fields", "message"),
       /Unsupported implementation result/,
     );
     assert.equal(valueAt(state, "history", 0, "result"), undefined);
@@ -102,7 +97,7 @@ test("thrown errors retain non-enumerable partial data without inventing usage",
       await readFile(
         join(
           stateDirectory,
-          String(valueAt(state, "history", 0, "evidence", 0, "path")),
+          stringAt(state, "history", 0, "evidence", 0, "path"),
         ),
         "utf8",
       ),

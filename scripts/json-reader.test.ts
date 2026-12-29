@@ -7,6 +7,7 @@ import {
   readRecord,
   arrayAt,
   recordAt,
+  stringAt,
   stringsAt,
   valueAt,
 } from "./test-support/json-reader.ts";
@@ -91,4 +92,12 @@ test("arrayAt and stringsAt return the array at a path and throw for anything el
   assert.deepEqual(stringsAt(document, "list"), ["a", "b"]);
   assert.throws(() => arrayAt(document, "text"));
   assert.throws(() => stringsAt(document, "mixed"));
+});
+
+test("stringAt returns the string at a path and throws for anything else, a missing path included", () => {
+  const document = { a: { b: "text" }, n: 1, list: ["x"] };
+  assert.equal(stringAt(document, "a", "b"), "text");
+  assert.equal(stringAt(document, "list", 0), "x");
+  assert.throws(() => stringAt(document, "n"), assert.AssertionError);
+  assert.throws(() => stringAt(document, "missing"), assert.AssertionError);
 });

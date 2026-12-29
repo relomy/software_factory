@@ -20,6 +20,7 @@ import {
   readJson,
   readRecord,
   recordAt,
+  stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
 
@@ -131,10 +132,7 @@ test("legacy checks remain available but sandcastle and a replacement model cann
     assert.equal(await runCli(recovery, { createPhaseRunner }), 1);
     assert.ok(phases.every((phase) => phase === "checks"));
     const after = readJson(await readFile(statePath, "utf8"));
-    assert.match(
-      String(valueAt(after, "error")),
-      /historical identity is unknown/,
-    );
+    assert.match(stringAt(after, "error"), /historical identity is unknown/);
     assert.equal(
       Object.hasOwn(recordAt(after, "executionConfig"), "modelSelection"),
       false,
@@ -332,7 +330,7 @@ test("--resume-checks on a saved independent run reopens its recorded repository
       repositoryPath: join(environment.root, "missing-run-repository"),
       currentHead: saved.currentHead,
       startingCommit: head,
-      taskRef: `refs/heads/factory/${String(saved.taskId)}`,
+      taskRef: `refs/heads/factory/${stringAt(saved, "taskId")}`,
     };
     await writeFile(statePath, JSON.stringify(saved));
     const before = await readFile(statePath, "utf8");

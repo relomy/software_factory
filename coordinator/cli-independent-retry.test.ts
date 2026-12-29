@@ -15,6 +15,7 @@ import {
 import {
   arrayAt,
   readJson,
+  stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
 
@@ -190,7 +191,7 @@ test("an Implement request retries a rejected push and reconciles lost responses
     const intent = arrayAt(original, "events").find(
       (event) => valueAt(event, "type") === "publication-started",
     );
-    const branch = String(valueAt(intent, "branch"));
+    const branch = stringAt(intent, "branch");
     assert.equal(
       await gitPublisher.remoteBranchSha({
         branch,
@@ -199,22 +200,24 @@ test("an Implement request retries a rejected push and reconciles lost responses
       }),
       null,
     );
-    assert.match(String(valueAt(original, "error")), /private diagnostic/u);
+    assert.match(stringAt(original, "error"), /private diagnostic/u);
     assert.doesNotMatch(comments[0]!.body, /private diagnostic/u);
     assert.match(comments[0]!.body, /Actions job summary/u);
     assert.equal(
       git(
-        String(valueAt(original, "runRepository", "repositoryPath")),
+        stringAt(original, "runRepository", "repositoryPath"),
         "rev-parse",
-        String(valueAt(intent, "retainedRef")),
+        stringAt(intent, "retainedRef"),
       ),
       head,
     );
     git(source, "commit", "-q", "--allow-empty", "-m", "advance main");
-    const repositoryPath = String(
-      valueAt(original, "runRepository", "repositoryPath"),
+    const repositoryPath = stringAt(
+      original,
+      "runRepository",
+      "repositoryPath",
     );
-    const taskRef = String(valueAt(original, "runRepository", "taskRef"));
+    const taskRef = stringAt(original, "runRepository", "taskRef");
     git(repositoryPath, "update-ref", "-d", taskRef, head!);
     await rm(rejection);
     const recoveryArgs = args.map((arg) => (arg === "m" ? "new-model" : arg));

@@ -66,12 +66,25 @@ export const arrayAt = (
   return value;
 };
 
+// The string at a path; throws when the value there is not a string.
+export const stringAt = (
+  root: unknown,
+  ...path: readonly (string | number)[]
+): string => {
+  const value = valueAt(root, ...path);
+  if (typeof value !== "string") assert.fail(`no string at ${path.join(".")}`);
+  return value;
+};
+
 // The strings of the array at a path; throws when it holds anything else.
 export const stringsAt = (
   root: unknown,
   ...path: readonly (string | number)[]
-): string[] =>
-  arrayAt(root, ...path).map((item) => {
-    assert.equal(typeof item, "string");
-    return String(item);
-  });
+): string[] => {
+  const strings: string[] = [];
+  for (const item of arrayAt(root, ...path)) {
+    if (typeof item !== "string") assert.fail(`no string in ${path.join(".")}`);
+    strings.push(item);
+  }
+  return strings;
+};

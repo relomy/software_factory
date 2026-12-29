@@ -12,6 +12,7 @@ import {
   readJson,
   readJsonLines,
   recordAt,
+  stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
 import {
@@ -75,7 +76,7 @@ test("the CLI prints phase, error, evidence and writer identity for a failed --n
     assert.equal(valueAt(output, "status"), "failed");
     assert.equal(valueAt(output, "phase"), "implementation");
     assert.match(
-      String(valueAt(output, "error")),
+      stringAt(output, "error"),
       /Fixture has no implementation outcome/,
     );
     assert.equal(arrayAt(output, "evidence").length, 1);
