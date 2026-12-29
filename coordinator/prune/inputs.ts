@@ -25,16 +25,24 @@ interface InputsPlan {
   skipped?: string;
 }
 
-/** The tasks none of whose run directories is skipped, even one with nothing to remove: their inputs folders go. */
-export function tasksToPrune(plans: { skipped?: string; tasks: string[] }[]) {
-  const kept = new Set(
-    plans.filter((plan) => plan.skipped).flatMap((plan) => plan.tasks),
-  );
+interface SelectedRun {
+  tasks: string[];
+  skipped?: string;
+  unsuccessful?: boolean;
+  unjudged?: boolean;
+}
+
+/**
+ * The tasks whose inputs folders go: every run directory of the task is selected, even one with nothing to remove. An
+ * unsuccessful run keeps its task's folder: only its dependency output and cache go. So does a run git was not asked
+ * about: its task had no such folder then, and a review can make one at any time.
+ */
+export function tasksToPrune(plans: SelectedRun[]) {
+  const keeps = (plan: SelectedRun) =>
+    plan.skipped !== undefined || plan.unsuccessful || plan.unjudged;
+  const kept = new Set(plans.filter(keeps).flatMap((plan) => plan.tasks));
   return new Set(
-    plans
-      .filter((plan) => !plan.skipped)
-      .flatMap((plan) => plan.tasks)
-      .filter((task) => !kept.has(task)),
+    plans.flatMap((plan) => plan.tasks).filter((task) => !kept.has(task)),
   );
 }
 
