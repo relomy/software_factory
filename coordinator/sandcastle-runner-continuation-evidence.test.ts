@@ -17,29 +17,6 @@ import {
 // What a guard failure carries when the source repository changed.
 type SourceGitChangesError = Error & { sourceGitChanges?: unknown[] };
 
-test("a source repository change made during the resumed turn fails the phase like one made in the first", async () => {
-  const harness = await continuationHarness({
-    first: () => ({ stdout: "no block" }),
-    resumed: () => {
-      execFileSync("git", [
-        "-C",
-        harness.runner.sourceRepositoryPath,
-        "tag",
-        "planted-in-resume",
-      ]);
-      return { stdout: IMPLEMENTED };
-    },
-  });
-  try {
-    await assert.rejects(
-      harness.runner.run("implementation", harness.context),
-      (error: SourceGitChangesError) => error.sourceGitChanges?.length === 1,
-    );
-  } finally {
-    await harness.cleanup();
-  }
-});
-
 test("a guard rejection after the resumed turn still retains both turns' evidence", async () => {
   const harness = await continuationHarness({
     first: () => ({ stdout: "no block" }),

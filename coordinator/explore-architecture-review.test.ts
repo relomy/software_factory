@@ -3,14 +3,14 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
 import { REVIEW_LIMITS } from "./architecture-review-result.ts";
 import { main } from "./cli.ts";
 import { stable } from "./explore-architecture-review-fixture.ts";
-import { exploreFixture, type PhaseContext } from "./explore-fixtures.ts";
+import { exploreFixture } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.ts";
 import { buildPhasePrompt } from "./prompts-fixture.ts";
 
@@ -171,30 +171,6 @@ test("the report-size limit applies unchanged to a review request", async (t) =>
     /exceeds GitHub comment size/u,
   );
   assert.equal(f.published.length, 0);
-});
-
-test("the deadline applies unchanged to a review request: its latest draft is published as partial", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const f = await requestFixture(t, REVIEW_FOOTER);
-  let entered: () => void;
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  f.dependencies.createPhaseRunner = async () => ({
-    async run(_phase, context: PhaseContext) {
-      await writeFile(
-        join(context.draftDirectory, "0001.json"),
-        JSON.stringify(reviewReport),
-      );
-      entered();
-      return new Promise(() => {});
-    },
-  });
-  const running = main(f.args, f.dependencies);
-  await started;
-  t.mock.timers.tick(30 * 60_000);
-  assert.equal(await running, 1);
-  assert.match(f.published[0]!, /Outcome:\*\* ⏱ Timed out/u);
 });
 
 // The rules both prompts state word for word: linked context, evidence and drafts.

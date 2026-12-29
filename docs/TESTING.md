@@ -6,6 +6,8 @@ This document covers running and writing tests: the test-first rule, the unit ru
 
 A behaviour change starts red: the new test fails, for the reason the change fixes, before the production code changes. Run it, read the failure, then write the code.
 
+Before adding a test, look for one with the same setup and action, and add the assertion there.
+
 The PR's **Before** evidence is that red run, pasted. If the code came first, restore the red without touching your working tree:
 
 1. `git worktree add --detach <dir> $(git merge-base origin/main HEAD)`, with `<dir>` outside the repository.

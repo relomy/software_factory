@@ -113,28 +113,6 @@ test("issue comments reach the prompt unchanged", async () => {
   assert.equal(built.arguments.discussion, "- !literal shell sample");
 });
 
-test("implementation and review prompts include the pinned PR template", async () => {
-  for (const phase of ["implementation", "review"]) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.
-    const built = await buildPhasePrompt(phase, task, context, []);
-    const prTemplate = stringAt(built.followUp?.prTemplate, "prTemplate");
-    assert.match(
-      prTemplate,
-      /## Summary[\s\S]*## Evidence[\s\S]*## Merge Danger/u,
-    );
-    // The implementation prompt holds the template; the review's fix turn does.
-    if (phase === "implementation")
-      assert.ok(built.template.includes("{{prTemplate}}"));
-    else {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
-      const fix = await prReviewFollowUp("implement-review-fix", {
-        values: built.followUp,
-      });
-      assert.ok(fix.includes(prTemplate));
-    }
-  }
-});
-
 test("implementation and review prompts hand closure to the coordinator", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
@@ -181,7 +159,7 @@ test("the correction prompt names the finding labels the coordinator writes", as
     assert.ok(template.includes(`\`${label}\``), label);
 });
 
-test("built implementation and review prompts carry the template's headings and rule without its sketch examples", async () => {
+test("implementation and review prompts include the pinned PR template's headings and rule without its sketch examples", async () => {
   for (const phase of ["implementation", "review"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
     const built = await buildPhasePrompt(phase, task, context, []);
@@ -197,6 +175,16 @@ test("built implementation and review prompts carry the template's headings and 
       phase,
     );
     assert.ok(prTemplate.length < 3000, phase);
+    // The implementation prompt holds the template; the review's fix turn does.
+    if (phase === "implementation")
+      assert.ok(built.template.includes("{{prTemplate}}"));
+    else {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Build one phase prompt at a time.
+      const fix = await prReviewFollowUp("implement-review-fix", {
+        values: built.followUp,
+      });
+      assert.ok(fix.includes(prTemplate));
+    }
   }
 });
 
