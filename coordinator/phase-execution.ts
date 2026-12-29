@@ -40,7 +40,7 @@ import {
   type ModelCommandsRecord,
 } from "./model-commands.ts";
 import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
-import { taskWorkspacePath } from "./run-repository.ts";
+import { requireTaskWorkspacePath } from "./run-repository.ts";
 import { modelWorkOf } from "./phase-outcome.ts";
 import { makeFixChecking } from "./phase-execution/fix-checking.ts";
 import type { WorkspaceRecord } from "./run-task-types.ts";
@@ -146,7 +146,7 @@ export function makePhaseExecution({
     await persist(statePath, state);
   };
   const recordTaskWorkspace = async (worktreePath: string | undefined) => {
-    const path = taskWorkspacePath(worktreePath);
+    const path = requireTaskWorkspacePath(worktreePath);
     if (!state.runRepository)
       throw new Error(
         `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`,

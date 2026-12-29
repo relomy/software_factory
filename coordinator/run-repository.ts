@@ -43,7 +43,9 @@ export interface ReopenOptions {
 }
 
 /** The path of a task worktree about to be recorded as the run's task workspace; a worktree with no path of its own cannot be recorded, so the run stops there. */
-export function taskWorkspacePath(worktreePath: string | undefined): string {
+export function requireTaskWorkspacePath(
+  worktreePath: string | undefined,
+): string {
   if (worktreePath === undefined)
     throw new Error(
       "Cannot record the task workspace: the task worktree has no path; inspect the saved run",
