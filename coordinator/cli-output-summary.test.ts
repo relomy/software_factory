@@ -307,3 +307,28 @@ test("status reports the diagnostics of the labels written to the pull request a
     status: "failed",
   });
 });
+
+test("an ended run's summary lists only the evidence items that name a file", () => {
+  const summary = describeEndedRun({
+    state: {
+      ...failedState,
+      history: [
+        {
+          phase: "implementation",
+          status: "failed",
+          evidence: [
+            { path: "evidence/dry-run/implementation-attempt-001-x.json" },
+            {},
+            { path: 3 },
+            null,
+            "evidence/text.json",
+          ],
+        },
+      ],
+    },
+    stateDirectory: "/state",
+  });
+  assert.deepEqual(summary.evidence, [
+    "/state/evidence/dry-run/implementation-attempt-001-x.json",
+  ]);
+});

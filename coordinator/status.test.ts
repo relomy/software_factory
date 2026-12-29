@@ -402,3 +402,37 @@ test("an unreadable whole-directory lease marks every task incomplete", async ()
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("status lists a saved record whose fields have the wrong type as an error, not as a task", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "factory-status-"));
+  try {
+    const records = {
+      "wrong-status": { taskId: "wrong-status", status: 3 },
+      "wrong-events": { taskId: "wrong-events", events: {} },
+      "wrong-history": { taskId: "wrong-history", history: "text" },
+      "wrong-repository": { taskId: "wrong-repository", runRepository: "x" },
+      "wrong-publication": { taskId: "wrong-publication", publication: [] },
+      "not-an-object": [],
+    };
+    for (const [name, record] of Object.entries(records))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Write the fixtures one by one.
+      await writeFile(join(directory, `${name}.json`), JSON.stringify(record));
+    const result = spawnSync(
+      process.execPath,
+      ["coordinator/cli.ts", "status", "--state-dir", directory, "--json"],
+      { encoding: "utf8" },
+    );
+    const output = readJson(result.stdout);
+    assert.deepEqual(tasksOf(result.stdout), []);
+    assert.equal(valueAt(output, "complete"), false);
+    const errors = arrayAt(output, "errors");
+    assert.equal(errors.length, Object.keys(records).length);
+    for (const error of errors)
+      assert.equal(
+        stringAt(error, "message"),
+        "Cannot read or parse existing evidence",
+      );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

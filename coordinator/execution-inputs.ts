@@ -157,6 +157,16 @@ export type EndedSavedRecord = SavedRecord & EndedRecord;
 export const hasEndStatus = (record: SavedRecord): record is EndedSavedRecord =>
   typeof record.status === "string";
 
+/** The saved record this run's engine ended, or undefined when it names another execution or no end status. */
+export function endedByThisRun(
+  saved: SavedRecord | undefined,
+  runId: string,
+): EndedSavedRecord | undefined {
+  return saved?.diagnosticsRunIds?.includes(runId) && hasEndStatus(saved)
+    ? saved
+    : undefined;
+}
+
 const isOptional = (value: unknown, type: "string" | "number"): boolean =>
   value === undefined || typeof value === type;
 

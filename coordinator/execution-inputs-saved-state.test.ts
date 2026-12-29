@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { readSavedState } from "./execution-inputs.ts";
+import { endedByThisRun, readSavedState } from "./execution-inputs.ts";
 
 async function stateWith(contents: string) {
   const directory = await mkdtemp(join(tmpdir(), "saved-state-"));
@@ -44,3 +44,22 @@ for (const [name, contents] of [
     const directory = await stateWith(contents);
     await assert.rejects(readSavedState(directory, "task-1"));
   });
+
+test("a saved record is this run's end only when it links the run and names an end status", () => {
+  const ended = {
+    taskId: "task-1",
+    status: "failed",
+    diagnosticsRunIds: ["run-1", "run-2"],
+  };
+  assert.equal(endedByThisRun(ended, "run-2"), ended);
+  assert.equal(endedByThisRun(ended, "run-3"), undefined);
+  assert.equal(
+    endedByThisRun({ taskId: "task-1", diagnosticsRunIds: ["run-1"] }, "run-1"),
+    undefined,
+  );
+  assert.equal(
+    endedByThisRun({ taskId: "task-1", status: "failed" }, "run-1"),
+    undefined,
+  );
+  assert.equal(endedByThisRun(undefined, "run-1"), undefined);
+});

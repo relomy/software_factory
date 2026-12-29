@@ -231,3 +231,91 @@ test("a coverage record never replaces one left under the same process ID", (t) 
   assert.equal(records.length, 2, records.join("\n"));
   assert.ok(records.includes("earlier"));
 });
+
+// A native test process that prints the given reporter lines and writes the given coverage records, as the reporter
+// (`mutation-node-reporter.ts`) and the preload (`mutation-node-preload.ts`) do, so the runner reads what they write.
+async function runReading({
+  lines,
+  records,
+}: {
+  lines: unknown[];
+  records: unknown[];
+}) {
+  const script = `
+    const { writeFileSync } = require("node:fs");
+    const { join } = require("node:path");
+    for (const line of ${JSON.stringify(lines)}) console.log(typeof line === "string" ? line : JSON.stringify(line));
+    ${JSON.stringify(records)}.forEach((record, index) =>
+      writeFileSync(join(process.env.MUTATION_COVERAGE_DIRECTORY, index + ".json"), JSON.stringify(record)));
+  `;
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
+  const runner = new NativeNodeRunner({
+    root: process.cwd(),
+    spawnProcess: (_command, _args, options) =>
+      spawn(process.execPath, ["-e", script], options),
+  });
+  return runner.run(["a.test.ts"]);
+}
+
+const counts = { tests: 1, passed: 1, failed: 0, cancelled: 0 };
+const summaries = [
+  { counts, duration_ms: 5 },
+  { file: "a.test.ts", counts, duration_ms: 5 },
+];
+
+test("native runner reads the reporter's summaries and the coverage record of each test file", async () => {
+  const result = await runReading({
+    lines: summaries,
+    records: [{ file: "a.test.ts", coverage: { "1": 2 } }],
+  });
+  assert.equal(result.status, "complete", JSON.stringify(result));
+});
+
+for (const [name, line] of [
+  ["a summary that is text", '"done"'],
+  ["a summary that is a list", "[]"],
+  ["a summary with no counts", { duration_ms: 5 }],
+  ["a summary with no duration", { counts }],
+  [
+    "a summary with a count that is not a number",
+    { counts: { ...counts, tests: "1" }, duration_ms: 5 },
+  ],
+  ["a summary whose file is not text", { file: 3, counts, duration_ms: 5 }],
+] as const)
+  test(`native runner ends in an error on ${name}`, async () => {
+    const result = await runReading({
+      lines: [line, ...summaries],
+      records: [{ file: "a.test.ts", coverage: { "1": 2 } }],
+    });
+    assert.equal(result.status, "error", JSON.stringify(result));
+    assert.match(
+      result.errorMessage,
+      /Native test reporter wrote an unrecognized summary/u,
+    );
+  });
+
+for (const [name, record] of [
+  ["a coverage record that is a list", []],
+  ["a coverage record with no file", { coverage: { "1": 2 } }],
+  ["a coverage record with no coverage", { file: "a.test.ts" }],
+  [
+    "a coverage record whose hits are not numbers",
+    { file: "a.test.ts", coverage: { "1": "2" } },
+  ],
+  [
+    "a coverage record whose coverage is a list",
+    { file: "a.test.ts", coverage: [] },
+  ],
+  [
+    "a coverage record for a file that did not run",
+    { file: "b.test.ts", coverage: { "1": 2 } },
+  ],
+] as const)
+  test(`native runner skips ${name}, so the file has no coverage record`, async () => {
+    const result = await runReading({ lines: summaries, records: [record] });
+    assert.equal(result.status, "error", JSON.stringify(result));
+    assert.match(
+      result.errorMessage,
+      /Missing native test-file coverage records: a\.test\.ts/u,
+    );
+  });

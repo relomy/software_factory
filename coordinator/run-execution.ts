@@ -8,7 +8,7 @@ import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import { executionRun } from "./execution-run.ts";
 import {
-  hasEndStatus,
+  endedByThisRun,
   type SavedRecord,
   readSavedState,
   resolveRepositoryPath,
@@ -69,13 +69,6 @@ function printUnpublishedReport(report: unknown) {
     typeof report.body === "string"
   )
     console.log(`\n--- Run report (not published) ---\n\n${report.body}`);
-}
-
-// The saved record this run's engine ended, or undefined when it names another execution or no end status.
-function endedByThisRun(saved: SavedRecord | undefined, runId: string) {
-  return saved?.diagnosticsRunIds?.includes(runId) && hasEndStatus(saved)
-    ? saved
-    : undefined;
 }
 
 // The retry route's facts, when the ended record is a retry.
