@@ -18,7 +18,7 @@ import { shellQuote } from "./shell-quote.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 import { isMissing } from "./missing-file.ts";
-import { isRecord } from "./json-record.ts";
+import { isOptionalString, isRecord } from "./json-record.ts";
 
 /** The fields of a saved record that `inspect` reads; every one is checked before it is used. */
 export interface InspectedState extends Omit<
@@ -48,9 +48,6 @@ export interface InspectedState extends Omit<
     evidence?: { path?: unknown }[];
   }[];
 }
-
-const isOptionalString = (value: unknown) =>
-  value === undefined || typeof value === "string";
 
 /** Whether a parsed saved record is an object whose fields `inspect` reads are of the type it expects: the text fields strings, the lists arrays, the nested records objects. A missing field passes (an older record lacks it); a nested object's own fields are checked where `inspect` uses them. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; abandon.ts adds the operator event. */
 export function isInspectedState(value: unknown): value is InspectedState {

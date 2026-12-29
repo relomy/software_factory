@@ -33,7 +33,12 @@ import {
 } from "./model-selection.ts";
 import { chooseRequestModel } from "./request-model.ts";
 import { isMissing } from "./missing-file.ts";
-import { isRecord } from "./json-record.ts";
+import {
+  isOptional,
+  isOptionalArray,
+  isOptionalObject,
+  isRecord,
+} from "./json-record.ts";
 
 export interface ExecutionConfig {
   runner?: string;
@@ -166,15 +171,6 @@ export function endedByThisRun(
     ? saved
     : undefined;
 }
-
-const isOptional = (value: unknown, type: "string" | "number"): boolean =>
-  value === undefined || typeof value === type;
-
-const isOptionalObject = (value: unknown): boolean =>
-  value === undefined || isRecord(value);
-
-const isOptionalArray = (value: unknown): boolean =>
-  value === undefined || Array.isArray(value);
 
 /** Whether a parsed saved record has the container shape its readers rely on: an object whose scalar fields are the right type and whose nested fields are objects or arrays where present. A missing field passes (an older run lacks it); the fields inside a nested object are not checked. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; abandon.ts adds the operator event. */
 export function isSavedRecord(value: unknown): value is SavedRecord {
