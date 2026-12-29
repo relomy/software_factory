@@ -42,6 +42,15 @@ export interface ReopenOptions {
   restoreTaskRef?: boolean;
 }
 
+/** The path of a task worktree about to be recorded as the run's task workspace; a worktree with no path of its own cannot be recorded, so the run stops there. */
+export function taskWorkspacePath(worktreePath: string | undefined): string {
+  if (worktreePath === undefined)
+    throw new Error(
+      "Cannot record the task workspace: the task worktree has no path; inspect the saved run",
+    );
+  return worktreePath;
+}
+
 // Git is supplied by the host execution boundary. Never inherit local config,
 // hooks, credentials, alternates or worktree contents from the caller.
 export async function initializeRunRepository({

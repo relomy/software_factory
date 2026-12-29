@@ -64,7 +64,7 @@ export async function writePhaseEvidence(
 }
 
 function serializeEvidence(value: EvidenceValue): EvidenceObject {
-  const seen = new WeakMap();
+  const seen = new WeakMap<object, number>();
   let nextReference = 1;
   let visited = 0;
   const encode = (item: EvidenceValue, depth = 0): unknown => {
@@ -88,27 +88,32 @@ function serializeEvidence(value: EvidenceValue): EvidenceObject {
     const reference = nextReference++;
     seen.set(item, reference);
     if (item instanceof Error) {
-      const fields = Object.create(null);
+      const fields = new Map<string, unknown>();
       for (const key of Reflect.ownKeys(item)) {
         const descriptor = Object.getOwnPropertyDescriptor(item, key);
         const field =
           typeof key === "string" ? key : `[symbol:${key.description ?? ""}]`;
-        fields[field] =
+        fields.set(
+          field,
           descriptor && "value" in descriptor
             ? encode(descriptor.value, depth + 1)
             : {
                 $type: "accessor",
                 enumerable: Boolean(descriptor?.enumerable),
-              };
+              },
+        );
       }
       for (const key of ["name", "message", "stack", "cause"]) {
-        if (!(key in fields) && key in item)
-          fields[key] = encode(
-            (item as Error & Record<string, EvidenceValue>)[key],
-            depth + 1,
+        if (!fields.has(key) && key in item)
+          fields.set(
+            key,
+            encode(
+              (item as Error & Record<string, EvidenceValue>)[key],
+              depth + 1,
+            ),
           );
       }
-      return { $type: "Error", reference, fields };
+      return { $type: "Error", reference, fields: Object.fromEntries(fields) };
     }
     if (item instanceof Date)
       return {
@@ -117,17 +122,19 @@ function serializeEvidence(value: EvidenceValue): EvidenceObject {
       };
     if (Array.isArray(item))
       return item.map((child) => encode(child, depth + 1));
-    const fields = Object.create(null);
+    const fields = new Map<string, unknown>();
     for (const key of Reflect.ownKeys(item)) {
       if (typeof key !== "string") continue;
       const descriptor = Object.getOwnPropertyDescriptor(item, key);
       if (!descriptor?.enumerable) continue;
-      fields[key] =
+      fields.set(
+        key,
         descriptor && "value" in descriptor
           ? encode(descriptor.value, depth + 1)
-          : { $type: "accessor", enumerable: true };
+          : { $type: "accessor", enumerable: true },
+      );
     }
-    return fields;
+    return Object.fromEntries(fields);
   };
   return encode(value) as EvidenceObject;
 }

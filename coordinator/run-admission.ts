@@ -11,6 +11,7 @@ import { executionRun } from "./execution-run.ts";
 import { repositorySlug } from "./host-git.ts";
 import {
   needsCurrentTask,
+  type RouteDecision,
   routeImplementRequest,
 } from "./implement-routing.ts";
 import type { FetchOpenBlockers } from "./issue-blockers.ts";
@@ -106,6 +107,25 @@ async function readForRouting<T>(
   }
 }
 
+// The request summary of the admitted route: a retry names the run it follows, any other route only its name
+// (`fallback` when no route was chosen).
+function requestSummaryOf(
+  requestRoute: RouteDecision | undefined,
+  savedRecord: SavedRecord | undefined,
+  taskId: string | undefined,
+  fallback: string,
+) {
+  if (requestRoute?.route !== "retry" || !savedRecord)
+    return { route: requestRoute?.route ?? fallback };
+  return {
+    route: "retry",
+    runId: executionRun(savedRecord, taskId).runId,
+    status: savedRecord.status,
+    reason: requestRoute.basis,
+    runNumber: (savedRecord.runNumber ?? 1) + 1,
+  };
+}
+
 // Routes a labelled request against its saved record (ADR 0007, ADR 0010). A refusal reports itself and throws.
 async function routeSavedRequest({
   repositoryPath,
@@ -158,7 +178,7 @@ async function routeSavedRequest({
       code: requestRoute.code,
       message: requestRoute.message,
       taskId,
-      runId: executionRun(savedRecord, taskId).runId,
+      runId: savedRecord ? executionRun(savedRecord, taskId).runId : null,
       issue,
       stateDirectory,
     });
@@ -261,19 +281,12 @@ export async function admitRun(
       })
     : {};
   setRequestSummary(
-    requestRoute?.route === "retry"
-      ? {
-          route: "retry",
-          runId: executionRun(savedRecord, recoveryTaskId).runId,
-          status: savedRecord.status,
-          reason: requestRoute.basis,
-          runNumber: (savedRecord.runNumber ?? 1) + 1,
-        }
-      : {
-          route:
-            requestRoute?.route ??
-            (options.recoverPublication ? "recover-publication" : "first"),
-        },
+    requestSummaryOf(
+      requestRoute,
+      savedRecord,
+      recoveryTaskId,
+      options.recoverPublication ? "recover-publication" : "first",
+    ),
   );
   const savedPublication =
     options.recoverPublication || requestRoute?.route === "recover-publication"
@@ -298,7 +311,7 @@ export async function admitRun(
   }
   const resumePublication = Boolean(savedPublication);
   if (
-    resumePublication &&
+    savedPublication &&
     (options.runner !== "sandcastle" ||
       savedPublication.executionConfig?.runner !== "sandcastle")
   )

@@ -8,6 +8,8 @@ import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import { executionRun } from "./execution-run.ts";
 import {
+  hasEndStatus,
+  type SavedRecord,
   readSavedState,
   resolveRepositoryPath,
   type ExecutionDeps,
@@ -56,6 +58,41 @@ function retryRefusalFacts(
 }
 // What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
 // whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
+// The unpublished report the engine kept in state (`report.ts`); a report in any other state prints nothing.
+function printUnpublishedReport(report: unknown) {
+  if (
+    typeof report === "object" &&
+    report !== null &&
+    "status" in report &&
+    report.status === "not-published" &&
+    "body" in report &&
+    typeof report.body === "string"
+  )
+    console.log(`\n--- Run report (not published) ---\n\n${report.body}`);
+}
+
+// The saved record this run's engine ended, or undefined when it names another execution or no end status.
+function endedByThisRun(saved: SavedRecord | undefined, runId: string) {
+  return saved?.diagnosticsRunIds?.includes(runId) && hasEndStatus(saved)
+    ? saved
+    : undefined;
+}
+
+// The retry route's facts, when the ended record is a retry.
+function retryFactsOf(state: SavedRecord) {
+  return state.retryOf === undefined
+    ? undefined
+    : savedRetryFacts({
+        ...state,
+        retryOf: state.retryOf,
+        runNumber: state.runNumber,
+      });
+}
+
+// The commit a failed admission's retained publication holds; undefined when no record was read.
+const retainedCommitOf = (saved: SavedRecord | undefined) =>
+  saved ? retainedPublicationCommit(saved) : undefined;
+
 function inspectTaskWorkspace(repository: unknown) {
   const { repositoryPath, taskRef, taskWorkspace } =
     parseRecordedRunRepository(repository);
@@ -321,9 +358,7 @@ export async function executeAdmittedRun(
     // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
     // a record for this execution (a lease conflict, a refusal) only the error is printed.
     const saved = await readSavedState(stateDirectory, task.id);
-    state = saved?.diagnosticsRunIds?.includes(lifecycle.runId)
-      ? saved
-      : undefined;
+    state = endedByThisRun(saved, lifecycle.runId);
     if (!state) {
       lifecycle.record("cli-error", {
         name: error instanceof Error ? error.name : "Error",
@@ -335,7 +370,7 @@ export async function executeAdmittedRun(
           taskId: task.id,
           state: savedPublication,
           stoppedAt: "run admission",
-          recoverability: retainedPublicationCommit(savedPublication),
+          recoverability: retainedCommitOf(savedPublication),
           next: "Inspect the coordinator log and saved run on the factory host before submitting another request.",
         });
       throw error;
@@ -344,8 +379,8 @@ export async function executeAdmittedRun(
     abort.dispose();
     removeUncaughtReporter();
   }
-  if (retryEnded && state.retryOf)
-    setRequestSummary({ route: "retry", ...savedRetryFacts(state) });
+  const retryFacts = retryEnded ? retryFactsOf(state) : undefined;
+  if (retryFacts) setRequestSummary({ route: "retry", ...retryFacts });
   console.log(
     JSON.stringify(
       describeEndedRun({
@@ -358,8 +393,7 @@ export async function executeAdmittedRun(
       2,
     ),
   );
-  if (state.report?.status === "not-published")
-    console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
+  printUnpublishedReport(state.report);
   if (runError) {
     console.error(errorMessageText(runError));
   }

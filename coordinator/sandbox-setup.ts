@@ -12,13 +12,32 @@ export interface SetupFailure {
   timeoutMs?: number;
   output: string;
   hint?: string;
+  /** The commit the failure is attributed to, set by the browser review runner. */
+  commit?: string;
 }
 
-// The failed setup command an error carries (see `setupError`), when it carries one.
+const isSetupFailure = (value: unknown): value is SetupFailure =>
+  typeof value === "object" &&
+  value !== null &&
+  "command" in value &&
+  typeof value.command === "string" &&
+  "output" in value &&
+  typeof value.output === "string" &&
+  "exitCode" in value &&
+  (value.exitCode === null || typeof value.exitCode === "number") &&
+  (!("hint" in value) ||
+    value.hint === undefined ||
+    typeof value.hint === "string") &&
+  (!("commit" in value) ||
+    value.commit === undefined ||
+    typeof value.commit === "string");
+
+// The failed setup command an error carries (see `setupError`), when it carries one. A `setupFailure` that does not
+// have a command, an exit code and output is not a setup failure: the error is then treated as carrying none.
 export function setupFailureOf(error: unknown): SetupFailure | undefined {
-  return typeof error === "object" && error !== null
-    ? (error as { setupFailure?: SetupFailure }).setupFailure
-    : undefined;
+  if (typeof error !== "object" || error === null || !("setupFailure" in error))
+    return undefined;
+  return isSetupFailure(error.setupFailure) ? error.setupFailure : undefined;
 }
 
 // What a host that could not prepare the setup's inputs (the fetch, a grant, credentials) throws: the error itself,

@@ -5,6 +5,7 @@
 // `readFileAtCommit({ commit, path })` resolves to the file's text, or undefined when the commit has no such
 // file. Adapters: `gitFileReader` (git, host-side) and `memoryFileReader` (factory-config-fake.ts).
 // Every problem throws one error type whose message names the file, the short commit and the field.
+import { isRecord } from "./json-record.ts";
 import { execFileSync } from "node:child_process";
 import { gitChildEnv } from "./git-env.ts";
 import { DEFAULT_HANDOFF_CONFIG, type HandoffConfig } from "./handoff-tier.ts";
@@ -89,14 +90,14 @@ export async function loadFactoryConfig(
   };
   const text = await readFileAtCommit({ commit, path: FACTORY_CONFIG_PATH });
   if (text === undefined) fail("file is missing", "invalid");
-  let config: Record<string, unknown>;
+  let parsed: unknown;
   try {
-    config = JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch (error) {
     fail(`not valid JSON (${(error as Error).message})`, "invalid-json");
   }
-  if (config === null || typeof config !== "object" || Array.isArray(config))
-    fail("must be a JSON object", "invalid");
+  if (!isRecord(parsed)) fail("must be a JSON object", "invalid");
+  const config = parsed;
   for (const key of Object.keys(config))
     if (!KNOWN_FIELDS.has(key)) fail(`unknown field "${key}"`, "unknown-field");
 

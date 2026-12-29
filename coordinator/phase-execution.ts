@@ -39,8 +39,31 @@ import {
   type ModelCommandsRecord,
 } from "./model-commands.ts";
 import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
+import { taskWorkspacePath } from "./run-repository.ts";
+import { modelWorkOf } from "./phase-outcome.ts";
 import { makeFixChecking } from "./phase-execution/fix-checking.ts";
 import type { WorkspaceRecord } from "./run-task-types.ts";
+
+// The fields of a failed checks phase's attempt that its error carries: the list of check diagnostics (empty when the
+// error has none) and the timeout's structured diagnostic (left out when absent).
+function checkErrorFields(error: unknown) {
+  const diagnostics =
+    typeof error === "object" &&
+    error !== null &&
+    "diagnostics" in error &&
+    Array.isArray(error.diagnostics)
+      ? error.diagnostics
+      : [];
+  return {
+    diagnostics,
+    ...(typeof error === "object" &&
+    error !== null &&
+    "checkDiagnostic" in error &&
+    error.checkDiagnostic
+      ? { diagnostic: error.checkDiagnostic }
+      : {}),
+  };
+}
 
 export function makePhaseExecution({
   state,
@@ -132,7 +155,8 @@ export function makePhaseExecution({
     state.runRepository = parseRunRepository(metadata);
     await persist(statePath, state);
   };
-  const recordTaskWorkspace = async (path: string) => {
+  const recordTaskWorkspace = async (worktreePath: string | undefined) => {
+    const path = taskWorkspacePath(worktreePath);
     if (!state.runRepository)
       throw new Error(
         `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`,
@@ -488,8 +512,7 @@ export function makePhaseExecution({
               : "not-observed",
       });
       return assessedReview ?? result;
-      // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
-    } catch (error: any) {
+    } catch (error: unknown) {
       const evidenceRef = await writePhaseEvidence(
         stateDirectory,
         task.id,
@@ -511,8 +534,7 @@ export function makePhaseExecution({
           error: error.resultError,
           blocks: error.blocks,
           turns: error.turns.map(
-            // oxlint-disable-next-line typescript/no-explicit-any -- a runner's turn record that no check narrows, until #371
-            ({ kind, error: caughtError, blocks, evidence }: any) => ({
+            ({ kind, error: caughtError, blocks, evidence }) => ({
               kind,
               error: caughtError,
               blocks,
@@ -522,10 +544,11 @@ export function makePhaseExecution({
         };
       }
       // Keep the model work the runner recovered from the failed phase.
-      if (error?.modelWork) {
-        historyEntry.modelWork = error.modelWork;
+      const modelWork = modelWorkOf(error);
+      if (modelWork) {
+        historyEntry.modelWork = modelWork;
         if (name === "implementation") {
-          const { head, summary, choices, blocker } = error.modelWork;
+          const { head, summary, choices, blocker } = modelWork;
           state.implementationReport = {
             summary,
             choices,
@@ -533,7 +556,7 @@ export function makePhaseExecution({
             edited: head !== undefined,
           };
         } else if (name === "review") {
-          const { summary, details } = error.modelWork;
+          const { summary, details } = modelWork;
           if (typeof summary === "string" || typeof details === "string")
             recordReviewNarrative({
               summary: typeof summary === "string" ? summary : undefined,
@@ -548,12 +571,7 @@ export function makePhaseExecution({
           head: context.head ?? state.currentHead,
           result: "error",
           error: historyEntry.error,
-          diagnostics: Array.isArray(error?.diagnostics)
-            ? error.diagnostics
-            : [],
-          ...(error?.checkDiagnostic
-            ? { diagnostic: error.checkDiagnostic }
-            : {}),
+          ...checkErrorFields(error),
           at: historyEntry.completedAt,
         });
       }

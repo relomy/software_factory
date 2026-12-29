@@ -100,7 +100,7 @@ export interface PhaseContext {
     sourcePath?: string;
     sourceCommonDirectory?: string;
   };
-  recordTaskWorkspace?: (path: string) => unknown;
+  recordTaskWorkspace?: (path: string | undefined) => unknown;
   startingCommit?: string;
   reviewBase?: string;
   discussion?: unknown[];

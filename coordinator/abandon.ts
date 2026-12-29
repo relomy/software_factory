@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
-import { operatorAbandonment } from "./recovery-classification.ts";
+import { isOperatorAbandonment } from "./recovery-classification.ts";
 import { acquireLease, releaseLease, WAIT_FOR_PRUNE } from "./lease.ts";
 import {
   OPERATOR_TEXT_LIMIT,
@@ -10,10 +10,12 @@ import {
   executionRun,
   ambiguousExecutionRun,
   recordKind,
+  type ExecutionRecord,
 } from "./execution-run.ts";
 import { saveRecordAtomically } from "./save-record.ts";
 import { errorMessageText } from "./error-output.ts";
 import { isMissing } from "./missing-file.ts";
+import { isRecord } from "./json-record.ts";
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ATTESTATION =
@@ -37,6 +39,44 @@ function requireText(value: unknown, name: string) {
       `Abandonment requires a nonempty ${name} of at most ${OPERATOR_TEXT_LIMIT} characters`,
     );
   return value.trim();
+}
+
+/** The fields of a saved record that abandonment reads or writes. The fields it checks itself below stay `unknown` until checked. */
+interface AbandonableState extends ExecutionRecord {
+  taskId?: unknown;
+  status?: unknown;
+  terminationReason?: unknown;
+  currentPhase?: unknown;
+  failedPhase?: unknown;
+  finishedAt?: unknown;
+  endedAt?: unknown;
+  error?: unknown;
+  investigationOutcome?: unknown;
+  cleanupError?: unknown;
+  repositoryError?: unknown;
+  history?: ({ phase?: unknown } | null)[];
+  publication?: { status?: unknown } | null;
+  events?: unknown[];
+}
+
+/** Whether a parsed saved record is an object whose lists are arrays and whose nested records are objects where present. */
+const isAbandonableState = (value: unknown): value is AbandonableState =>
+  isRecord(value) &&
+  (value.events === undefined || Array.isArray(value.events)) &&
+  (value.history === undefined || Array.isArray(value.history)) &&
+  (value.publication === undefined ||
+    value.publication === null ||
+    isRecord(value.publication));
+
+// The parsed record as abandonment reads it; a record that is not an object, or whose lists or nested records have the wrong type, is refused.
+function abandonableState(parsed: unknown, taskId: string): AbandonableState {
+  if (!isRecord(parsed))
+    throw new Error(`The saved record for task ${taskId} is not an object`);
+  if (!isAbandonableState(parsed))
+    throw new Error(
+      `The saved record for task ${taskId} has an event list, history or publication of the wrong type`,
+    );
+  return parsed;
 }
 
 export interface AbandonInput {
@@ -119,14 +159,13 @@ export async function abandonExecution({
       throw new Error(
         `The saved record for task ${taskId} changed since it was inspected (digest ${digest}); inspect it again`,
       );
-    let state;
+    let parsed: unknown;
     try {
-      state = JSON.parse(raw);
+      parsed = JSON.parse(raw);
     } catch {
       throw new Error(`The saved record for task ${taskId} cannot be parsed`);
     }
-    if (!state || typeof state !== "object" || Array.isArray(state))
-      throw new Error(`The saved record for task ${taskId} is not an object`);
+    const state = abandonableState(parsed, taskId);
     if (state.taskId !== taskId)
       throw new Error(
         `The saved record's task identity does not match task ${taskId}`,
@@ -158,7 +197,7 @@ export async function abandonExecution({
           ? `The saved record's execution identity is ${runId}; supply it as --expected-run-id`
           : "The saved record carries no execution identity to match --expected-run-id",
       );
-    if (operatorAbandonment(state))
+    if (state.events?.some(isOperatorAbandonment))
       throw new Error(`Task ${taskId} was already abandoned by the operator`);
 
     const at = now().toISOString();

@@ -140,7 +140,7 @@ export type RunnerSettings = Readonly<{
   createSetupPreparer: typeof privateGitSetup;
   exploration: boolean;
   runRepository: RunRepository | undefined;
-  recordTaskWorkspace: ((path: string) => unknown) | undefined;
+  recordTaskWorkspace: ((path: string | undefined) => unknown) | undefined;
   commandTimeoutMs: number;
   deadlineMinutes: number;
   diagnosticsDirectory: string;

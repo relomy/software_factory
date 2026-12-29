@@ -18,14 +18,18 @@ import { shellQuote } from "./shell-quote.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 import { isMissing } from "./missing-file.ts";
+import { isRecord } from "./json-record.ts";
 
 /** The fields of a saved record that `inspect` reads; every one is checked before it is used. */
-interface InspectedState extends Omit<RecoveryState, "history"> {
+export interface InspectedState extends Omit<
+  RecoveryState,
+  "history" | "report"
+> {
   taskId?: string;
   kind?: string;
   runId?: unknown;
   diagnosticsRunIds?: unknown;
-  startedAt?: string;
+  startedAt?: string | null;
   terminationReason?: string | null;
   candidateIssues?: unknown;
   candidateFilingError?: unknown;
@@ -43,6 +47,39 @@ interface InspectedState extends Omit<RecoveryState, "history"> {
     result?: { result?: string };
     evidence?: { path?: unknown }[];
   }[];
+}
+
+const isOptionalString = (value: unknown) =>
+  value === undefined || typeof value === "string";
+
+/** Whether a parsed saved record is an object whose fields `inspect` reads are of the type it expects: the text fields strings, the lists arrays, the nested records objects. A missing field passes (an older record lacks it); a nested object's own fields are checked where `inspect` uses them. */
+export function isInspectedState(value: unknown): value is InspectedState {
+  return (
+    isRecord(value) &&
+    [
+      "taskId",
+      "kind",
+      "status",
+      "failedPhase",
+      "currentHead",
+      "investigationOutcome",
+      "currentPhase",
+    ].every((key) => isOptionalString(value[key])) &&
+    (value.startedAt === undefined ||
+      value.startedAt === null ||
+      typeof value.startedAt === "string") &&
+    (value.terminationReason === undefined ||
+      value.terminationReason === null ||
+      typeof value.terminationReason === "string") &&
+    (value.events === undefined || Array.isArray(value.events)) &&
+    (value.history === undefined || Array.isArray(value.history)) &&
+    ["runRepository", "publication"].every(
+      (key) => value[key] === undefined || isRecord(value[key]),
+    ) &&
+    (value.updateBranch === undefined ||
+      value.updateBranch === null ||
+      isRecord(value.updateBranch))
+  );
 }
 
 interface InspectionRequest {

@@ -15,11 +15,18 @@ import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 import { composeRunRecord } from "./run-record.ts";
 import { shellQuote } from "./shell-quote.ts";
 
+// A saved evidence item names a file; an item that does not is left out of the summary's evidence list.
+const hasPath = (item: unknown): item is { path: string } =>
+  typeof item === "object" &&
+  item !== null &&
+  "path" in item &&
+  typeof item.path === "string";
+
 interface HistoryEntry {
   phase?: string;
   status?: string;
   attempt?: number;
-  evidence?: Array<{ path: string }>;
+  evidence?: unknown[];
   continuation?: {
     kind?: string;
     reason?: string;
@@ -49,7 +56,7 @@ export interface EndedRecord {
   sandboxHooks?: { outcome: string };
   sandcastleIgnore?: { outcome?: string };
   writerIdentity?: unknown;
-  executionConfig?: { modelSelection?: unknown };
+  executionConfig?: { modelSelection?: unknown; runner?: unknown };
   activity?: {
     label?: string;
     policy?: string;
@@ -101,8 +108,8 @@ export function describeEndedRun({
           .at(-1)
       : undefined;
   const last = ended ?? state.history?.at(-1);
-  const evidence = (last?.evidence ?? []).map((item) =>
-    resolve(stateDirectory, item.path),
+  const evidence = (last?.evidence ?? []).flatMap((item) =>
+    hasPath(item) ? [resolve(stateDirectory, item.path)] : [],
   );
   const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
   const sandcastleIgnore = state.sandcastleIgnore ?? { outcome: "not-run" };

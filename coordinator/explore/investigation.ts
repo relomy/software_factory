@@ -19,6 +19,7 @@ import { dropLeadFields, resultShapeError } from "../result-shape.ts";
 import {
   discardTaskWorkspace,
   initializeRunRepository,
+  taskWorkspacePath,
 } from "../run-repository.ts";
 import { hostPreparationFailureOf, setupFailureOf } from "../sandbox-setup.ts";
 import {
@@ -282,8 +283,8 @@ export async function runExploreInvestigation(run: InvestigationRun) {
     bounded(() =>
       createPhaseRunner(options, task, directory, [], commands, {
         runId: id,
-        recordTaskWorkspace(path: string) {
-          state.runRepository!.taskWorkspace = path;
+        recordTaskWorkspace(path: string | undefined) {
+          state.runRepository!.taskWorkspace = taskWorkspacePath(path);
           save();
         },
       }),

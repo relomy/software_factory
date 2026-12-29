@@ -19,6 +19,21 @@ const args = process.argv.slice(2);
 const keep = args.includes("--keep");
 const sourcePath = resolve(args.find((arg) => !arg.startsWith("--")) ?? ".");
 
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+// The setup commands `.factory.json` lists; a `setup` that is not a list of strings fails the gate instead of running.
+function setupCommandsOf(config: unknown): string[] {
+  const setup =
+    typeof config === "object" && config !== null && "setup" in config
+      ? config.setup
+      : undefined;
+  if (setup === undefined) return [];
+  if (!isStrings(setup))
+    throw new Error(".factory.json `setup` must be a list of strings");
+  return setup;
+}
+
 const run = (cwd: string, command: string, ...rest: string[]) =>
   execFileSync(command, rest, {
     cwd,
@@ -33,8 +48,8 @@ const remote = join(root, "remote.git");
 let failed = false;
 try {
   git(root, "init", "--quiet", "--bare", "-b", "main", remote);
-  const config = JSON.parse(
-    await readFile(join(sourcePath, ".factory.json"), "utf8"),
+  const setup = setupCommandsOf(
+    JSON.parse(await readFile(join(sourcePath, ".factory.json"), "utf8")),
   );
   const evidence = await runIndependentAcceptance({
     sourcePath,
@@ -42,7 +57,7 @@ try {
     remote,
     git,
     createPublisher: createGitPublisher,
-    setupCommands: config.setup ?? [],
+    setupCommands: setup,
     environment: {
       pnpm: run(sourcePath, "pnpm", "--version"),
       git: git(sourcePath, "--version"),

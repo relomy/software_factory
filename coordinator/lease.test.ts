@@ -173,3 +173,16 @@ test("a refusal by a lease that cannot be read says how to clear it", async () =
     );
   });
 });
+
+test("a lease file that is JSON but not a lease record is an unreadable lease, and its release leaves it", async () => {
+  await withDirectory(async (directory) => {
+    const held = await acquireLease(directory, "whole");
+    await writeFile(held.path, JSON.stringify({ taskId: "whole", pid: "1" }));
+    await assert.rejects(
+      acquireLease(directory, "z"),
+      /an unreadable lease; lease active-task\.lock/,
+    );
+    await releaseLease(held, "whole");
+    assert.deepEqual(await readdir(directory), ["active-task.lock"]);
+  });
+});
