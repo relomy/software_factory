@@ -3,7 +3,7 @@
 // the head the reviewer left, as a review question does.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { finishPhase } from "./phase-outcome.ts";
+import { finishPhase, modelWorkOf, type ModelWork } from "./phase-outcome.ts";
 import { normalizeResult } from "./phase-result.ts";
 import { assessReview } from "./review-evidence.ts";
 
@@ -129,4 +129,29 @@ test("review: a malformed testFilesRead is not forwarded", async () => {
   );
   for (const { forwarded } of outputs)
     assert.equal("testFilesRead" in (forwarded as object), false);
+});
+
+test("modelWorkOf keeps the model work a thrown error carries and drops any of the wrong shape", () => {
+  const work = {
+    head: "a".repeat(40),
+    summary: "done",
+    choices: ["x"],
+    blocker: "none",
+    details: "d",
+  } satisfies ModelWork;
+  assert.deepEqual(modelWorkOf({ modelWork: work }), work);
+  assert.deepEqual(modelWorkOf({ modelWork: {} }), {});
+  for (const error of [
+    undefined,
+    "failed",
+    new Error("failed"),
+    { modelWork: "text" },
+    { modelWork: null },
+    { modelWork: { ...work, head: 3 } },
+    { modelWork: { ...work, summary: 3 } },
+    { modelWork: { ...work, blocker: {} } },
+    { modelWork: { ...work, details: [] } },
+    { modelWork: { ...work, choices: "x" } },
+  ])
+    assert.equal(modelWorkOf(error), undefined, JSON.stringify(error));
 });

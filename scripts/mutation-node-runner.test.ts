@@ -13,7 +13,14 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { isRecord, readJson } from "./test-support/json-reader.ts";
+import { fileURLToPath } from "node:url";
+import { childEnv } from "./test-support/child-env.ts";
+import {
+  isRecord,
+  readJson,
+  readRecord,
+  recordAt,
+} from "./test-support/json-reader.ts";
 
 test("native runner stops a mutant at the first failing covering test file", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "mutation-runner-"));
@@ -230,4 +237,122 @@ test("a coverage record never replaces one left under the same process ID", (t) 
   );
   assert.equal(records.length, 2, records.join("\n"));
   assert.ok(records.includes("earlier"));
+});
+
+// What the native runner's writers produce for one passing test file: the lines `mutation-node-reporter.ts` prints and the
+// records `mutation-node-preload.ts` writes, captured by running both through Node's own test runner.
+function nativeOutputOf(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "mutation-output-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const testFile = join(root, "a.test.mjs");
+  writeFileSync(
+    testFile,
+    'import { test } from "node:test";\ntest("t", () => {});\n',
+  );
+  const coverageDirectory = join(root, "coverage");
+  mkdirSync(coverageDirectory);
+  const ran = spawnSync(
+    process.execPath,
+    [
+      "--test",
+      `--test-reporter=${fileURLToPath(new URL("./mutation-node-reporter.ts", import.meta.url))}`,
+      `--import=${fileURLToPath(new URL("./mutation-node-preload.ts", import.meta.url))}`,
+      "--",
+      testFile,
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...childEnv(), MUTATION_COVERAGE_DIRECTORY: coverageDirectory },
+    },
+  );
+  assert.equal(ran.status, 0, ran.stderr);
+  return {
+    testFile,
+    lines: ran.stdout.trim().split("\n").map(readJson),
+    records: readdirSync(coverageDirectory).map((name) =>
+      readRecord(readFileSync(join(coverageDirectory, name), "utf8")),
+    ),
+  };
+}
+
+// The runner reading a test process that prints the given reporter lines and writes the given coverage records.
+async function runReading(
+  testFile: string,
+  { lines, records }: { lines: unknown[]; records: unknown[] },
+) {
+  const script = `
+    const { writeFileSync } = require("node:fs");
+    const { join } = require("node:path");
+    for (const line of ${JSON.stringify(lines)}) console.log(JSON.stringify(line));
+    ${JSON.stringify(records)}.forEach((record, index) =>
+      writeFileSync(join(process.env.MUTATION_COVERAGE_DIRECTORY, index + ".json"), JSON.stringify(record)));
+  `;
+  const { NativeNodeRunner } = await import("./mutation-node-runner.ts");
+  const runner = new NativeNodeRunner({
+    root: process.cwd(),
+    spawnProcess: (_command, _args, options) =>
+      spawn(process.execPath, ["-e", script], options),
+  });
+  return runner.run([testFile]);
+}
+
+test("native runner reads the reporter's summaries and the coverage record of each test file", async (t) => {
+  const { testFile, lines, records } = nativeOutputOf(t);
+  const result = await runReading(testFile, { lines, records });
+  assert.equal(result.status, "complete", JSON.stringify(result));
+});
+
+test("native runner ends in an error on a summary line it does not recognise", async (t) => {
+  const { testFile, lines, records } = nativeOutputOf(t);
+  const [summary] = lines.filter(isRecord);
+  assert.ok(summary);
+  const { duration_ms: _duration, ...withoutDuration } = summary;
+  const { counts: _counts, ...withoutCounts } = summary;
+  for (const line of [
+    "done",
+    [],
+    null,
+    withoutDuration,
+    withoutCounts,
+    { ...summary, counts: { ...recordAt(summary, "counts"), tests: "1" } },
+    { ...summary, file: 3 },
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One runner reading at a time.
+    const result = await runReading(testFile, {
+      lines: [line, ...lines],
+      records,
+    });
+    assert.equal(result.status, "error", JSON.stringify(line));
+    assert.match(
+      result.errorMessage,
+      /Native test reporter wrote an unrecognized summary/u,
+      JSON.stringify(line),
+    );
+  }
+});
+
+test("native runner skips a coverage record it does not recognise, so the file has no coverage record", async (t) => {
+  const { testFile, lines, records } = nativeOutputOf(t);
+  const [record] = records;
+  assert.ok(record);
+  const { file: _file, ...withoutFile } = record;
+  const { coverage: _coverage, ...withoutCoverage } = record;
+  for (const bad of [
+    [],
+    withoutFile,
+    withoutCoverage,
+    { ...record, coverage: { "1": "2" } },
+    { ...record, coverage: [] },
+    { ...record, file: join(dirname(testFile), "b.test.mjs") },
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- One runner reading at a time.
+    const result = await runReading(testFile, { lines, records: [bad] });
+    assert.equal(result.status, "error", JSON.stringify(bad));
+    assert.match(
+      result.errorMessage,
+      /Missing native test-file coverage records/u,
+      JSON.stringify(bad),
+    );
+  }
 });

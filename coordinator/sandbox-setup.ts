@@ -1,4 +1,5 @@
 import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
+import { isOptionalString, isRecord } from "./json-record.ts";
 import { errorMessageText } from "./error-output.ts";
 import { shellQuote } from "./shell-quote.ts";
 
@@ -12,13 +13,23 @@ export interface SetupFailure {
   timeoutMs?: number;
   output: string;
   hint?: string;
+  /** The commit the failure is attributed to, set by the browser review runner. */
+  commit?: string;
 }
 
-// The failed setup command an error carries (see `setupError`), when it carries one.
+const isSetupFailure = (value: unknown): value is SetupFailure =>
+  isRecord(value) &&
+  typeof value.command === "string" &&
+  typeof value.output === "string" &&
+  (value.exitCode === null || typeof value.exitCode === "number") &&
+  isOptionalString(value.hint) &&
+  isOptionalString(value.commit);
+
+// The failed setup command an error carries (see `setupError`), when it carries one. A `setupFailure` that does not
+// have a command, an exit code and output is not a setup failure: the error is then treated as carrying none.
 export function setupFailureOf(error: unknown): SetupFailure | undefined {
-  return typeof error === "object" && error !== null
-    ? (error as { setupFailure?: SetupFailure }).setupFailure
-    : undefined;
+  if (!isRecord(error)) return undefined;
+  return isSetupFailure(error.setupFailure) ? error.setupFailure : undefined;
 }
 
 // What a host that could not prepare the setup's inputs (the fetch, a grant, credentials) throws: the error itself,

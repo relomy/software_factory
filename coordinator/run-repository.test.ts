@@ -19,7 +19,10 @@ import { exploreFixture } from "./explore-fixtures.ts";
 import type { ExploreFixture, SavedExploreRun } from "./explore-fixtures.ts";
 import { report } from "./fixtures/explore.ts";
 import { SandcastlePhaseRunner } from "./sandcastle-runner.ts";
-import { reopenRunRepository } from "./run-repository.ts";
+import {
+  reopenRunRepository,
+  requireTaskWorkspacePath,
+} from "./run-repository.ts";
 import { sandboxExecAvailable } from "./test-capabilities.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { fields, text } from "./shape-parsers.ts";
@@ -336,5 +339,16 @@ test("unreproducible hooks retain initialized storage and actionable intent befo
   );
   await stat(
     join(storageOf(state).repositoryPath, ".git", "factory-owner.json"),
+  );
+});
+
+test("a task worktree with no path cannot be recorded as the task workspace", () => {
+  assert.equal(
+    requireTaskWorkspacePath("/run/repository/workspace"),
+    "/run/repository/workspace",
+  );
+  assert.throws(
+    () => requireTaskWorkspacePath(undefined),
+    /the task worktree has no path/,
   );
 });

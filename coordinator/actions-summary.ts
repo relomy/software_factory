@@ -24,7 +24,7 @@ interface SyncFacts {
 }
 
 /** What `writePublicationSummary` reads of a saved state. */
-interface PublicationSummaryState {
+export interface PublicationSummaryState {
   publicationNeedsAttention?: unknown;
   status?: string;
   cleanupError?: unknown;

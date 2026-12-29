@@ -2,11 +2,7 @@
   "coordinator/abandon.ts": {
     "eslint(complexity)": 1,
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 4,
-    "typescript(no-unsafe-assignment)": 16,
-    "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 34
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/actions-summary.test.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -320,12 +316,9 @@
     "typescript(no-non-null-assertion)": 1
   },
   "coordinator/execution-inputs.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/execution-run.ts": {
-    "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-member-access)": 1
   },
   "coordinator/explore-activity-acceptance.test.ts": {
@@ -507,7 +500,6 @@
   },
   "coordinator/factory-config.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-unsafe-assignment)": 1,
     "typescript(no-unsafe-return)": 1
   },
   "coordinator/factory-fault.test.ts": {
@@ -642,8 +634,7 @@
   },
   "coordinator/lease.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 2
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/leftover-processes.test.ts": {
     "typescript(no-non-null-assertion)": 1
@@ -711,10 +702,7 @@
   "coordinator/phase-execution.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
-    "quality(no-object-parameters)": 1,
-    "typescript(no-unsafe-assignment)": 13,
-    "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 13
+    "quality(no-object-parameters)": 1
   },
   "coordinator/phase-execution/fix-checking.ts": {
     "typescript(no-non-null-assertion)": 1
@@ -940,9 +928,7 @@
     "typescript(consistent-type-assertions)": 1
   },
   "coordinator/resolved-model-observation.ts": {
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 1,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/result-schema-architecture-review.test.ts": {
     "typescript(no-non-null-assertion)": 1
@@ -1099,10 +1085,7 @@
   "coordinator/run-admission.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 11,
-    "typescript(no-unsafe-member-access)": 8
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/run-cleanup-prune.test.ts": {
     "typescript(no-non-null-assertion)": 1
@@ -1131,23 +1114,15 @@
   "coordinator/run-execution.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 5,
-    "typescript(no-unsafe-call)": 1,
-    "typescript(no-unsafe-member-access)": 7
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/run-flow-types.ts": {
     "quality(no-object-parameters)": 2
   },
   "coordinator/run-flow.ts": {
     "eslint(complexity)": 1,
-    "eslint(max-lines-per-function)": 1,
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-argument)": 2,
-    "typescript(no-unsafe-assignment)": 3,
-    "typescript(no-unsafe-member-access)": 6
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/run-outcome-read.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -1157,9 +1132,7 @@
   },
   "coordinator/run-persistence.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-unsafe-argument)": 3,
-    "typescript(no-unsafe-assignment)": 4,
-    "typescript(no-unsafe-member-access)": 3
+    "typescript(no-unsafe-argument)": 3
   },
   "coordinator/run-record-report.test.ts": {
     "typescript(no-non-null-assertion)": 1
@@ -1392,7 +1365,6 @@
   "coordinator/status-inspection.ts": {
     "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
-    "typescript(consistent-type-assertions)": 1,
     "typescript(no-unsafe-argument)": 1
   },
   "coordinator/status-ownership.test.ts": {
@@ -1405,10 +1377,7 @@
   "coordinator/status.ts": {
     "eslint(complexity)": 1,
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 5,
-    "typescript(no-unsafe-member-access)": 1,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "coordinator/stop-code.ts": {
     "typescript(consistent-type-assertions)": 1
@@ -1621,10 +1590,6 @@
   "scripts/gh-pr-command.ts": {
     "typescript(consistent-type-assertions)": 1
   },
-  "scripts/independent-acceptance.ts": {
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-member-access)": 1
-  },
   "scripts/langfuse-live-smoke.ts": {
     "typescript(no-non-null-assertion)": 1
   },
@@ -1642,9 +1607,7 @@
   },
   "scripts/mutation-node-runner.ts": {
     "typescript(consistent-type-assertions)": 1,
-    "typescript(no-non-null-assertion)": 1,
-    "typescript(no-unsafe-assignment)": 2,
-    "typescript(no-unsafe-return)": 1
+    "typescript(no-non-null-assertion)": 1
   },
   "scripts/mutation-report-scoring.test.ts": {
     "typescript(consistent-type-assertions)": 1,

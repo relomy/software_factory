@@ -212,12 +212,13 @@ test(
           commit("feat: add probe file"),
           'test -z "$(git status --porcelain)"',
         ]);
-        const recorded: string[] = [];
+        const recorded: Array<string | undefined> = [];
         const result = await runner.run(
           "checks",
           phaseContext(head, {
             runRepository,
-            recordTaskWorkspace: (path: string) => recorded.push(path),
+            recordTaskWorkspace: (path: string | undefined) =>
+              recorded.push(path),
             checkAttempt: 1,
           }),
         );
@@ -267,11 +268,12 @@ test(
         sourceConfigBefore,
       }) => {
         const runner = makeRunner(["true"]);
-        const workspaces: string[] = [];
+        const workspaces: Array<string | undefined> = [];
         const recordedHooks: unknown[] = [];
         runner.adoptRunRepository({
           runRepository,
-          recordTaskWorkspace: (path: string) => workspaces.push(path),
+          recordTaskWorkspace: (path: string | undefined) =>
+            workspaces.push(path),
         });
         await runner.open(undefined, head, {
           recordSandboxHooks: async (outcome) => recordedHooks.push(outcome),
@@ -347,7 +349,7 @@ test(
   { skip: skipReason() },
   async () => {
     await withNativeRun(async ({ head, runRepository, makeRunner }) => {
-      const workspaces: string[] = [];
+      const workspaces: Array<string | undefined> = [];
       const first = makeRunner([
         "echo recovered > work.txt && git add work.txt",
         commit("feat: recovered work"),
@@ -356,7 +358,8 @@ test(
         "checks",
         phaseContext(head, {
           runRepository,
-          recordTaskWorkspace: (path: string) => workspaces.push(path),
+          recordTaskWorkspace: (path: string | undefined) =>
+            workspaces.push(path),
           checkAttempt: 1,
         }),
       );
@@ -383,7 +386,8 @@ test(
       const second = makeRunner(["true"], []);
       second.adoptRunRepository({
         runRepository: saved,
-        recordTaskWorkspace: (path: string) => workspaces.push(path),
+        recordTaskWorkspace: (path: string | undefined) =>
+          workspaces.push(path),
       });
       await second.open(undefined, taskHead);
       assert.equal(await second.readHead(), taskHead);
