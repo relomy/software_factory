@@ -1,5 +1,5 @@
-// Activity record state: what a saved record says about whether its execution has ended or been resolved, and the
-// canonical-directory admission refusal built on it (ADR 0007).
+// Activity record state: what a saved record says about whether its issue needs attention and which pull request it
+// published, and the canonical-directory admission refusal built on the end rules in `saved-record-end.ts` (ADR 0007).
 import { readFile, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { TERMINAL_STATUSES, recordKind } from "../execution-run.ts";
