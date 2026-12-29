@@ -58,6 +58,10 @@ function retryRefusalFacts(
   return { code, taskId, runId, ...source };
 }
 
+// The saved record of a task, or undefined when none exists or it cannot be read (not JSON, or of the wrong shape): a run that failed reports its own error, not the unreadable record's.
+const readSavedStateOrNone = (stateDirectory: string, taskId: string) =>
+  readSavedState(stateDirectory, taskId).catch(() => undefined);
+
 // The unpublished report the engine kept in state (`report.ts`); a report in any other state prints nothing.
 function printUnpublishedReport(report: unknown) {
   if (
@@ -349,7 +353,7 @@ export async function executeAdmittedRun(
     // accepted the record. A saved record that does not name this run id belongs to another execution (for example one
     // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
     // a record for this execution (a lease conflict, a refusal) only the error is printed.
-    const saved = await readSavedState(stateDirectory, task.id);
+    const saved = await readSavedStateOrNone(stateDirectory, task.id);
     state = endedByThisRun(saved, lifecycle.runId);
     if (!state) {
       lifecycle.record("cli-error", {
