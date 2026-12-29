@@ -139,7 +139,7 @@ describe("the factory's Claude agent", () => {
     assert.match(probe, /set -- \$F; \[ "\$#" = 2 \] \|\| \{/u);
   });
 
-  test("captures sessions, turns auto-memory off and carries the task temp directory and token only as provider env", () => {
+  test("captures sessions, turns auto-memory and tool search off, and carries the task temp directory and token only as provider env", () => {
     assert.equal(run.agent.captureSessions, true);
     // The preflight probe ran in one `agent-` directory beneath the runtime mount's `tmp`: the task temp directory.
     assert.equal(run.probed.length, 1);
@@ -156,6 +156,7 @@ describe("the factory's Claude agent", () => {
       CLAUDE_CODE_TMPDIR: temp,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      ENABLE_TOOL_SEARCH: "false",
       CLAUDE_CODE_OAUTH_TOKEN: TOKEN,
     });
   });
