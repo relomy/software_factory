@@ -53,12 +53,13 @@ test("every test file in the repository is in exactly one of the general suite a
   const tool = new Set(unitTestFiles("mutation-tool", repoRoot));
   const overlap = [...general].filter((file) => tool.has(file));
   assert.deepEqual(overlap, []);
-  const unplaced = trackedTestFiles().filter(
+  const tracked = trackedTestFiles();
+  const unplaced = tracked.filter(
     (file) => !general.has(file) && !tool.has(file),
   );
   assert.deepEqual(unplaced, []);
   assert.deepEqual(
-    [...general, ...tool].filter((file) => !trackedTestFiles().includes(file)),
+    [...general, ...tool].filter((file) => !tracked.includes(file)),
     [],
   );
 });

@@ -11,7 +11,6 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { LABEL } from "./activity-process-fixture.ts";
 import { listLeases } from "./lease.ts";
-import { SYNC_BUDGET_MS } from "./activity.ts";
 import { withFixture } from "./explore-activity-process-fixture.ts";
 
 // The pause points in the order one Explore reaches them. A single run is held at each in turn, with the full set of
@@ -103,20 +102,43 @@ test(
     ),
 );
 
+// The budget of the case below, in place of production's 10 s: it still has to hold the real label work of a loaded
+// host, and the pause has to outlast it.
+const BUDGET_MS = 2_000;
+
 test(
   "an Explore held at final-save for longer than the label synchronization budget still removes its label after release",
   { timeout: 120_000 },
-  () =>
-    withFixture(async ({ explore, labels }) => {
-      const first = explore("a", 9, { barriers: ["final-save"] });
-      await first.reached("final-save");
-      // A pause that let the budget run would end the removal as unknown and leave the label (#764).
-      await delay(SYNC_BUDGET_MS + 1_000);
-      await first.release("final-save");
-      const finished = await first.done;
-      assert.equal(finished.code, 0, finished.stderr);
-      assert.deepEqual(await labels(), ["bug"]);
-    }),
+  async () => {
+    await Promise.all([
+      withFixture(async ({ explore, labels }) => {
+        const first = explore("a", 9, {
+          barriers: ["final-save"],
+          budgetMs: BUDGET_MS,
+        });
+        await first.reached("final-save");
+        assert.equal((await labels()).includes(LABEL), true);
+        // A pause that let the budget run would end the removal as unknown and leave the label (#764).
+        await delay(BUDGET_MS + 500);
+        await first.release("final-save");
+        const finished = await first.done;
+        assert.equal(finished.code, 0, finished.stderr);
+        assert.deepEqual(await labels(), ["bug"]);
+      }),
+      // The child runs on the short budget, so the pause above does outlast it.
+      withFixture(async ({ explore }) => {
+        const stalled = await explore("s", 9, {
+          budgetMs: BUDGET_MS,
+          stallLabelAdd: true,
+        }).done;
+        assert.equal(stalled.code, 0, stalled.stderr);
+        assert.match(
+          stalled.stderr,
+          new RegExp(`synchronization exceeded ${BUDGET_MS} ms`, "u"),
+        );
+      }),
+    ]);
+  },
 );
 
 test(

@@ -36,6 +36,8 @@ const tracker = {
   },
   async addIssueLabel({ label }: { label: string }) {
     log("add");
+    // Never settles and blocks nothing, so only the synchronization budget ends the add.
+    if (process.env.ACTIVITY_STALL_ADD) await new Promise<never>(() => {});
     const labels = readJson(labelsPath);
     if (!labels.includes(label)) labels.push(label);
     writeFileSync(labelsPath, JSON.stringify(labels));
@@ -105,6 +107,7 @@ async function saveRecord(path: string, contents: string) {
   await barrier("final-save");
 }
 
+const budget = process.env.ACTIVITY_BUDGET_MS;
 const [mode, ...args] = process.argv.slice(2);
 // `main` hands an attended `explore` straight to `runExploreCommand` but has no `saveRecord` seam, so the
 // investigation calls it directly.
@@ -113,7 +116,11 @@ const command =
     ? runAbandonCommand(args)
     : mode === "publish"
       ? main(["explore", "publish", ...args], deps)
-      : runExploreCommand(args, { ...deps, saveRecord });
+      : runExploreCommand(args, {
+          ...deps,
+          saveRecord,
+          ...(budget ? { activityBudgetMs: Number(budget) } : {}),
+        });
 command.then(
   (code) => {
     process.exitCode = code;

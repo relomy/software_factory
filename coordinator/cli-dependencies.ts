@@ -12,6 +12,7 @@ import type {
 import type { RunTiming } from "./run-timing.ts";
 import type { observeStatusProcess } from "./status-process.ts";
 import type { ActiveWriterSession } from "./writer-session.ts";
+import type { Wait } from "./retry-delays.ts";
 
 // A `gh` command runner, as `createGhRunner` builds it: it resolves with the command's stdout.
 export type Gh = (
@@ -50,6 +51,8 @@ export interface MainDependencies {
   coordinatorIdentity?: unknown;
   /** The GitHub App API transport. The host entry defaults to global `fetch`. */
   fetch?: typeof fetch;
+  /** The App session's pause before it retries a GitHub 5xx; a real timer when absent. */
+  wait?: Wait;
   /** The environment `main` reads `LABEL_EVENT_ID` (the label event the forwarder named) from, and `review --replay`
    * reads `FACTORY_APP_SLUG` from; defaults to the process environment. */
   env?: Record<string, string | undefined>;
