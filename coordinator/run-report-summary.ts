@@ -37,6 +37,8 @@ export function appendRunReportSummary(
     unpushedReviewCommit?: string;
     // Each repair of the pull request body's issue references, as a warning.
     prBodyRepairs?: string[];
+    // Absent in a run saved before the title check was recorded.
+    titleCheck?: "passed" | "not-checked";
   },
 ) {
   const summaries: string[] = [];
@@ -70,10 +72,14 @@ export function appendRunReportSummary(
       "",
       `Reviewer commit ${state.unpushedReviewCommit} was not pushed.`,
     );
-  if (state.prBodyRepairs?.length)
-    lines.push(
-      "",
-      "Warnings:",
-      ...state.prBodyRepairs.map((warning) => `- ${warning}`),
-    );
+  const warnings = [
+    ...(state.prBodyRepairs ?? []),
+    ...(state.titleCheck === "not-checked"
+      ? [
+          "The pull request title was not checked: no commit-msg hook was found in the target repository.",
+        ]
+      : []),
+  ];
+  if (warnings.length)
+    lines.push("", "Warnings:", ...warnings.map((warning) => `- ${warning}`));
 }

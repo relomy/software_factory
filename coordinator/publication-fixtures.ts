@@ -43,6 +43,7 @@ export interface RunView {
   startingCommit?: string;
   currentHead?: string;
   prTitle?: string;
+  titleCheck?: string;
   publication?: {
     branch?: string;
     commit?: string;

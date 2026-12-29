@@ -21,6 +21,7 @@ import {
   task,
 } from "./publication-fixtures.ts";
 import type { Call, RunView, TrackerRequest } from "./publication-fixtures.ts";
+import type { TitleVerdict } from "./invalid-pr-title.ts";
 import { prTextBody } from "./pull-request-text-fixtures.ts";
 import { fakeWriterSession } from "./writer-session-fake.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -332,7 +333,7 @@ async function runWithTitleCheck(
     | ((request: {
         title: string;
         startingCommit: string;
-      }) => Promise<string | undefined>)
+      }) => Promise<TitleVerdict>)
     | undefined,
 ) {
   const outcome: { state?: RunView; calls: Call[]; asked: string[] } = {
@@ -367,9 +368,10 @@ async function runWithTitleCheck(
 }
 
 test("a title the target's commit-msg hook rejects ends needs-human and opens no pull request", async () => {
-  const { state, calls, asked } = await runWithTitleCheck(
-    async () => "subject must be type(scope): summary",
-  );
+  const { state, calls, asked } = await runWithTitleCheck(async () => ({
+    outcome: "rejected",
+    output: "subject must be type(scope): summary",
+  }));
   assert.equal(state!.status, "needs-human");
   assert.equal(state!.reasonKind, "invalid-pr-title");
   assert.match(state!.reason!, /subject must be type\(scope\): summary/u);
@@ -381,11 +383,12 @@ test("a title the target's commit-msg hook rejects ends needs-human and opens no
 });
 
 test("a title the commit-msg hook accepts opens the draft pull request", async () => {
-  const { state, calls, asked } = await runWithTitleCheck(
-    async () => undefined,
-  );
+  const { state, calls, asked } = await runWithTitleCheck(async () => ({
+    outcome: "passed",
+  }));
   assert.equal(asked.length, 1);
   assert.notEqual(state!.status, "needs-human");
+  assert.equal(state?.titleCheck, "passed");
   assert.equal(
     calls.some(([kind]) => kind === "create"),
     true,
@@ -395,6 +398,18 @@ test("a title the commit-msg hook accepts opens the draft pull request", async (
 test("a target with no title check opens the draft pull request as before", async () => {
   const { state, calls } = await runWithTitleCheck(undefined);
   assert.notEqual(state!.status, "needs-human");
+  assert.equal(
+    calls.some(([kind]) => kind === "create"),
+    true,
+  );
+});
+
+test("a title with no commit-msg hook found still opens the pull request and is recorded as not checked", async () => {
+  const { state, calls } = await runWithTitleCheck(async () => ({
+    outcome: "not-checked",
+  }));
+  assert.notEqual(state?.status, "needs-human");
+  assert.equal(state?.titleCheck, "not-checked");
   assert.equal(
     calls.some(([kind]) => kind === "create"),
     true,

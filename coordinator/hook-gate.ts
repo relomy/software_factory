@@ -9,13 +9,18 @@
 // hook config inside the tree (`.githooks/`, `.husky/`, `.pre-commit-config.yaml`, ...) are checked out at
 // `base`. A model commit that edits any of those paths is reported in `hookChanges`; the edit does not
 // loosen the gate.
-import { execFileSync, spawnSync } from "node:child_process";
+import {
+  execFileSync,
+  spawnSync,
+  type SpawnSyncReturns,
+} from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { errorExcerpt } from "./error-output.ts";
 import { gitChildEnv } from "./git-env.ts";
+import type { TitleVerdict } from "./invalid-pr-title.ts";
 
 // Tracked hook config a hook can read from the working tree. The in-tree `core.hooksPath` directory is added per run.
 const HOOK_CONFIG_PATHS = [
@@ -97,10 +102,10 @@ export async function checkCommitHooks({
   );
 }
 
-// Runs the target's `commit-msg` hook, as of `base`, against `message` written to a temporary file. Returns undefined
-// when the hook accepts it or the target has none, otherwise the hook's trimmed output, bounded by `errorExcerpt`. A hook
-// that rejects with no output still rejects: the result is the empty string, not undefined, so compare with
-// `=== undefined`. A hook that could not run (spawn error) or was killed by a signal is not a rejection of the title: it
+// Runs the target's `commit-msg` hook, as of `base`, against `message` written to a temporary file. The verdict is
+// `passed` when the hook accepts it, `not-checked` when the target has none, otherwise `rejected` with the hook's
+// trimmed output, bounded by `errorExcerpt` (empty when the hook says nothing). A hook
+// that could not run (spawn error) or was killed by a signal is not a rejection of the title: it
 // throws, so the run ends as an ordinary failure. The pull request title uses this before the draft is opened: the
 // squash merge makes the title the commit on the default branch.
 export async function checkCommitMessage({
@@ -111,12 +116,12 @@ export async function checkCommitMessage({
   repositoryPath: string;
   base: string;
   message: string;
-}) {
+}): Promise<TitleVerdict> {
   return withStartTree(
     { repositoryPath, base, checkout: "always" },
     async ({ scratch, startTree, hooksDirectory }) => {
       const hook = join(hooksDirectory, "commit-msg");
-      if (!isExecutable(hook)) return undefined;
+      if (!isExecutable(hook)) return { outcome: "not-checked" };
       const messageFile = join(scratch, "COMMIT_EDITMSG");
       await writeFile(messageFile, `${message}\n`);
       const run = spawnSync(hook, [messageFile], {
@@ -124,18 +129,24 @@ export async function checkCommitMessage({
         env: hookEnvironment(),
         encoding: "utf8",
       });
-      if (run.error)
-        throw new Error(
-          `The commit-msg hook could not run: ${run.error.message}`,
-        );
-      if (run.status === null)
-        throw new Error(
-          `The commit-msg hook was killed by ${run.signal ?? "a signal"}`,
-        );
-      if (run.status === 0) return undefined;
-      return errorExcerpt(`${run.stdout ?? ""}${run.stderr ?? ""}`.trim());
+      assertHookRan(run, "commit-msg");
+      if (run.status === 0) return { outcome: "passed" };
+      return {
+        outcome: "rejected",
+        output: errorExcerpt(`${run.stdout ?? ""}${run.stderr ?? ""}`.trim()),
+      };
     },
   );
+}
+
+// A hook that could not start or was killed by a signal says nothing about the commit or title: throw, naming the hook.
+function assertHookRan(run: SpawnSyncReturns<string>, name: string) {
+  if (run.error)
+    throw new Error(`The ${name} hook could not run: ${run.error.message}`);
+  if (run.status === null)
+    throw new Error(
+      `The ${name} hook was killed by ${run.signal ?? "a signal"}`,
+    );
 }
 
 // A scratch directory with the hooks directory resolved as of `base`. A hooks directory inside the working tree is
@@ -275,8 +286,9 @@ async function runHook({
       env: hookEnvironment(),
       encoding: "utf8",
     });
+    assertHookRan(run, name);
     if (run.status === 0) return undefined;
-    return `${run.stdout ?? ""}${run.stderr ?? ""}${run.error ? run.error.message : ""}`.trim();
+    return `${run.stdout ?? ""}${run.stderr ?? ""}`.trim();
   } finally {
     try {
       git(repositoryPath, "worktree", "remove", "--force", checkout);

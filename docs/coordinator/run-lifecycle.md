@@ -150,6 +150,7 @@ Policy:
 
 - Implementation commits follow the repository's commit conventions and bypass no hook (no `--no-verify`, no `core.hooksPath` override).
 - One verification covers the whole `startingCommit..current head` range (`rangeRejected` in `coordinator/check-correction.ts`, implemented by `checkCommitHooks` in `coordinator/hook-gate.ts`). There is no per-phase gate. `rangeRejected(checks)` returns the correction request the checks and a detected bypass make (`{ findings }`), or null when the range is clean.
+- A hook that runs and rejects a commit is a detected bypass. A `commit-msg` or `pre-commit` hook that cannot start (a missing interpreter) or is killed by a signal is not: it fails the run with an error naming the hook and the cause, and no bypass is reported. The pull request title check uses the same rule and has three outcomes, passed, rejected and not checked (no `commit-msg` hook found); [run-ends.md](run-ends.md) says how each is recorded and reported.
 - It runs on every head whose checks passed, before the head is pushed, reviewed or handed off. A head already verified clean is not re-run.
 - A repository with no executable hooks has nothing to bypass.
 
