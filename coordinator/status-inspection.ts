@@ -4,13 +4,16 @@ import { operatorAbandonment } from "./recovery-classification.ts";
 import type { RecoveryState } from "./recovery-classification.ts";
 import { REASON_PLACEHOLDER } from "./abandon.ts";
 import {
-  TERMINAL_STATUSES,
-  UPDATE_BRANCH_NEEDS_OWNER,
   executionRun,
   ambiguousExecutionRun,
   TASK_ID,
 } from "./execution-run.ts";
-import { recordResolved, updateBranchEnded } from "./activity.ts";
+import {
+  recordResolved,
+  recordTerminated,
+  updateBranchEnded,
+  updateBranchNeedsOwner,
+} from "./saved-record-end.ts";
 import { shellQuote } from "./shell-quote.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
@@ -69,11 +72,7 @@ export async function inspect({
   const isExplore = state.kind === "explore";
   // An `update-branch` record has no engine status: its outcome says whether it needs the owner.
   const { awaitsHuman } = updateBranchEnded(state)
-    ? {
-        awaitsHuman: UPDATE_BRANCH_NEEDS_OWNER.includes(
-          state.updateBranch?.outcome as string,
-        ),
-      }
+    ? { awaitsHuman: updateBranchNeedsOwner(state) }
     : outcomeFacts(readRunOutcome(state));
   const ids = Array.isArray(state.diagnosticsRunIds)
     ? state.diagnosticsRunIds
@@ -170,9 +169,7 @@ export async function inspect({
     status: state.status,
     observe,
   });
-  const isTerminal = isExplore
-    ? state.terminationReason !== null && state.terminationReason !== undefined
-    : TERMINAL_STATUSES.has(state.status as string) || updateBranchEnded(state);
+  const isTerminal = recordTerminated(state);
   const reasons = [];
   if (awaitsHuman) reasons.push("Saved outcome requires human action");
   if (

@@ -2,11 +2,8 @@
 // association must look like. Pure functions, no files or GitHub.
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  isSourceAssociation,
-  recordEnded,
-  recordResolved,
-} from "./activity.ts";
+import { isSourceAssociation } from "./activity.ts";
+import { recordEnded, recordResolved } from "./saved-record-end.ts";
 import { recordKind, type ExecutionRecord } from "./execution-run.ts";
 
 const explore = (extra = {}) => ({

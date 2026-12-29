@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { exploreResolved } from "./activity.ts";
+import { exploreResolved } from "./saved-record-end.ts";
 import { abandonSaved } from "./activity-repair-fixtures.ts";
 import { LABEL } from "./explore-activity-fixtures.ts";
 import {
