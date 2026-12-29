@@ -11,10 +11,17 @@ import {
 
 const FILED_BY =
   "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`";
-const VARIANTS = [
-  { name: "ordinary Explore", body: "A plain request.", review: false },
-  { name: "architecture review", body: FILED_BY, review: true },
-];
+const ORDINARY = {
+  name: "ordinary Explore",
+  body: "A plain request.",
+  review: false,
+};
+const REVIEW_VARIANT = {
+  name: "architecture review",
+  body: FILED_BY,
+  review: true,
+};
+const VARIANTS = [ORDINARY, REVIEW_VARIANT];
 
 const schema = phaseResultSchema("exploration")!;
 const branchSchema = (
@@ -110,7 +117,7 @@ test("the ordinary prompt says candidates and areasExamined are null, the review
 });
 
 test("the review prompt sets the readability rules for a candidate's problemAndEvidence", async () => {
-  const review = await render(VARIANTS.at(1)?.body ?? "");
+  const review = await render(REVIEW_VARIANT.body);
   assert.match(review, /two or three plain sentences/u);
   assert.match(
     review,

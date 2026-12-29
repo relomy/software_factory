@@ -194,6 +194,7 @@ test("a table, a fenced code block and a Mermaid flowchart reach the filed issue
     candidates: [{ ...CANDIDATE, problemAndEvidence }],
   });
   assert.equal(await main(f.args, f.dependencies), 0);
-  const body = f.filed[0]?.body ?? "";
-  assert.ok(body.includes(problemAndEvidence), body);
+  assert.equal(f.filed.length, 1);
+  for (const { body } of f.filed)
+    assert.ok(body.includes(problemAndEvidence), body);
 });
