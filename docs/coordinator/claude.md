@@ -97,7 +97,9 @@ file carry thinking summaries (a very short thought can still have an empty one)
 without it Claude Code saves thinking blocks with only a signature.
 Every Claude phase starts with `--disable-slash-commands`, which drops Claude Code's built-in skills (`code-review`,
 `security-review`, `simplify`, ...), with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, which drops the auto-memory
-instructions, and with `--tools Bash,Read,Edit,Write`, the only built-in tools it gets; a phase with a result schema
+instructions, with `ENABLE_TOOL_SEARCH=false` (a trial for [#1459](https://github.com/relomy/software_factory/issues/1459):
+it turns off on-demand tool loading, which a local fake-API test showed in the request; whether it stops calls to tools
+that do not exist is not yet known), and with `--tools Bash,Read,Edit,Write`, the only built-in tools it gets; a phase with a result schema
 also gets `StructuredOutput`. So no phase starts a subagent, searches or fetches the web with a built-in tool, or loads
 tools on demand, and a tool a newer CLI adds does not reach a phase.
 `coordinator/sandcastle-runner-claude-tools.test.ts` fails if a prompt under `coordinator/prompts/` names another tool

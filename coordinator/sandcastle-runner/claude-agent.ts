@@ -78,6 +78,7 @@ export function factoryClaudeAgent(
       CLAUDE_CODE_TMPDIR: agentTempDirectory,
       CLAUDE_CODE_ENABLE_SUBPROCESS_ENV_SCRUB: "0",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      ENABLE_TOOL_SEARCH: "false",
       CLAUDE_CODE_OAUTH_TOKEN: token,
     },
   });
