@@ -181,3 +181,20 @@ test("a deadline review publishes its partial draft and files nothing from it", 
   assert.match(f.published[0]!, /\*\*Outcome:\*\* ⏱ Timed out/u);
   assert.deepEqual(f.writes, ["comment"]);
 });
+
+test("a table, a fenced code block and a Mermaid flowchart reach the filed issue unchanged", async (t) => {
+  const table =
+    "| Caller | Today | After |\n| --- | --- | --- |\n| `a.ts:1` | own default | `load()` |";
+  const code = "```ts\nconst x = load(); // after\n```";
+  const mermaid =
+    "```mermaid\nflowchart LR\n  subgraph Before\n    A[a.ts] --> C[config.ts]\n    B[b.ts] --> C\n  end\n  subgraph After\n    A2[a.ts] --> L[load]\n  end\n```";
+  const problemAndEvidence = `Callers repeat defaults.\n\n${table}\n\n${code}\n\n${mermaid}`;
+  const f = await requestFixture(t, REVIEW_FOOTER, {
+    ...REVIEW,
+    candidates: [{ ...CANDIDATE, problemAndEvidence }],
+  });
+  assert.equal(await main(f.args, f.dependencies), 0);
+  assert.equal(f.filed.length, 1);
+  for (const { body } of f.filed)
+    assert.ok(body.includes(problemAndEvidence), body);
+});
