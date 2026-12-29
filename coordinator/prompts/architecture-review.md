@@ -105,7 +105,9 @@ Only Strong ideas are candidates. Report **at most two** of them, and do not pro
 Each strong candidate is a **grilling brief**: material for a design discussion, not a specification, and with no verdict about whether it can be implemented as is. It is one object in `candidates` with exactly these members, and no others:
 
 - `title`: names the actual proposal, on one line.
-- `problemAndEvidence`: under these labels, in order: **Files** (paths, with line numbers where they matter); **Problem and evidence** (the friction, and the files, symbols and commits that show it); **Why it is strong** (the three criteria one by one: evidence of cost, deletion test, named payoff); **Dependency category**; **Decision records** (any it touches or conflicts with).
+- `problemAndEvidence`: an opening and any visual (see the readability rules below), then these labels, in order: **Files** (paths, with line numbers where they matter); **Problem and evidence** (the friction, and the files, symbols and commits that show it); **Why it is strong** (the three criteria one by one: evidence of cost, deletion test, named payoff); **Dependency category**; **Decision records** (any it touches or conflicts with).
+- `options`: two or three genuinely different ways to deepen, each an object with `option` and `tradeOffs`. Do not write full interface designs.
+- `openQuestions`: what a human must decide or what you could not settle; say so if there is none.
 
 Readability rules for `problemAndEvidence`, so a human can judge the proposal quickly. They shape how you write it; the labelled evidence above stays required.
 
@@ -115,8 +117,6 @@ Readability rules for `problemAndEvidence`, so a human can judge the proposal qu
 - Keep paragraphs to three sentences.
 - Support every claim about current code with `path:line`.
 - Do not use `<details>` or `<summary>`: the host neutralises them.
-- `options`: two or three genuinely different ways to deepen, each an object with `option` and `tradeOffs`. Do not write full interface designs.
-- `openQuestions`: what a human must decide or what you could not settle; say so if there is none.
 
 Every member is non-empty and within its limit in characters: title (200), problemAndEvidence (8,000), option (2,000), tradeOffs (2,000), openQuestions (4,000). A result outside these limits is rejected.
 

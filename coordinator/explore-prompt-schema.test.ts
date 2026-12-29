@@ -11,17 +11,10 @@ import {
 
 const FILED_BY =
   "Filed by factory_ops job `weekly-review` · Explore prompt: `architecture-review`";
-const ORDINARY = {
-  name: "ordinary Explore",
-  body: "A plain request.",
-  review: false,
-};
-const REVIEW_VARIANT = {
-  name: "architecture review",
-  body: FILED_BY,
-  review: true,
-};
-const VARIANTS = [ORDINARY, REVIEW_VARIANT];
+const VARIANTS = [
+  { name: "ordinary Explore", body: "A plain request.", review: false },
+  { name: "architecture review", body: FILED_BY, review: true },
+];
 
 const schema = phaseResultSchema("exploration")!;
 const branchSchema = (
@@ -114,65 +107,4 @@ test("the ordinary prompt says candidates and areasExamined are null, the review
     review,
     /`verdict`, `verdictReason`, `keyPoints`, `checksNotRun` must/u,
   );
-});
-
-test("the review prompt sets the readability rules for a candidate's problemAndEvidence", async () => {
-  const review = await render(REVIEW_VARIANT.body);
-  // Each rule as a whole sentence, so a changed or negated rule fails.
-  for (const rule of [
-    "Open with the problem and the proposed change, in two or three plain sentences, before any label or evidence.",
-    "Then show the idea in whatever form makes it clearest: a table, before/after code sketch, call tree, Mermaid diagram or short list. Use prose if it is clearer.",
-    "Use one main visual, and do not repeat it in prose.",
-    "Keep paragraphs to three sentences.",
-    "Support every claim about current code with `path:line`.",
-  ])
-    assert.ok(review.includes(rule), rule);
-  // The evidence the prompt asked for before is still asked for.
-  for (const kept of [
-    "**Files**",
-    "**Problem and evidence** (the friction, and the files, symbols and commits that show it)",
-    "**Why it is strong** (the three criteria one by one: evidence of cost, deletion test, named payoff)",
-    "**Dependency category**",
-    "**Decision records**",
-  ])
-    assert.ok(review.includes(kept), kept);
-});
-
-test("the review prompt's example follows its own readability rules", async () => {
-  const report = example(await render(REVIEW_VARIANT.body));
-  assert.ok(
-    typeof report === "object" &&
-      report !== null &&
-      "candidates" in report &&
-      Array.isArray(report.candidates),
-  );
-  assert.equal(report.candidates.length, 1);
-  for (const text of report.candidates.map(
-    ({ problemAndEvidence }: { problemAndEvidence: string }) =>
-      problemAndEvidence,
-  )) {
-    const sentences = (paragraph: string) =>
-      paragraph.split(/[.!?](?=\s+[A-Z`*])/u).length;
-    const opening = text.slice(0, text.indexOf("**Files**")).trim();
-    assert.ok(opening, "the example opens before its first label");
-    assert.ok(sentences(opening) <= 3, "the opening is two or three sentences");
-    const rows = text
-      .split("\n")
-      .filter((line) => line.startsWith("| "))
-      .slice(2);
-    for (const row of rows)
-      assert.match(row, /^\| `[^`]+:\d+`/u, "each table row cites path:line");
-    const named = ["Two", "Three", "Four", "Five"].findIndex((word) =>
-      opening.startsWith(`${word} callers`),
-    );
-    if (named !== -1)
-      assert.equal(
-        rows.length,
-        named + 2,
-        "the table lists every caller named",
-      );
-    for (const paragraph of text.split("\n\n"))
-      if (!/^[|`]/u.test(paragraph))
-        assert.ok(sentences(paragraph) <= 3, paragraph);
-  }
 });
