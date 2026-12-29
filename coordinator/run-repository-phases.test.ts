@@ -25,7 +25,7 @@ test("checks, baselines and guards root in the run repository and grant the orig
     const worktrees: WorktreeOptions[] = [];
     const providers: ProviderOptions[] = [];
     const closes: string[] = [];
-    const recorded: string[] = [];
+    const recorded: Array<string | undefined> = [];
     const runner = sourceRunner(fixture, {
       worktrees,
       providers,
@@ -34,7 +34,7 @@ test("checks, baselines and guards root in the run repository and grant the orig
     });
     const context = {
       runRepository: metadata,
-      recordTaskWorkspace: (path: string) => recorded.push(path),
+      recordTaskWorkspace: (path: string | undefined) => recorded.push(path),
       currentHead: fixture.head,
       head: fixture.head,
       checkAttempt: 1,
@@ -88,7 +88,7 @@ test("a setup or open failure keeps the run repository and its worktree, never r
     const sourceRefs = git(fixture.source, "for-each-ref");
     const worktrees: WorktreeOptions[] = [];
     const closes: string[] = [];
-    const recorded: string[] = [];
+    const recorded: Array<string | undefined> = [];
     const runner = sourceRunner(fixture, {
       worktrees,
       providers: [],
@@ -106,7 +106,7 @@ test("a setup or open failure keeps the run repository and its worktree, never r
     await assert.rejects(
       runner.run("checks", {
         runRepository: metadata,
-        recordTaskWorkspace: (path: string) => recorded.push(path),
+        recordTaskWorkspace: (path: string | undefined) => recorded.push(path),
         currentHead: fixture.head,
         checkAttempt: 1,
       }),

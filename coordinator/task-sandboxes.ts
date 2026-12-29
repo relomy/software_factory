@@ -29,6 +29,11 @@ export interface TaskWorktree<S extends OpenSandbox> {
   close(): Promise<unknown>;
 }
 
+const prepareWorktreeAt = (
+  path?: string,
+  prepare?: (path: string) => unknown,
+) => (path === undefined ? undefined : prepare?.(path));
+
 // Checkout, setup and server start of the review's diff base share this much time.
 export const BASE_CAP_MS = 120_000;
 const LATE_BASE_WAIT_MS = 5000;
@@ -124,7 +129,7 @@ export async function openTaskSandboxes<
   // Where a failure to clean up the review's base goes. It only records: the base is best effort, and what it leaves
   // behind never fails the run, its close or its lease.
   recordBaseCleanup?: (note: string) => unknown;
-  recordTaskWorkspace?: (worktreePath: string) => unknown;
+  recordTaskWorkspace?: (worktreePath: string | undefined) => unknown;
   // Stops, from the host, the processes that carry a tag (the review's base setup and server).
   stopTagged?: (tag: string) => Promise<void>;
   baseCapMs?: number;
@@ -147,8 +152,8 @@ export async function openTaskSandboxes<
   // Host-side work on the new task worktree, before any sandbox opens or setup runs in it (for example the hooks
   // the sandbox's commits need). Not run for a baseline worktree, which no model commits in.
   try {
-    await recordTaskWorkspace?.(worktree.worktreePath!);
-    await prepareWorktree?.(worktree.worktreePath!);
+    await recordTaskWorkspace?.(worktree.worktreePath);
+    await prepareWorktreeAt(worktree.worktreePath, prepareWorktree);
   } catch (error) {
     if (!preserveWorktree) await worktree.close();
     throw error;

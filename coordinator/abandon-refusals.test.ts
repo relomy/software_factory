@@ -98,6 +98,21 @@ test("refuses a changed record, an unknown or mismatched identity, and a second 
         ({ status: _status, ...state }) => state,
         /neither an engine nor an Explore/u,
       ],
+      [
+        "events that are not a list",
+        (state) => ({ ...state, events: {} }),
+        /wrong type/u,
+      ],
+      [
+        "a history that is not a list",
+        (state) => ({ ...state, history: "text" }),
+        /wrong type/u,
+      ],
+      [
+        "a publication that is not an object",
+        (state) => ({ ...state, publication: "text" }),
+        /wrong type/u,
+      ],
     ] satisfies [string, (state: Fields) => Fields, RegExp][]) {
       const edited = JSON.stringify(edit(savedRecord(before)));
       // oxlint-disable-next-line eslint/no-await-in-loop -- Run fixture operations and subtests serially so shared state and cleanup cannot race.

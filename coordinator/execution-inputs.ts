@@ -4,7 +4,10 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReportTarget } from "./report.ts";
-import type { WriteRunRecord } from "./actions-summary.ts";
+import type {
+  PublicationSummaryState,
+  WriteRunRecord,
+} from "./actions-summary.ts";
 import type { CliOptions, ModelSelection, RunOptions } from "./cli-options.ts";
 import type { SavedDiffBaseInputs } from "./diff-base.ts";
 import { gitFileReader, loadFactoryConfig } from "./factory-config.ts";
@@ -15,6 +18,9 @@ import type { ActivityTarget } from "./activity.ts";
 import type { SeedOptions } from "./run-start.ts";
 import type { RunTiming } from "./run-timing.ts";
 import type { PhaseRunner, RunTaskOptions } from "./run-task-types.ts";
+import type { EndedRecord } from "./cli-output.ts";
+import type { RetryCandidate } from "./retry.ts";
+import type { RetryOf } from "./retry-text.ts";
 import { parseExecutionConfig } from "./execution-config-validation.ts";
 import { gitChildEnv } from "./git-env.ts";
 import { hostGit } from "./host-git.ts";
@@ -27,6 +33,12 @@ import {
 } from "./model-selection.ts";
 import { chooseRequestModel } from "./request-model.ts";
 import { isMissing } from "./missing-file.ts";
+import {
+  isOptional,
+  isOptionalArray,
+  isOptionalObject,
+  isRecord,
+} from "./json-record.ts";
 
 export interface ExecutionConfig {
   runner?: string;
@@ -129,15 +141,79 @@ export interface ExecutionDeps {
   timing: RunTiming;
 }
 
-export async function readSavedState(stateDirectory: string, taskId: string) {
+/** A saved record as the routing, recovery and ended-run readers use it. Every field is optional: a saved run can predate any of them. */
+export type SavedRecord = RetryCandidate &
+  PublicationSummaryState & {
+    taskId: string;
+    inputIdentity?: { title?: string; request?: string; head?: string };
+    executionConfig?: ExecutionConfig;
+    diagnosticsRunIds?: string[];
+    report?: unknown;
+    retryOf?: RetryOf;
+    currentPhase?: string;
+    implementationReport?: { blocker?: string | null } | null;
+    coordinatorIdentity?: { dirty?: boolean; commit?: string };
+    pullRequestReview?: unknown;
+  };
+
+/** A saved record that names its end status, which every record an engine run saved does. */
+export type EndedSavedRecord = SavedRecord & EndedRecord;
+
+export const hasEndStatus = (record: SavedRecord): record is EndedSavedRecord =>
+  typeof record.status === "string";
+
+/** The saved record this run's engine ended, or undefined when it names another execution or no end status. */
+export function endedByThisRun(
+  saved: SavedRecord | undefined,
+  runId: string,
+): EndedSavedRecord | undefined {
+  return saved?.diagnosticsRunIds?.includes(runId) && hasEndStatus(saved)
+    ? saved
+    : undefined;
+}
+
+/** Whether a parsed saved record has the container shape its readers rely on: an object whose scalar fields are the right type and whose nested fields are objects or arrays where present. A missing field passes (an older run lacks it); the fields inside a nested object are not checked, and `report` is not checked at all: an engine run saves an object, an Explore run its text. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; abandon.ts adds the operator event. */
+export function isSavedRecord(value: unknown): value is SavedRecord {
+  return (
+    isRecord(value) &&
+    typeof value.taskId === "string" &&
+    ["status", "failedPhase", "currentHead", "kind"].every((key) =>
+      isOptional(value[key], "string"),
+    ) &&
+    isOptional(value.runNumber, "number") &&
+    ["events", "history", "diagnosticsRunIds"].every((key) =>
+      isOptionalArray(value[key]),
+    ) &&
+    [
+      "inputIdentity",
+      "executionConfig",
+      "request",
+      "publication",
+      "retryOf",
+      "runRepository",
+      "coordinatorIdentity",
+    ].every((key) => isOptionalObject(value[key]))
+  );
+}
+
+/** The saved record of a task, or undefined when none exists. A record that is not valid JSON, or fails `isSavedRecord`, throws: callers treat that as an unreadable record and refuse the run. */
+export async function readSavedState(
+  stateDirectory: string,
+  taskId: string,
+): Promise<SavedRecord | undefined> {
+  let text;
   try {
-    return JSON.parse(
-      await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8"),
-    );
+    text = await readFile(resolve(stateDirectory, `${taskId}.json`), "utf8");
   } catch (error) {
     if (isMissing(error)) return undefined;
     throw error;
   }
+  const parsed: unknown = JSON.parse(text);
+  if (!isSavedRecord(parsed))
+    throw new Error(
+      `The saved record for task ${taskId} has an unexpected shape`,
+    );
+  return parsed;
 }
 
 // A clean recorded coordinator revision with this exact runner blob proves Codex-only

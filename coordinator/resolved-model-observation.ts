@@ -1,11 +1,24 @@
 // Resolved-model observation: reads the attributable native session to report which model actually ran.
 import { readFile } from "node:fs/promises";
+import { isRecord } from "./json-record.ts";
 
 // The fields of a native session record that can name the model.
 interface SessionRecord {
   type?: string;
-  message?: { model?: unknown };
-  payload?: { model?: unknown };
+  message?: { model?: unknown } | null;
+  payload?: { model?: unknown } | null;
+}
+
+// A session line that is not a JSON object makes the whole session unattributable.
+function parseSessionRecord(line: string): SessionRecord {
+  const parsed: unknown = JSON.parse(line);
+  if (!isRecord(parsed)) throw new Error("A session line is not an object");
+  const { type, message, payload } = parsed;
+  return {
+    type: typeof type === "string" ? type : undefined,
+    message: isRecord(message) ? message : undefined,
+    payload: isRecord(payload) ? payload : undefined,
+  };
 }
 
 // Only native turn-context records in the attributable session describe execution identity.
@@ -27,7 +40,7 @@ export async function observeResolvedModel(
     )
       .split("\n")
       .filter((line) => line.trim())
-      .map((line) => JSON.parse(line));
+      .map(parseSessionRecord);
     const models = records
       .filter((item) =>
         modelSelection.provider === "claude"

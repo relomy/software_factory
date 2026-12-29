@@ -19,6 +19,7 @@ import type {
 } from "@stryker-mutator/api/test-runner";
 import type { CoverageData, MutantCoverage } from "@stryker-mutator/api/core";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { isRecord } from "../coordinator/json-record.ts";
 import {
   isolatedRootParent,
   ROOT_PREFIX,
@@ -38,6 +39,25 @@ interface NativeSummary {
   duration_ms: number;
   counts: { tests: number; passed: number; failed: number; cancelled: number };
 }
+
+// A coverage record maps each mutant id to the number of times it was hit. Writer: mutation-node-preload.ts writes `{ file, coverage }` for each test file when its process exits.
+const isCoverageData = (value: unknown): value is CoverageData =>
+  isRecord(value) &&
+  Object.values(value).every((hits) => typeof hits === "number");
+
+// Writer: mutation-node-reporter.ts prints each `test:summary` event of Node's test runner as one JSON line (`file` when the
+// summary is of one file, `duration_ms`, `counts`).
+const isNativeSummary = (value: unknown): value is NativeSummary => {
+  if (!isRecord(value) || !isRecord(value.counts)) return false;
+  const { file, duration_ms: duration, counts } = value;
+  return (
+    (file === undefined || typeof file === "string") &&
+    typeof duration === "number" &&
+    ["tests", "passed", "failed", "cancelled"].every(
+      (key) => typeof counts[key] === "number",
+    )
+  );
+};
 
 interface NativeTest {
   id: string;
@@ -203,11 +223,16 @@ export class NativeNodeRunner {
         );
       });
       this.child = undefined;
-      const summaries: NativeSummary[] = stdout
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line));
+      const summaries: NativeSummary[] = [];
+      for (const line of stdout.trim().split("\n").filter(Boolean)) {
+        const summary: unknown = JSON.parse(line);
+        if (!isNativeSummary(summary))
+          return {
+            status: "error",
+            errorMessage: `Native test reporter wrote an unrecognized summary: ${line}`,
+          };
+        summaries.push(summary);
+      }
       const total = summaries.find((item) => !item.file);
       const byFile = summaries.filter((item) => item.file);
       if (
@@ -227,10 +252,15 @@ export class NativeNodeRunner {
       }
       const coverage: MutantCoverage = { static: {}, perTest: {} };
       for (const filename of readdirSync(storage)) {
-        const record: { file: string; coverage: CoverageData } = JSON.parse(
+        const record: unknown = JSON.parse(
           readFileSync(join(storage, filename), "utf8"),
         );
-        if (files.includes(record.file))
+        if (
+          isRecord(record) &&
+          typeof record.file === "string" &&
+          isCoverageData(record.coverage) &&
+          files.includes(record.file)
+        )
           coverage.perTest[record.file] = record.coverage;
       }
       const unrecorded = files.filter((file) => !coverage.perTest[file]);

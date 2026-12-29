@@ -4,7 +4,7 @@ import { isInvalidResultEnd } from "./invalid-result-ending.ts";
 import { persist, writePhaseEvidence } from "./run-persistence.ts";
 import { checksFailed, finish, humanStop } from "./run-outcome.ts";
 import { stoppedForHuman, type ChangeResult } from "./phase-result.ts";
-import { setupFinding } from "./sandbox-setup.ts";
+import { setupFailureOf, setupFinding } from "./sandbox-setup.ts";
 import { sourceGitChangesFrom } from "./source-git-guard.ts";
 import { publishDraftPullRequest } from "./publication.ts";
 import { publicationIntent } from "./recovery-classification.ts";
@@ -202,8 +202,7 @@ export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
         }
       }
     }
-    // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
-  } catch (caught: any) {
+  } catch (caught: unknown) {
     let error = caught;
     // The target's commit-msg hook rejected the title; nothing was opened, and a rerun can write another.
     if (error instanceof InvalidPrTitle)
@@ -221,24 +220,21 @@ export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
       }
     }
     // Setup failed before the model started, on the commit it names or else the starting commit. End like a failing check.
-    if (error?.setupFailure) {
-      const finding = setupFinding(error.setupFailure, { withOutput: false });
+    const setupFailure = setupFailureOf(error);
+    if (setupFailure) {
+      const finding = setupFinding(setupFailure, { withOutput: false });
       return await finish(
         statePath,
         state,
         "checks-failed",
         checksFailed(state, {
           failedStage: "setup",
-          ...(error.setupFailure.hint
-            ? { error: error.setupFailure.hint }
-            : {}),
+          ...(setupFailure.hint ? { error: setupFailure.hint } : {}),
           ...(resumePublication ? { publicationNeedsAttention: true } : {}),
           setupFailure: {
-            ...error.setupFailure,
+            ...setupFailure,
             commit:
-              error.setupFailure.commit ??
-              state.startingCommit ??
-              task.input.head,
+              setupFailure.commit ?? state.startingCommit ?? task.input.head,
           },
           findings: [finding],
         }),

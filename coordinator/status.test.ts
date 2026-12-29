@@ -1,14 +1,20 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
+import "./test-git-env.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { strandedRunningRun, withEnvironment } from "./abandon-fixture.ts";
 import { inspect } from "./status-inspection.ts";
+import { main } from "./cli.ts";
+import { exploreFixture } from "./explore-fixtures.ts";
 import { SAVED_AND_UNRECOGNIZED_STATUSES } from "./saved-status-fixture.ts";
 import {
   arrayAt,
   readJson,
+  readRecord,
   stringAt,
   valueAt,
 } from "../scripts/test-support/json-reader.ts";
@@ -147,6 +153,37 @@ test("completed Explore state retains its explicit run and saved outcome", async
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("an Explore run that is still investigating is inspected from the record it saved", async (t) => {
+  const f = await exploreFixture(t);
+  assert.ok(f.args[2] !== undefined);
+  const stateDirectory = join(f.args[2], "state");
+  let during: { status: number | null; stdout: string } | undefined;
+  // The investigation has no result yet: the record is the one the run itself saved on the way here.
+  f.dependencies.createPhaseRunner = async () => ({
+    async run() {
+      during = spawnSync(
+        process.execPath,
+        [
+          "coordinator/cli.ts",
+          "status",
+          "--state-dir",
+          stateDirectory,
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      throw new Error("end the run here");
+    },
+  });
+  await main(f.args, f.dependencies);
+  assert.ok(during !== undefined);
+  const output = readJson(during.stdout);
+  assert.deepEqual(valueAt(output, "errors"), []);
+  assert.equal(during.status, 0);
+  assert.equal(valueAt(output, "tasks", 0, "saved", "outcome"), null);
+  assert.equal(valueAt(output, "tasks", 0, "saved", "terminationReason"), null);
 });
 
 test("orders and limits terminal outcomes while retaining all JSON results", async () => {
@@ -402,3 +439,53 @@ test("an unreadable whole-directory lease marks every task incomplete", async ()
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("status lists a saved record whose fields have the wrong type as an error, not as a task", () =>
+  withEnvironment(async (environment) => {
+    const { path } = await strandedRunningRun(environment);
+    const record = readRecord(await readFile(path, "utf8"));
+    await rm(path);
+    const saved = {
+      "wrong-status": { ...record, taskId: "wrong-status", status: 3 },
+      "wrong-events": { ...record, taskId: "wrong-events", events: {} },
+      "wrong-history": { ...record, taskId: "wrong-history", history: "text" },
+      "wrong-repository": {
+        ...record,
+        taskId: "wrong-repository",
+        runRepository: "x",
+      },
+      "wrong-publication": {
+        ...record,
+        taskId: "wrong-publication",
+        publication: [],
+      },
+      "not-an-object": [],
+    };
+    for (const [name, contents] of Object.entries(saved))
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Write the fixtures one by one.
+      await writeFile(
+        join(environment.stateDirectory, `${name}.json`),
+        JSON.stringify(contents),
+      );
+    const result = spawnSync(
+      process.execPath,
+      [
+        "coordinator/cli.ts",
+        "status",
+        "--state-dir",
+        environment.stateDirectory,
+        "--json",
+      ],
+      { encoding: "utf8" },
+    );
+    const output = readJson(result.stdout);
+    assert.deepEqual(tasksOf(result.stdout), []);
+    assert.equal(valueAt(output, "complete"), false);
+    const errors = arrayAt(output, "errors");
+    assert.equal(errors.length, Object.keys(saved).length);
+    for (const error of errors)
+      assert.equal(
+        stringAt(error, "message"),
+        "Cannot read or parse existing evidence",
+      );
+  }));

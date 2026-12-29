@@ -1,6 +1,7 @@
 // Phase outcome: what the coordinator requires of a phase once the model's result was read, and the model work kept
 // when a phase fails after the model ran. The runner passes its head, working-tree and summary reads as lazy
 // accessors, called at use time so a patched runner method is still the one that runs.
+import { isOptionalArray, isOptionalString, isRecord } from "./json-record.ts";
 import { humanStopOf } from "./result-shape.ts";
 
 // The fields of the model's parsed result that this module reads.
@@ -35,6 +36,29 @@ interface PhaseReaders {
 interface ModelWorkCarrier {
   sourceGitChanges?: unknown;
   modelWork?: unknown;
+}
+
+/** What `attachModelWork` keeps of a failed phase: the commit the model left and its own account. */
+export interface ModelWork {
+  head?: string;
+  summary?: string;
+  choices?: unknown[];
+  blocker?: string;
+  details?: string;
+}
+
+const isModelWork = (value: unknown): value is ModelWork =>
+  isRecord(value) &&
+  isOptionalString(value.head) &&
+  isOptionalString(value.summary) &&
+  isOptionalString(value.blocker) &&
+  isOptionalString(value.details) &&
+  isOptionalArray(value.choices);
+
+/** The model work `attachModelWork` put on a thrown error. An error without it, or with a `modelWork` of the wrong shape, has none: the phase keeps nothing of the model's work. */
+export function modelWorkOf(error: unknown): ModelWork | undefined {
+  if (!isRecord(error)) return undefined;
+  return isModelWork(error.modelWork) ? error.modelWork : undefined;
 }
 
 // Whether `output` claims an implementation or correction is done, so the outcome requires a commit and a clean

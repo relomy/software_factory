@@ -18,20 +18,24 @@ import { shellQuote } from "./shell-quote.ts";
 import { assessOwnership } from "./status-ownership.ts";
 import { outcomeFacts, readRunOutcome } from "./run-outcome-read.ts";
 import { isMissing } from "./missing-file.ts";
+import { isOptionalString, isRecord } from "./json-record.ts";
 
 /** The fields of a saved record that `inspect` reads; every one is checked before it is used. */
-interface InspectedState extends Omit<RecoveryState, "history"> {
+export interface InspectedState extends Omit<
+  RecoveryState,
+  "history" | "report"
+> {
   taskId?: string;
   kind?: string;
   runId?: unknown;
   diagnosticsRunIds?: unknown;
-  startedAt?: string;
+  startedAt?: string | null;
   terminationReason?: string | null;
   candidateIssues?: unknown;
   candidateFilingError?: unknown;
   reviewIssueClosed?: unknown;
   reviewCloseError?: unknown;
-  investigationOutcome?: string;
+  investigationOutcome?: string | null;
   updateBranch?: { outcome?: unknown } | null;
   currentPhase?: string;
   inputIdentity?: unknown;
@@ -43,6 +47,36 @@ interface InspectedState extends Omit<RecoveryState, "history"> {
     result?: { result?: string };
     evidence?: { path?: unknown }[];
   }[];
+}
+
+/** Whether a parsed saved record is an object whose fields `inspect` reads are of the type it expects: the text fields strings, the lists arrays, the nested records objects. A missing field passes (an older record lacks it); a nested object's own fields are checked where `inspect` uses them. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; abandon.ts adds the operator event. */
+export function isInspectedState(value: unknown): value is InspectedState {
+  return (
+    isRecord(value) &&
+    [
+      "taskId",
+      "kind",
+      "status",
+      "failedPhase",
+      "currentHead",
+      "currentPhase",
+    ].every((key) => isOptionalString(value[key])) &&
+    (value.startedAt === undefined ||
+      value.startedAt === null ||
+      typeof value.startedAt === "string") &&
+    // An Explore run saves both as `null` until it has them.
+    ["terminationReason", "investigationOutcome"].every(
+      (key) => value[key] === null || isOptionalString(value[key]),
+    ) &&
+    (value.events === undefined || Array.isArray(value.events)) &&
+    (value.history === undefined || Array.isArray(value.history)) &&
+    ["runRepository", "publication"].every(
+      (key) => value[key] === undefined || isRecord(value[key]),
+    ) &&
+    (value.updateBranch === undefined ||
+      value.updateBranch === null ||
+      isRecord(value.updateBranch))
+  );
 }
 
 interface InspectionRequest {

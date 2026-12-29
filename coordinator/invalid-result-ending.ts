@@ -118,7 +118,9 @@ function joinBlocks(blocks: unknown[]) {
     .join("\n\n");
 }
 
-export function isInvalidResultEnd(error: unknown) {
+export function isInvalidResultEnd(
+  error: unknown,
+): error is InvalidResultError {
   return (
     error instanceof InvalidResultError &&
     INVALID_RESULT_PHASES.has(error.phase)

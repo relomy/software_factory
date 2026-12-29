@@ -1,4 +1,5 @@
 import { open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { isOptionalString, isRecord } from "./json-record.ts";
 import type { FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -16,8 +17,22 @@ interface LeaseRecord {
   taskId: string;
   pid: number;
   token: string;
-  acquiredAt: string;
+  acquiredAt?: string;
   cleanupError?: string;
+}
+
+// Writers: `acquireOnce` writes `{ taskId, pid, token, acquiredAt }` below, and `releaseLease` rewrites the file with `cleanupError`.
+const isLeaseRecord = (value: unknown): value is LeaseRecord =>
+  isRecord(value) &&
+  typeof value.taskId === "string" &&
+  typeof value.pid === "number" &&
+  typeof value.token === "string" &&
+  isOptionalString(value.cleanupError);
+
+// A lease file's record, or undefined when its JSON is not a lease record. Invalid JSON throws.
+function parseLeaseRecord(text: string): LeaseRecord | undefined {
+  const parsed: unknown = JSON.parse(text);
+  return isLeaseRecord(parsed) ? parsed : undefined;
 }
 
 const DIRECTORY_LEASE = "active-task.lock";
@@ -98,7 +113,8 @@ const UNREADABLE = "an unreadable lease";
 
 async function describeHolder(path: string) {
   try {
-    const current: LeaseRecord = JSON.parse(await readFile(path, "utf8"));
+    const current = parseLeaseRecord(await readFile(path, "utf8"));
+    if (!current) return unreadableHolder(false);
     return {
       text: `task ${current.taskId}, pid ${current.pid}${current.cleanupError ? `; ${current.cleanupError}` : ""}`,
       taskId: current.taskId,
@@ -107,13 +123,17 @@ async function describeHolder(path: string) {
     };
   } catch (error) {
     // A file gone since it was found (its holder released it) is not an unreadable one: the lease is free.
-    return {
-      text: UNREADABLE,
-      taskId: undefined,
-      retained: false,
-      released: isMissing(error),
-    };
+    return unreadableHolder(isMissing(error));
   }
+}
+
+function unreadableHolder(released: boolean) {
+  return {
+    text: UNREADABLE,
+    taskId: undefined,
+    retained: false,
+    released,
+  };
 }
 
 /** The refusal of a lease another task holds: who holds it, and whether it was retained for an unconfirmed cleanup. */
@@ -309,8 +329,8 @@ async function acquireOnce(
 
 export async function releaseLease(lock: Lease, taskId: string) {
   try {
-    const owner: LeaseRecord = JSON.parse(await readFile(lock.path, "utf8"));
-    if (owner.taskId === taskId && owner.token === lock.token) {
+    const owner = parseLeaseRecord(await readFile(lock.path, "utf8"));
+    if (owner?.taskId === taskId && owner.token === lock.token) {
       if (lock.cleanupError) {
         await writeFile(
           lock.path,

@@ -1,6 +1,7 @@
 // One phase of a run, end to end: the history entry, the runner call, the saved result and the observation, plus the
 // small records a phase's runner writes into the saved run. One factory per run, called by `runTask` where these
 // closures were defined, after the saved run is loaded.
+import { isRecord } from "./json-record.ts";
 import { resolve } from "node:path";
 import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
@@ -39,8 +40,20 @@ import {
   type ModelCommandsRecord,
 } from "./model-commands.ts";
 import { closesOf, reviewPullRequest } from "./review-pull-request.ts";
+import { requireTaskWorkspacePath } from "./run-repository.ts";
+import { modelWorkOf } from "./phase-outcome.ts";
 import { makeFixChecking } from "./phase-execution/fix-checking.ts";
 import type { WorkspaceRecord } from "./run-task-types.ts";
+
+// The fields of a failed checks phase's attempt that its error carries: the list of check diagnostics (empty when the
+// error has none) and the timeout's structured diagnostic (left out when absent).
+function checkErrorFields(error: unknown) {
+  const fields: Record<string, unknown> = isRecord(error) ? error : {};
+  return {
+    diagnostics: Array.isArray(fields.diagnostics) ? fields.diagnostics : [],
+    ...(fields.checkDiagnostic ? { diagnostic: fields.checkDiagnostic } : {}),
+  };
+}
 
 export function makePhaseExecution({
   state,
@@ -132,7 +145,8 @@ export function makePhaseExecution({
     state.runRepository = parseRunRepository(metadata);
     await persist(statePath, state);
   };
-  const recordTaskWorkspace = async (path: string) => {
+  const recordTaskWorkspace = async (worktreePath: string | undefined) => {
+    const path = requireTaskWorkspacePath(worktreePath);
     if (!state.runRepository)
       throw new Error(
         `Cannot record the task workspace ${path}: the saved run has no run repository; inspect the saved run`,
@@ -488,8 +502,7 @@ export function makePhaseExecution({
               : "not-observed",
       });
       return assessedReview ?? result;
-      // oxlint-disable-next-line typescript/no-explicit-any -- the handler probes the thrown value with `?.` and no check narrows it, until #371
-    } catch (error: any) {
+    } catch (error: unknown) {
       const evidenceRef = await writePhaseEvidence(
         stateDirectory,
         task.id,
@@ -511,8 +524,7 @@ export function makePhaseExecution({
           error: error.resultError,
           blocks: error.blocks,
           turns: error.turns.map(
-            // oxlint-disable-next-line typescript/no-explicit-any -- a runner's turn record that no check narrows, until #371
-            ({ kind, error: caughtError, blocks, evidence }: any) => ({
+            ({ kind, error: caughtError, blocks, evidence }) => ({
               kind,
               error: caughtError,
               blocks,
@@ -522,10 +534,11 @@ export function makePhaseExecution({
         };
       }
       // Keep the model work the runner recovered from the failed phase.
-      if (error?.modelWork) {
-        historyEntry.modelWork = error.modelWork;
+      const modelWork = modelWorkOf(error);
+      if (modelWork) {
+        historyEntry.modelWork = modelWork;
         if (name === "implementation") {
-          const { head, summary, choices, blocker } = error.modelWork;
+          const { head, summary, choices, blocker } = modelWork;
           state.implementationReport = {
             summary,
             choices,
@@ -533,7 +546,7 @@ export function makePhaseExecution({
             edited: head !== undefined,
           };
         } else if (name === "review") {
-          const { summary, details } = error.modelWork;
+          const { summary, details } = modelWork;
           if (typeof summary === "string" || typeof details === "string")
             recordReviewNarrative({
               summary: typeof summary === "string" ? summary : undefined,
@@ -548,12 +561,7 @@ export function makePhaseExecution({
           head: context.head ?? state.currentHead,
           result: "error",
           error: historyEntry.error,
-          diagnostics: Array.isArray(error?.diagnostics)
-            ? error.diagnostics
-            : [],
-          ...(error?.checkDiagnostic
-            ? { diagnostic: error.checkDiagnostic }
-            : {}),
+          ...checkErrorFields(error),
           at: historyEntry.completedAt,
         });
       }

@@ -2,7 +2,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { defaultStateDirectory } from "./engine.ts";
 import { contentDigest } from "./abandon.ts";
-import { inspect } from "./status-inspection.ts";
+import {
+  inspect,
+  isInspectedState,
+  type InspectedState,
+} from "./status-inspection.ts";
 import { isMissing } from "./missing-file.ts";
 import { leaseCovers, listLeases } from "./lease.ts";
 import { savedActivityTarget } from "./activity.ts";
@@ -178,13 +182,12 @@ async function readJson(
   errors: StatusError[],
   scope: string,
   digests?: Map<string, string>,
-) {
+): Promise<InspectedState | null> {
   try {
     const text = await readFile(path, "utf8");
     digests?.set(path, contentDigest(text));
-    const value = JSON.parse(text);
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      throw new Error();
+    const value: unknown = JSON.parse(text);
+    if (!isInspectedState(value)) throw new Error();
     return value;
   } catch (error) {
     if (!isMissing(error))

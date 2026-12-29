@@ -47,7 +47,8 @@ test("the worktree is prepared on the host after it exists and before any sandbo
 });
 
 test("a failing worktree preparation closes the worktree and opens no sandbox", async () => {
-  const { events, request } = recorder();
+  const { events, request, worktree } = recorder();
+  worktree.worktreePath = "/repo/.sandcastle/worktrees/factory-t";
   await assert.rejects(
     openTaskSandboxes({
       ...request,
@@ -153,4 +154,19 @@ test("a model sandbox that fails to start does not leave the worktree behind", a
   };
   await assert.rejects(openTaskSandboxes(request), /Seatbelt denied/);
   assert.ok(events.includes("close worktree"));
+});
+
+test("a worktree with no path of its own is recorded as having none, and the host has nothing to prepare", async () => {
+  const { events, request, worktree } = recorder();
+  worktree.worktreePath = undefined;
+  const recorded: Array<string | undefined> = [];
+  await openTaskSandboxes({
+    ...request,
+    recordTaskWorkspace: (worktreePath) => recorded.push(worktreePath),
+    prepareWorktree: async (worktreePath) => {
+      events.push(`prepare ${worktreePath}`);
+    },
+  });
+  assert.deepEqual(recorded, [undefined]);
+  assert.ok(!events.some((event) => event.startsWith("prepare")));
 });

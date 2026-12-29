@@ -1,4 +1,5 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
+import { isRecord } from "./json-record.ts";
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
@@ -8,6 +9,8 @@ import { runTask } from "./engine.ts";
 import { errorExcerpt, errorMessageText } from "./error-output.ts";
 import { executionRun } from "./execution-run.ts";
 import {
+  endedByThisRun,
+  type SavedRecord,
   readSavedState,
   resolveRepositoryPath,
   type ExecutionDeps,
@@ -54,6 +57,36 @@ function retryRefusalFacts(
 ) {
   return { code, taskId, runId, ...source };
 }
+
+// The saved record of a task, or undefined when none exists or it cannot be read (not JSON, or of the wrong shape): a run that failed reports its own error, not the unreadable record's.
+const readSavedStateOrNone = (stateDirectory: string, taskId: string) =>
+  readSavedState(stateDirectory, taskId).catch(() => undefined);
+
+// The unpublished report the engine kept in state (`report.ts`); a report in any other state prints nothing.
+function printUnpublishedReport(report: unknown) {
+  if (
+    isRecord(report) &&
+    report.status === "not-published" &&
+    typeof report.body === "string"
+  )
+    console.log(`\n--- Run report (not published) ---\n\n${report.body}`);
+}
+
+// The retry route's facts, when the ended record is a retry.
+function retryFactsOf(state: SavedRecord) {
+  return state.retryOf === undefined
+    ? undefined
+    : savedRetryFacts({
+        ...state,
+        retryOf: state.retryOf,
+        runNumber: state.runNumber,
+      });
+}
+
+// The commit a failed admission's retained publication holds; undefined when no record was read.
+const retainedCommitOf = (saved: SavedRecord | undefined) =>
+  saved ? retainedPublicationCommit(saved) : undefined;
+
 // What a failed phase left in the run repository's task workspace, read from git: the head of the task ref and
 // whether the worktree is dirty. The in-run retry of a transient fault repeats only a phase that left nothing.
 function inspectTaskWorkspace(repository: unknown) {
@@ -320,10 +353,8 @@ export async function executeAdmittedRun(
     // accepted the record. A saved record that does not name this run id belongs to another execution (for example one
     // the engine refused to touch because it already exists): it is never printed as this attempt's result. Without
     // a record for this execution (a lease conflict, a refusal) only the error is printed.
-    const saved = await readSavedState(stateDirectory, task.id);
-    state = saved?.diagnosticsRunIds?.includes(lifecycle.runId)
-      ? saved
-      : undefined;
+    const saved = await readSavedStateOrNone(stateDirectory, task.id);
+    state = endedByThisRun(saved, lifecycle.runId);
     if (!state) {
       lifecycle.record("cli-error", {
         name: error instanceof Error ? error.name : "Error",
@@ -335,7 +366,7 @@ export async function executeAdmittedRun(
           taskId: task.id,
           state: savedPublication,
           stoppedAt: "run admission",
-          recoverability: retainedPublicationCommit(savedPublication),
+          recoverability: retainedCommitOf(savedPublication),
           next: "Inspect the coordinator log and saved run on the factory host before submitting another request.",
         });
       throw error;
@@ -344,8 +375,8 @@ export async function executeAdmittedRun(
     abort.dispose();
     removeUncaughtReporter();
   }
-  if (retryEnded && state.retryOf)
-    setRequestSummary({ route: "retry", ...savedRetryFacts(state) });
+  const retryFacts = retryEnded ? retryFactsOf(state) : undefined;
+  if (retryFacts) setRequestSummary({ route: "retry", ...retryFacts });
   console.log(
     JSON.stringify(
       describeEndedRun({
@@ -358,8 +389,7 @@ export async function executeAdmittedRun(
       2,
     ),
   );
-  if (state.report?.status === "not-published")
-    console.log(`\n--- Run report (not published) ---\n\n${state.report.body}`);
+  printUnpublishedReport(state.report);
   if (runError) {
     console.error(errorMessageText(runError));
   }

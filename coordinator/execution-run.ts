@@ -80,7 +80,7 @@ export function executionRun(
   state: ExecutionRecord,
   taskId: string | undefined,
 ): { runId: string | null; provenance: string } {
-  const ids = Array.isArray(state.diagnosticsRunIds)
+  const ids: unknown[] = Array.isArray(state.diagnosticsRunIds)
     ? state.diagnosticsRunIds
     : [];
   const links = (Array.isArray(state.events) ? state.events : []).filter(
