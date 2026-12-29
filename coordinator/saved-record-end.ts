@@ -52,7 +52,7 @@ type AbandonmentEvidence =
   | { present: true; event: RecordEvent; problem?: undefined }
   | { present: true; problem: string; event?: undefined };
 
-const isTerminalStatus = (status: unknown) =>
+export const isTerminalStatus = (status: unknown) =>
   typeof status === "string" && TERMINAL_STATUSES.has(status);
 
 // Explore's end is evidenced by `finalEndedAt`, saved atomically only after runner close and retained-head capture.
@@ -169,6 +169,10 @@ export const updateBranchNeedsOwner = (record?: UpdateBranchRecord) =>
     (outcome) => outcome === record?.updateBranch?.outcome,
   );
 
+/** Whether a record that is not an Explore record has ended: an engine's terminal status or an `update-branch` outcome. */
+const nonExploreEnded = (record: SavedRecord) =>
+  isTerminalStatus(record.status) || updateBranchEnded(record);
+
 /**
  * Whether a saved record has a recorded end: an engine record's terminal status, an `update-branch` run's known
  * outcome, or an Explore record's final-end evidence. An operator abandonment is separate (see `recordResolved`).
@@ -176,7 +180,7 @@ export const updateBranchNeedsOwner = (record?: UpdateBranchRecord) =>
 export const recordEnded = (record: SavedRecord) =>
   recordKind(record) === "explore"
     ? exploreFinalEnded(record)
-    : isTerminalStatus(record.status) || updateBranchEnded(record);
+    : nonExploreEnded(record);
 
 /**
  * Whether a saved record has stopped: an Explore record carries a termination (with or without final-end evidence),
@@ -185,7 +189,7 @@ export const recordEnded = (record: SavedRecord) =>
 export const recordTerminated = (record: SavedRecord) =>
   recordKind(record) === "explore"
     ? exploreTerminated(record)
-    : isTerminalStatus(record.status) || updateBranchEnded(record);
+    : nonExploreEnded(record);
 
 /**
  * Whether a saved record is resolved for admission: it has a recorded end, or (for Explore) trustworthy
@@ -194,7 +198,7 @@ export const recordTerminated = (record: SavedRecord) =>
 export const recordResolved = (record: SavedRecord) =>
   recordKind(record) === "explore"
     ? exploreResolved(record)
-    : isTerminalStatus(record.status) || updateBranchEnded(record);
+    : nonExploreEnded(record);
 
 /**
  * Whether an Explore record is resolved for admission: it carries final-end evidence, or an operator

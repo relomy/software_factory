@@ -2,9 +2,10 @@
 // published, and the canonical-directory admission refusal built on the end rules in `saved-record-end.ts` (ADR 0007).
 import { readFile, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { TERMINAL_STATUSES, recordKind } from "../execution-run.ts";
+import { recordKind } from "../execution-run.ts";
 import {
   abandonmentEvidence,
+  isTerminalStatus,
   recordResolved,
   updateBranchNeedsOwner,
   type SavedRecord,
@@ -101,7 +102,7 @@ function isLegacySideFile(name: string, record: SavedRecord) {
     Array.isArray(record.history) ||
     record.kind === "explore" ||
     record.status === "running" ||
-    TERMINAL_STATUSES.has(record.status as string)
+    isTerminalStatus(record.status)
   );
 }
 
