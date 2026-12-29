@@ -9,6 +9,9 @@ import { issueFetcher } from "./issue-fetcher.ts";
 import { REQUEST_EVENT_OPERATION } from "./writer-failure.ts";
 import { fixture, unattendedWriterAccess } from "./unattended-fixture.ts";
 
+// Skips the pause before the session retries a GitHub 5xx.
+const noWait = async () => {};
+
 for (const [status, stops] of [
   [403, false],
   [404, false],
@@ -21,6 +24,7 @@ for (const [status, stops] of [
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
         fetch,
+        wait: noWait,
         gh: async (argv) => {
           if (argv.includes("PUT"))
             throw Object.assign(new Error(`HTTP ${status}`), {
@@ -84,6 +88,7 @@ for (const [status, stops] of [
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
         fetch,
+        wait: noWait,
         gh: async () => {
           throw Object.assign(new Error(`HTTP ${status}`), {
             status,
@@ -135,6 +140,7 @@ for (const [status, stops] of [
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
         fetch,
+        wait: noWait,
         gh: async () => {
           throw Object.assign(new Error(`HTTP ${status}`), {
             status,
@@ -190,7 +196,7 @@ for (const [failure, details] of [
       const session = await unattendedWriterAccess(args, {
         stateDirectory: state,
         fetch,
-        wait: async () => {},
+        wait: noWait,
         gh: async (call: string[]) => {
           if (call.includes("repos/o/r/issues/events/41"))
             throw Object.assign(new Error(failure), details);

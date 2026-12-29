@@ -56,6 +56,8 @@ interface ExploreDependencies {
   // The two end-of-run operations a signal can land in: the removal of a finished run's output and the lease's release.
   removeRunOutput?: (path: string) => Promise<void>;
   releaseLease?: typeof releaseLease;
+  /** The time limit of one activity label synchronization; `SYNC_BUDGET_MS` when absent. */
+  activityBudgetMs?: number;
 }
 
 // An operator's model flags, settled before the run starts: one that is refused is a usage error and leaves no label,
@@ -186,6 +188,33 @@ function exitCodeOf(state: ExploreRunState) {
     : 1;
 }
 
+// The run's activity-label request. Its transport is built once, on first use.
+function exploreActivity(
+  options: ParsedExploreOptions,
+  repo: string,
+  createGithub: ExploreDependencies["createExploreGithub"],
+  {
+    canonicalDirectory,
+    budgetMs,
+  }: { canonicalDirectory: string; budgetMs: number | undefined },
+) {
+  let github: Awaited<ReturnType<typeof createGithub>> | undefined;
+  return {
+    // Explore's saved repository and issue are its explicit source association.
+    source: { repo, issue: options.issue },
+    clearAttention: true,
+    ...(options.runner === "fixture" ? { skipReason: "fixture" } : {}),
+    createTracker: async () =>
+      (github ??= await createGithub({
+        repo,
+        activityIssue: options.issue,
+      })),
+    canonicalDirectory,
+    warn: (message: string) => console.error(message),
+    ...(budgetMs === undefined ? {} : { budgetMs }),
+  };
+}
+
 export async function runExploreCommand(
   args: string[],
   {
@@ -199,6 +228,7 @@ export async function runExploreCommand(
     timing = startRunTiming(),
     removeRunOutput,
     releaseLease: release = releaseLease,
+    activityBudgetMs,
   }: ExploreDependencies,
 ) {
   const { publishing, options, repo } = parseExploreOptions(args);
@@ -229,21 +259,11 @@ export async function runExploreCommand(
     controller.signal.throwIfAborted();
     const statePath = join(directory, `${id}.json`);
     // Issue activity is decided under the lease, before anything is saved: an unsafe managed admission is refused.
-    let activityGithub: Awaited<ReturnType<typeof createGithub>> | undefined;
     const activity = await admitActivity({
-      activity: {
-        // Explore's saved repository and issue are its explicit source association.
-        source: { repo, issue: options.issue },
-        clearAttention: true,
-        ...(options.runner === "fixture" ? { skipReason: "fixture" } : {}),
-        createTracker: async () =>
-          (activityGithub ??= await createGithub({
-            repo,
-            activityIssue: options.issue,
-          })),
+      activity: exploreActivity(options, repo, createGithub, {
         canonicalDirectory,
-        warn: (message) => console.error(message),
-      },
+        budgetMs: activityBudgetMs,
+      }),
       stateDirectory: directory,
       taskId: id,
       statePath,

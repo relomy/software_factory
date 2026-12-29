@@ -58,7 +58,14 @@ export interface ExploreProcessFixture {
   explore: (
     name: string,
     issue: number,
-    options?: { barriers?: string[]; stateDir?: string },
+    options?: {
+      barriers?: string[];
+      stateDir?: string;
+      /** Replaces the label synchronization budget. */
+      budgetMs?: number;
+      /** The label add never settles. */
+      stallLabelAdd?: boolean;
+    },
   ) => Started;
   publish: (name: string, runId: string, issue?: number) => Started;
   abandon: (name: string, taskId: string) => Promise<Started>;
@@ -129,6 +136,7 @@ export async function withFixture(
       name: string,
       args: string[],
       barriers: string[],
+      env: Record<string, string> = {},
     ): Started => {
       const proc = spawn(process.execPath, [script, ...args], {
         env: {
@@ -137,6 +145,7 @@ export async function withFixture(
           ACTIVITY_SHARED: shared,
           ACTIVITY_NAME: name,
           ACTIVITY_BARRIERS: barriers.join(","),
+          ...env,
         },
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -160,7 +169,7 @@ export async function withFixture(
     const explore: ExploreProcessFixture["explore"] = (
       name,
       issue,
-      { barriers = [], stateDir } = {},
+      { barriers = [], stateDir, budgetMs, stallLabelAdd } = {},
     ) =>
       spawnChild(
         exploreChild,
@@ -173,6 +182,10 @@ export async function withFixture(
           ...(stateDir ? ["--state-dir", stateDir] : []),
         ],
         barriers,
+        {
+          ...(budgetMs ? { ACTIVITY_BUDGET_MS: String(budgetMs) } : {}),
+          ...(stallLabelAdd ? { ACTIVITY_STALL_ADD: "1" } : {}),
+        },
       );
     const publish: ExploreProcessFixture["publish"] = (
       name,

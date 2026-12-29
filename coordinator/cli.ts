@@ -132,6 +132,7 @@ export async function main(
     observeProcess = observeStatusProcess,
     coordinatorIdentity,
     fetch = globalThis.fetch,
+    wait,
     env = process.env,
     writeRunRecord = writeRunRecordOutput,
     timing = startRunTiming(),
@@ -141,6 +142,7 @@ export async function main(
   const session = await openWriterSession(args, {
     gh,
     fetch,
+    wait,
     stateDirectory: defaultStateDirectory(),
     preflight: ([command, ...commandArgs]: string[]) => {
       if (command !== "run" || !commandArgs.includes("--route-saved-state"))

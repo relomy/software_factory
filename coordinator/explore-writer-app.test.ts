@@ -340,7 +340,9 @@ for (const status of [401, 500])
       refuse: { "repos/owner/project/issues/10": status },
     });
     const f = await appExplore(t, undefined, gh);
-    assert.notEqual(await main([...f.args, ...f.appArgs], f.dependencies), 0);
+    // The session retries the 500; its pauses are skipped.
+    const dependencies = { ...f.dependencies, wait: async () => {} };
+    assert.notEqual(await main([...f.args, ...f.appArgs], dependencies), 0);
     assert.ok(!gh.calls.some((call) => call.args.includes("POST")));
     assert.ok(
       !gh.calls.some(
