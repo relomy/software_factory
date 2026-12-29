@@ -125,30 +125,20 @@ export function createStartTreeHook({
       const { session, directory } = hook;
       const file = join(directory, `message-${(messages += 1)}`);
       await writeFile(file, `${message}\n`);
-      const target = shellQuote(join(session.checkout, tracked));
-      // Like husky's runner: the hook's own tools first on PATH; a script with no shebang runs under `sh -e`.
       const result = await session.sandbox.exec(
-        `${session.toolchain}
-cd ${shellQuote(session.checkout)}
-export PATH="$PWD/node_modules/.bin:$PATH"
-if [ "$(head -c 2 ${target})" = '#!' ]; then
-  [ -x ${target} ] || chmod +x ${target}
-  exec ${target} ${shellQuote(file)}
-fi
-exec sh -e ${target} ${shellQuote(file)}`,
+        hookScript({
+          toolchain: session.toolchain,
+          checkout: session.checkout,
+          hook: join(session.checkout, tracked),
+          messageFile: file,
+        }),
         {},
       );
-      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
-      if (result.exitCode === 0) return { outcome: "passed" };
-      // 127 is a command not found; 129-159 is a hook a signal killed (a shell reports 128 plus the signal).
-      if (result.exitCode === 127)
-        throw couldNotRun(
-          tracked,
-          `exit 127 (command not found)${output ? `: ${errorExcerpt(output)}` : ""}`,
-        );
-      if (result.exitCode > 128 && result.exitCode < 160)
-        throw couldNotRun(tracked, `killed by signal ${result.exitCode - 128}`);
-      return { outcome: "rejected", output: errorExcerpt(output) };
+      return hookVerdict(
+        tracked,
+        result.exitCode,
+        `${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
+      );
     },
     async close() {
       const hook = await opened?.catch(() => undefined);
@@ -160,6 +150,53 @@ exec sh -e ${target} ${shellQuote(file)}`,
       }
     },
   };
+}
+
+// The script that runs the hook on `messageFile`. Like husky's runner: the hook's own tools first on PATH; a script
+// with no shebang runs under `sh -e`. The hook runs as a child of the script's shell, not through `exec`: a hook a
+// signal killed then reaches `hookVerdict` as 128 plus the signal, and one the shell could not start as 126 or 127.
+export function hookScript({
+  toolchain,
+  checkout,
+  hook,
+  messageFile,
+}: {
+  toolchain: string;
+  checkout: string;
+  hook: string;
+  messageFile: string;
+}) {
+  const target = shellQuote(hook);
+  const file = shellQuote(messageFile);
+  return `${toolchain}
+cd ${shellQuote(checkout)}
+export PATH="$PWD/node_modules/.bin:$PATH"
+if [ "$(head -c 2 ${target})" = '#!' ]; then
+  [ -x ${target} ] || chmod +x ${target}
+  ${target} ${file}
+else
+  sh -e ${target} ${file}
+fi
+exit $?`;
+}
+
+// The verdict on a hook's exit code: 126 is a hook the shell could not start (not executable, bad interpreter), 127 a
+// command not found and 129-159 a hook a signal killed (a shell reports 128 plus the signal). None says anything about
+// the message, so the run fails naming the hook. Any other non-zero exit is a rejection.
+export function hookVerdict(
+  path: string,
+  exitCode: number,
+  output: string,
+): TitleVerdict {
+  if (exitCode === 0) return { outcome: "passed" };
+  if (exitCode === 126 || exitCode === 127)
+    throw couldNotRun(
+      path,
+      `exit ${exitCode} (${exitCode === 127 ? "command not found" : "could not start"})${output ? `: ${errorExcerpt(output)}` : ""}`,
+    );
+  if (exitCode > 128 && exitCode < 160)
+    throw couldNotRun(path, `killed by signal ${exitCode - 128}`);
+  return { outcome: "rejected", output: errorExcerpt(output) };
 }
 
 const causeOf = (error: unknown) =>

@@ -1,13 +1,18 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Initialize the shared Git test environment before loading fixtures.
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import plain, { type TestContext } from "node:test";
 import { hostGit } from "./host-git.ts";
 import { privateGitSetup } from "./private-git-setup.ts";
-import { createStartTreeHook } from "./start-tree-hook.ts";
+import {
+  createStartTreeHook,
+  hookScript,
+  hookVerdict,
+} from "./start-tree-hook.ts";
 import { testWithSeatbelt as test } from "./test-capabilities.ts";
 import {
   createScratchRepo,
@@ -134,5 +139,87 @@ plain(
     assert.deepEqual(await hook().checkMessage("anything"), {
       outcome: "not-checked",
     });
+  },
+);
+
+// Runs a hook as the sandbox does: `/bin/sh -c <script>`, with a null exit code (a signal killed the process) read as 1,
+// as Sandcastle's Seatbelt exec reads it (`proc.exitCode ?? 1`). Returns what the hook's verdict is.
+async function verdictOf(
+  t: TestContext,
+  name: string,
+  body: string,
+  mode = 0o755,
+) {
+  const root = await mkdtemp(join(tmpdir(), "factory-hook-script-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const hook = join(root, name);
+  await writeFile(hook, body);
+  await chmod(hook, mode);
+  const proc = spawn(
+    "/bin/sh",
+    [
+      "-c",
+      hookScript({
+        toolchain: "",
+        checkout: root,
+        hook,
+        messageFile: join(root, "message"),
+      }),
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let output = "";
+  proc.stdout.on("data", (chunk) => (output += String(chunk)));
+  proc.stderr.on("data", (chunk) => (output += String(chunk)));
+  await new Promise((resolve) => proc.on("close", resolve));
+  return () =>
+    hookVerdict(`.githooks/${name}`, proc.exitCode ?? 1, output.trim());
+}
+
+plain("a hook that exits 1 is a rejection with its output", async (t) => {
+  const verdict = await verdictOf(
+    t,
+    "commit-msg",
+    '#!/bin/sh\necho "bad subject"\nexit 1\n',
+  );
+  assert.deepEqual(verdict(), { outcome: "rejected", output: "bad subject" });
+});
+
+plain(
+  "a hook a signal kills fails with the hook, not a rejection",
+  async (t) => {
+    const verdict = await verdictOf(t, "commit-msg", "#!/bin/sh\nkill -9 $$\n");
+    assert.throws(
+      verdict,
+      /\.githooks\/commit-msg hook could not run: killed/u,
+    );
+  },
+);
+
+plain(
+  "a hook whose interpreter is missing fails with the hook, not a rejection",
+  async (t) => {
+    const verdict = await verdictOf(
+      t,
+      "commit-msg",
+      "#!/nonexistent/interpreter\n",
+    );
+    assert.throws(
+      verdict,
+      /\.githooks\/commit-msg hook could not run: exit 126/u,
+    );
+  },
+);
+
+plain(
+  "a hook file with a shebang that is not executable is made executable and runs",
+  async (t) => {
+    const verdict = await verdictOf(
+      t,
+      "commit-msg",
+      "#!/bin/sh\nexit 0\n",
+      0o644,
+    );
+    assert.deepEqual(verdict(), { outcome: "passed" });
   },
 );
