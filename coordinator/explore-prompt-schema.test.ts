@@ -135,3 +135,42 @@ test("the review prompt sets the readability rules for a candidate's problemAndE
   ])
     assert.ok(review.includes(kept), kept);
 });
+
+test("the review prompt's example follows its own readability rules", async () => {
+  const report = example(await render(REVIEW_VARIANT.body));
+  assert.ok(
+    typeof report === "object" &&
+      report !== null &&
+      "candidates" in report &&
+      Array.isArray(report.candidates),
+  );
+  assert.equal(report.candidates.length, 1);
+  for (const text of report.candidates.map(
+    ({ problemAndEvidence }: { problemAndEvidence: string }) =>
+      problemAndEvidence,
+  )) {
+    const sentences = (paragraph: string) =>
+      paragraph.split(/[.!?](?=\s+[A-Z`*])/u).length;
+    const opening = text.slice(0, text.indexOf("**Files**")).trim();
+    assert.ok(opening, "the example opens before its first label");
+    assert.ok(sentences(opening) <= 3, "the opening is two or three sentences");
+    const rows = text
+      .split("\n")
+      .filter((line) => line.startsWith("| "))
+      .slice(2);
+    for (const row of rows)
+      assert.match(row, /^\| `[^`]+:\d+`/u, "each table row cites path:line");
+    const named = ["Two", "Three", "Four", "Five"].findIndex((word) =>
+      opening.startsWith(`${word} callers`),
+    );
+    if (named !== -1)
+      assert.equal(
+        rows.length,
+        named + 2,
+        "the table lists every caller named",
+      );
+    for (const paragraph of text.split("\n\n"))
+      if (!/^[|`]/u.test(paragraph))
+        assert.ok(sentences(paragraph) <= 3, paragraph);
+  }
+});
