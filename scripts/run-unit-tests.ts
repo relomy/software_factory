@@ -335,8 +335,8 @@ export async function runUnitTests(
 }
 
 // Wall time per test file, from the reporter's dequeue and complete messages.
-// A green run names the slowest few, or all with listFileTimes; a timeout lists every finished file, so a
-// slow file shows up apart from a loaded host.
+// A green run names the slowest few, or all with listFileTimes; a timeout
+// lists every finished file, so a slow file shows up apart from a loaded host.
 const SLOWEST_SHOWN = 5;
 
 // What the reporter sends the runner as a test file starts and ends.
