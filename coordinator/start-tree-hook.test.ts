@@ -169,6 +169,28 @@ plain(
   },
 );
 
+plain(
+  "the tracked hook in the configured hooks directory is the one that runs when two are tracked",
+  async (t) => {
+    const files = {
+      ".husky/commit-msg": subjectRule,
+      ".githooks/commit-msg": subjectRule,
+    };
+    const lookup = async (hooksPath?: string) => {
+      const { source, startingCommit } = await target(t, files, hooksPath);
+      return trackedHookOf({
+        sourcePath: source,
+        startingCommit,
+        git: hostGit,
+      });
+    };
+    assert.equal(await lookup(".githooks"), ".githooks/commit-msg");
+    assert.equal(await lookup(".husky"), ".husky/commit-msg");
+    assert.equal(await lookup(".husky/_"), ".husky/commit-msg");
+    assert.equal(await lookup(), ".husky/commit-msg");
+  },
+);
+
 // Runs a hook as the sandbox does: `/bin/sh -c <script>`, with a null exit code (a signal killed the process) read as 1,
 // as Sandcastle's Seatbelt exec reads it (`proc.exitCode ?? 1`). Returns what the hook's verdict is.
 async function verdictOf(

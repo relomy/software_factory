@@ -8,8 +8,9 @@
 // hook never opens one.
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { errorExcerpt } from "./error-output.ts";
+import { resolveHooksDirectory } from "./hook-gate.ts";
 import type { TitleVerdict } from "./invalid-pr-title.ts";
 import { openValidationSandbox } from "./publication-validation.ts";
 import type { privateGitSetup } from "./private-git-setup.ts";
@@ -46,7 +47,13 @@ export function trackedHookOf({
   git: StartTreeHookConfig["git"];
 }) {
   try {
-    return TRACKED_HOOKS.find((path) =>
+    const { trackedPath } = resolveHooksDirectory(sourcePath, git);
+    // Of two tracked hooks, the one in the configured hooks directory is the target's.
+    const ordered = [...TRACKED_HOOKS].sort(
+      (a, b) =>
+        Number(dirname(b) === trackedPath) - Number(dirname(a) === trackedPath),
+    );
+    return ordered.find((path) =>
       git(sourcePath, "ls-tree", "--name-only", startingCommit, "--", path),
     );
   } catch (error) {
