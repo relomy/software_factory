@@ -363,3 +363,20 @@ export function temporaryOutputDue(
   if (ended === undefined) return { due: false, skipped: "no usable end time" };
   return { due: now - ended > CUTOFF_MS };
 }
+
+/**
+ * Why the checkout of the run directory these records name is not due for cleaning, or undefined when it is: every record
+ * is a successful end (a published engine run, a review run that ended `human-review`, a finished Explore run, so nothing
+ * can resume, recover or publish it) and the latest end is older than the cutoff, the temp-folder rule's own test.
+ */
+export function checkoutNotDueReason(
+  saved: SavedRecord[],
+  now: number,
+): string | undefined {
+  const { due, skipped } = temporaryOutputDue(saved, now);
+  if (due) return undefined;
+  if (skipped) return skipped;
+  return saved.every(({ record }) => endedSuccessfully(record))
+    ? `the run ended ${YOUNG_END}`
+    : "the run did not end successfully";
+}

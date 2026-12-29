@@ -4,6 +4,7 @@
 // (`unchecked-push.ts`).
 // Private to `coordinator/publication.ts`, which re-exports `createGitPublisher`; the access guard is `guarded-git.ts`.
 
+import { CLEANED_REFUSAL, isCleanedCheckout } from "../cleaned-checkout.ts";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { hostGit } from "../host-git.ts";
@@ -201,6 +202,11 @@ async function intendedDestination(
   runRepository: GitRunRepository,
   recovery: boolean,
 ) {
+  // Every push and remote read for a run repository resolves its destination here.
+  if (isCleanedCheckout(runRepository.repositoryPath))
+    throw new Error(
+      `Refusing ${runRepository.repositoryPath}: ${CLEANED_REFUSAL}`,
+    );
   // Resolve the actual push URL, including pushurl and pushInsteadOf.
   const configured = (
     await run([

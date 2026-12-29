@@ -1,5 +1,6 @@
 // The Actions summary facts for a stopped or finished publication: where it stopped, whether its commit is recoverable, and what to do next.
 import { hostGit } from "./host-git.ts";
+import { CLEANED_REFUSAL, isCleanedCheckout } from "./cleaned-checkout.ts";
 import {
   publicationIntent,
   publicationRecoveryProblem,
@@ -10,7 +11,7 @@ import { WORKFLOW_FILES_NEED_HUMAN } from "./workflow-files-need-human.ts";
 
 interface PublicationState {
   currentHead?: string;
-  runRepository?: { currentHead?: string };
+  runRepository?: { currentHead?: string; repositoryPath?: string };
   publication?: { commit?: string; pullRequest?: unknown };
   publicationNeedsAttention?: boolean;
   publicationRecovered?: boolean;
@@ -39,7 +40,10 @@ export function retainedPublicationCommit(state: PublicationState) {
     });
     return "available";
   } catch {
-    return "unavailable for recovery in the recorded run repository";
+    const path = state.runRepository?.repositoryPath;
+    return typeof path === "string" && isCleanedCheckout(path)
+      ? `unavailable for recovery: ${CLEANED_REFUSAL}`
+      : "unavailable for recovery in the recorded run repository";
   }
 }
 

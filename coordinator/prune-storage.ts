@@ -14,15 +14,15 @@ import { basename, dirname, join, sep } from "node:path";
 export const contains = (parent: string, path: string) =>
   path === parent || path.startsWith(parent + sep);
 
-// Allocated bytes (`st_blocks * 512`) of a tree, a hard-linked file counted once across `seen`. A path that vanished or
+// Allocated bytes (`st_blocks * 512`) of a tree, each inode counted once across `seen`. A path that vanished or
 // cannot be read adds nothing: the figure is approximate, and the removal reports what it could not remove.
 export async function allocatedBytes(path: string, seen: Set<string>) {
   const stats = await lstat(path).catch(() => undefined);
   if (!stats) return 0;
   let bytes = 0;
   const key = `${stats.dev}:${stats.ino}`;
-  if (stats.nlink <= 1 || !seen.has(key)) bytes += stats.blocks * 512;
-  if (stats.nlink > 1) seen.add(key);
+  if (!seen.has(key)) bytes += stats.blocks * 512;
+  seen.add(key);
   if (stats.isDirectory())
     for (const name of await readdir(path).catch(() => []))
       // oxlint-disable-next-line eslint/no-await-in-loop -- Walk one entry at a time.

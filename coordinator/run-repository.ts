@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { realpathSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ensurePrivateDirectory, writePrivate } from "./private-files.ts";
+import { CLEANED_REFUSAL, isCleanedCheckout } from "./cleaned-checkout.ts";
 import { resolveHooksDirectory } from "./hook-gate.ts";
 import { provisionSandboxHooks } from "./sandbox-hooks.ts";
 import {
@@ -169,6 +170,7 @@ export function reopenRunRepository(
       `Run repository validation failed at ${metadata.repositoryPath}: ${reason}; storage retained`,
     );
   };
+  if (isCleanedCheckout(metadata.repositoryPath)) fail(CLEANED_REFUSAL);
   try {
     return verifyRunRepository(metadata, git, fail, {
       full,
