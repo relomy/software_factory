@@ -43,7 +43,8 @@ const LOOKUP_TIMEOUT_MS = 10_000;
 function launcherIsFirst(launcher: string) {
   for (const entry of (process.env.PATH ?? "").split(delimiter)) {
     if (!isAbsolute(entry)) return false;
-    const path = join(entry, "git");
+    // Not `join`, which drops a `..` that the system resolves after following a link before it.
+    const path = `${entry}/git`;
     if (path === launcher) return true;
     if (lstatSync(path, { throwIfNoEntry: false })) return false;
   }

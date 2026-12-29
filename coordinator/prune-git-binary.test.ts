@@ -6,7 +6,7 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
@@ -208,6 +208,42 @@ test("a git before the launcher on PATH is the one prune starts, with the settin
     });
   }));
 
+test("a git before the launcher is found through a link and .. as the system finds it", () =>
+  withPruneState(async (state) => {
+    const { clean, dirty } = await twoRuns(state);
+    git(dirty.repository, "config", "status.showUntrackedFiles", "no");
+    await withLauncher(state, names, async ({ launcher, calls, options }) => {
+      // `cur` links to `store/v2`, so the system reads `tools/cur/../bin` as `store/bin`, not `tools/bin`.
+      const store = join(state.stateDirectory, "store");
+      const tools = join(state.stateDirectory, "tools");
+      for (const folder of [join(store, "v2"), join(store, "bin"), tools])
+        await mkdir(folder, { recursive: true });
+      await symlink(join(store, "v2"), join(tools, "cur"));
+      await script(
+        join(store, "bin", "git"),
+        `exec '${launcher}' -c status.showUntrackedFiles=normal "$@"`,
+      );
+      process.env.PATH = `${tools}/cur/../bin${delimiter}${process.env.PATH ?? ""}`;
+      const result = await prune(state, [], options);
+      assert.equal(result.exitCode, 0, result.text + result.errorText);
+      assert.equal(await exists(file(dirty, "node_modules")), true);
+      assert.equal(await exists(file(clean, "node_modules")), false);
+      assert.equal((await calls()).includes(LOOKUP), false);
+    });
+  }));
+
+test("a relative PATH entry before the launcher leaves prune on the git on PATH", () =>
+  withPruneState(async (state) => {
+    await twoRuns(state);
+    await withLauncher(state, names, async ({ calls, options }) => {
+      // Which git this entry holds depends on the folder each call runs in.
+      process.env.PATH = `tools${delimiter}${process.env.PATH ?? ""}`;
+      const result = await prune(state, [], options);
+      assert.equal(result.exitCode, 0, result.text + result.errorText);
+      assert.deepEqual(startedBy(await calls()), new Set(["launcher"]));
+    });
+  }));
+
 test("a binary that vanishes part-way only makes prune keep more", () =>
   withPruneState(async (state) => {
     const first = await oldRun(state, "a", { directories: ["node_modules"] });
@@ -283,6 +319,31 @@ test("a git failure is reported as it is with the git on PATH", () =>
     assert.equal(await exists(file(run, "node_modules")), true);
   }));
 
+// The end-of-run cleanup of the task, from its saved record; returns what it logged.
+async function finishRun({ stateDirectory }: PruneState, taskId: string) {
+  const { saved } = await loadRecords(stateDirectory);
+  const state = saved.find((item) => item.taskId === taskId)?.record;
+  assert.ok(state);
+  const lines: string[] = [];
+  await pruneFinishedRun({
+    stateDirectory,
+    taskId,
+    state,
+    stderr: (line) => lines.push(line),
+  });
+  return lines;
+}
+
+test("the time limit of a prune does not hold for an end-of-run cleanup after it", () =>
+  withPruneState(async (state) => {
+    const run = await addRun(state, { task: "done" });
+    // No git call ends within a millisecond, so this prune keeps the run.
+    await prune(state, [], { gitTimeoutMs: 1 });
+    assert.equal(await exists(file(run, "node_modules")), true);
+    assert.deepEqual(await finishRun(state, "done"), []);
+    assert.equal(await exists(file(run, "node_modules")), false);
+  }));
+
 test("the end-of-run cleanup starts the git on PATH, after a prune in the same process too", () =>
   withPruneState(async (state) => {
     await oldRun(state, "old", { directories: ["node_modules"] });
@@ -293,17 +354,7 @@ test("the end-of-run cleanup starts the git on PATH, after a prune in the same p
       await rm(binary);
       const run = await addRun(state, { task: "done" });
       await calls();
-      const { saved } = await loadRecords(state.stateDirectory);
-      const record = saved.find((item) => item.taskId === "done")?.record;
-      assert.ok(record);
-      const lines: string[] = [];
-      await pruneFinishedRun({
-        stateDirectory: state.stateDirectory,
-        taskId: "done",
-        state: record,
-        stderr: (line) => lines.push(line),
-      });
-      assert.deepEqual(lines, []);
+      assert.deepEqual(await finishRun(state, "done"), []);
       const made = await calls();
       assert.deepEqual(startedBy(made), new Set(["launcher"]));
       assert.equal(made.includes(LOOKUP), false);
