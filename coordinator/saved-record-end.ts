@@ -145,25 +145,25 @@ export function abandonmentEvidence(record: SavedRecord): AbandonmentEvidence {
   return { present: true, event };
 }
 
+/** The fields of a saved record that the `update-branch` rules read. */
+interface UpdateBranchRecord {
+  kind?: string;
+  updateBranch?: { outcome?: unknown } | null;
+}
+
 /**
  * Whether a saved record is an ended `update-branch` run: one saved by `update-branch.ts` with a known outcome. It
  * saves its record once, at its end, with no engine `status`, so the outcome is what says it ended. A record with a
  * missing or unknown outcome is not one, and stays refused.
  */
-export const updateBranchEnded = (record?: {
-  kind?: string;
-  updateBranch?: { outcome?: unknown } | null;
-}) =>
+export const updateBranchEnded = (record?: UpdateBranchRecord) =>
   record?.kind === "update-branch" &&
   UPDATE_BRANCH_OUTCOMES.some(
     (outcome) => outcome === record.updateBranch?.outcome,
   );
 
 /** Whether an ended `update-branch` run saved an outcome that needs the owner. */
-export const updateBranchNeedsOwner = (record?: {
-  kind?: string;
-  updateBranch?: { outcome?: unknown } | null;
-}) =>
+export const updateBranchNeedsOwner = (record?: UpdateBranchRecord) =>
   updateBranchEnded(record) &&
   UPDATE_BRANCH_NEEDS_OWNER.some(
     (outcome) => outcome === record?.updateBranch?.outcome,
