@@ -1,7 +1,7 @@
 // Which dependency directories of one run directory `prune` removes, and why a run is skipped. Private to `prune.ts`.
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { isCleanedCheckout } from "../cleaned-checkout.ts";
+import { cleanedWorktrees, isCleanedCheckout } from "../cleaned-checkout.ts";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
 import { dependencySkipReason, endedUnsuccessfully } from "../prune-records.ts";
@@ -15,7 +15,7 @@ import {
   worktreeRoots,
 } from "./run-git.ts";
 import type { Hold } from "./run-git.ts";
-import { isRunWorktree } from "./checkout.ts";
+import { runWorktreePath } from "./checkout.ts";
 
 /** What `selectRun` fills in for a run it selects. */
 interface SelectedPlan {
@@ -49,13 +49,16 @@ export async function selectRun(
     // An unsuccessful run's uncommitted work and moved task ref do not skip it: only ignored paths with nothing tracked
     // beneath go (`removableByGit`), so modified and untracked files stay.
     // A cleaned checkout's missing files read as deletions, which are not work: the main copy is not judged, and in a
-    // worktree cleaning reaches, unstaged deletions are passed over. Its other worktrees are judged in full.
+    // worktree the marker names, unstaged deletions are passed over. Its other worktrees are judged in full. A root is a
+    // real path, so a named worktree that has become a link, or lies below one, is not among them.
     const cleaned = isCleanedCheckout(repository);
     const judged = cleaned
       ? roots.filter((root) => root !== repository)
       : roots;
     const deletionsExpected = new Set(
-      cleaned ? judged.filter((root) => isRunWorktree(repository, root)) : [],
+      cleanedWorktrees(repository).map((name) =>
+        runWorktreePath(repository, name),
+      ),
     );
     if (!endedUnsuccessfully(saved))
       for (const { record: other } of saved)

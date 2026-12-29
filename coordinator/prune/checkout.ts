@@ -263,12 +263,12 @@ export async function isBuildOutput(
   return !holdsBareRepositoryOrEnv(folder);
 }
 
-// Walks one copy for build output, not below `others`, and counts every file that is not git's own or below `skip`.
+// Walks one copy for build output, not below `worktreesFolder`, and counts every file that is not git's own or below `skip`.
 async function walk(
   repository: string,
   headPaths: string[],
   skip: string[],
-  others?: string,
+  worktreesFolder?: string,
 ) {
   const folders: string[] = [];
   let files = 0;
@@ -294,7 +294,7 @@ async function walk(
         continue;
       }
       const searching =
-        search && !DEPENDENCY_NAMES.has(entry.name) && path !== others;
+        search && !DEPENDENCY_NAMES.has(entry.name) && path !== worktreesFolder;
       const output =
         searching &&
         !inBuild &&
@@ -317,6 +317,10 @@ export const headPathsOf = async (repository: string) =>
 // The folders in which Sandcastle puts a run's worktrees. Nothing below is ever taken for the main copy's.
 const worktreesOf = (repository: string) =>
   join(repository, ".sandcastle", "worktrees");
+
+/** Where the run's worktree of that name lies. */
+export const runWorktreePath = (repository: string, name: string) =>
+  join(worktreesOf(repository), name);
 
 // The one line of a file that is itself a regular file, not a link.
 const lineOf = (path: string) =>
@@ -353,11 +357,11 @@ export function isRunWorktree(repository: string, worktree: string) {
   }
 }
 
-// What one copy may lose. `others`, given for the main copy, is the folder of the worktrees: nothing below it is taken.
+// What one copy may lose. Nothing below `worktreesFolder`, given for the main copy, is taken.
 async function copyContents(
   repository: string,
   skip: string[],
-  others?: string,
+  worktreesFolder?: string,
 ): Promise<CopyContents> {
   const head = await headEntries(repository);
   const headPaths = head.map((entry) => entry.path);
@@ -365,14 +369,17 @@ async function copyContents(
     repository,
     headPaths,
     skip,
-    others,
+    worktreesFolder,
   );
   const names = new Map<string, Set<string>>();
   // Ignore files stay: without them a later prune no longer sees what a cleaned checkout ignores.
   const candidates = (await unflagged(repository, head)).filter(
     (file) =>
       !/(^|\/)\.gitignore$/iu.test(file.path) &&
-      !(others && contains(others, join(repository, file.path))) &&
+      !(
+        worktreesFolder &&
+        contains(worktreesFolder, join(repository, file.path))
+      ) &&
       !folders.some((folder) =>
         contains(folder, join(repository, file.path)),
       ) &&
@@ -410,14 +417,31 @@ async function copyContents(
   };
 }
 
-// The folders under `.sandcastle/worktrees/`; `isRunWorktree` says which of them may lose anything.
+// The folders and links under `.sandcastle/worktrees/`, or that folder itself when it is a link.
 function worktreeFolders(repository: string) {
   const parent = worktreesOf(repository);
-  if (!lstatIfPresent(parent)?.isDirectory()) return [];
+  const stats = lstatIfPresent(parent);
+  if (stats?.isSymbolicLink()) return [parent];
+  if (!stats?.isDirectory()) return [];
   return readdirSync(parent, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
     .map((entry) => join(parent, entry.name))
     .sort();
+}
+
+// Why the worktree at `worktree` stays whole, if it does.
+async function worktreeProblem(repository: string, worktree: string) {
+  const parent = worktreesOf(repository);
+  const linked = [dirname(parent), parent, worktree].find((path) =>
+    lstatIfPresent(path)?.isSymbolicLink(),
+  );
+  if (linked !== undefined)
+    return linked === worktree ? "it is a link" : `${linked} is a link`;
+  if (!isRunWorktree(repository, worktree))
+    return "it and its entry in .git/worktrees/ do not match, or it is locked";
+  return (await readsAsOwn(repository, worktree))
+    ? undefined
+    : "git does not read it as its own work tree of this repository";
 }
 
 /**
@@ -435,20 +459,13 @@ export async function checkoutContents(
   if (problem) return { hold: problem };
   const worktrees: CopyContents[] = [];
   const keptWorktrees: string[] = [];
-  const others = worktreesOf(repository);
   for (const worktree of worktreeFolders(repository)) {
     try {
-      if (
-        isRunWorktree(repository, worktree) &&
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
-        (await readsAsOwn(repository, worktree))
-      )
-        // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
-        worktrees.push(await copyContents(worktree, skip));
-      else
-        keptWorktrees.push(
-          `${worktree}: it and its entry in .git/worktrees/ do not match, or it is locked`,
-        );
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
+      const whyKept = await worktreeProblem(repository, worktree);
+      if (whyKept) keptWorktrees.push(`${worktree}: ${whyKept}`);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One worktree at a time.
+      else worktrees.push(await copyContents(worktree, skip));
     } catch (error) {
       keptWorktrees.push(
         `${worktree}: it could not be read: ${errorMessageText(error)}`,
@@ -458,7 +475,7 @@ export async function checkoutContents(
   const main = await copyContents(
     repository,
     [...skip, ...worktrees.map((copy) => copy.repository)],
-    others,
+    worktreesOf(repository),
   );
   const copies = [main, ...worktrees];
   return {

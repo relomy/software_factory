@@ -133,6 +133,8 @@ for (const [name, breakIt] of BROKEN)
       assert.equal(await exists(join(run.worktree, "app.ts")), false);
       assert.equal(await exists(join(run.repository, "app.ts")), false);
       assert.match(result.text, /checkout worktree kept: .*second: /u);
+      if (name === "a work tree set elsewhere")
+        assert.match(result.text, /git does not read it as its own/u);
     });
   });
 
@@ -143,7 +145,8 @@ test("a worktrees folder that is a link leads no deletion out", async () => {
       const outside = join(state.stateDirectory, "outside");
       await rename(join(run.repository, linked), outside);
       await symlink(outside, join(run.repository, linked));
-      await cleaned(state);
+      const result = await cleaned(state);
+      assert.match(result.text, /checkout worktree kept: .* is a link/u);
       await assertFiles(run.worktree, true, linked);
       assert.equal(await exists(join(run.repository, "app.ts")), false);
     });
@@ -157,7 +160,8 @@ test("a worktree that is itself a link leads no deletion out", async () => {
     await rename(run.worktree, outside);
     await symlink(outside, run.worktree);
     const paths = ["app.ts", "model.ts"];
-    await cleaned(state);
+    const result = await cleaned(state);
+    assert.match(result.text, /checkout worktree kept: .*: it is a link/u);
     for (const path of paths)
       assert.equal(await exists(join(outside, path)), true, path);
   });

@@ -2,7 +2,7 @@
 // records, what `checkout.ts` finds deletable in each, the deletions and their report. Private to `prune.ts`.
 import { lstatSync, readdirSync } from "node:fs";
 import { rmdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isCleanedCheckout, markCheckoutCleaned } from "../cleaned-checkout.ts";
 import { errorMessageText } from "../error-output.ts";
 import { isMissing } from "../missing-file.ts";
@@ -170,7 +170,14 @@ async function cleanCheckout(
     bytes,
     failures: reasons,
   });
-  markCheckoutCleaned(main, new Date(now));
+  const toBeCleaned = contents.copies.filter(
+    (copy) => copy.repository !== main && copy.files.length > 0,
+  );
+  markCheckoutCleaned(
+    main,
+    new Date(now),
+    toBeCleaned.map((copy) => basename(copy.repository)),
+  );
   for (const copy of contents.copies) {
     const { repository, folders } = copy;
     const names = new Map<string, Set<string>>();
