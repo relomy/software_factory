@@ -101,23 +101,6 @@ for (const [name, run] of [
     assert.equal((await f.saved()).reviewIssueClosed, false);
   });
 
-test("a retry that files the remaining candidate then closes the review issue", async (t) => {
-  const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
-  const restore = refuseSecond(f);
-  await main(f.args, f.dependencies);
-  restore();
-  assert.equal(await retry(f), 0);
-  assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
-  assert.equal((await f.saved()).reviewIssueClosed, true);
-});
-
-test("a retry of a closed review neither closes it again nor reopens the question", async (t) => {
-  const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
-  await main(f.args, f.dependencies);
-  assert.equal(await retry(f), 0);
-  assert.deepEqual(f.closed, [9]);
-});
-
 test("a retry records a review issue that is already closed without closing it", async (t) => {
   const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
   const restore = refuseSecond(f);

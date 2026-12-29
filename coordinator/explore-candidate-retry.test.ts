@@ -18,7 +18,7 @@ import {
 } from "./explore-candidate-fixtures.ts";
 import type { ExploreFixture, FiledIssue } from "./explore-fixtures.ts";
 
-test("a retry after a partial failure files only the candidate that is missing", async (t) => {
+test("a retry after a partial failure files only the missing candidate, then closes the review issue", async (t) => {
   const f = await requestFixture(t, REVIEW_FOOTER, REVIEW);
   const restore = refuseSecond(f);
   assert.equal(await main(f.args, f.dependencies), 1);
@@ -29,6 +29,7 @@ test("a retry after a partial failure files only the candidate that is missing",
     [CANDIDATE.title, SECOND.title],
   );
   assert.deepEqual(f.writes, ["comment", "issue", "issue", "close"]);
+  assert.equal((await f.saved()).reviewIssueClosed, true);
 });
 
 // Makes GitHub create the second candidate's issue while its response is lost.
