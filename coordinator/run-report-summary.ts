@@ -1,4 +1,5 @@
 import { inertProse } from "./mentions.ts";
+import type { SavedTitleCheck } from "./invalid-pr-title.ts";
 import type { EndDetails } from "./run-outcome.ts";
 import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
 import { readReview, type SavedReviewState } from "./saved-review.ts";
@@ -38,7 +39,7 @@ export function appendRunReportSummary(
     // Each repair of the pull request body's issue references, as a warning.
     prBodyRepairs?: string[];
     // Absent in a run saved before the title check was recorded.
-    titleCheck?: "passed" | "not-checked";
+    titleCheck?: SavedTitleCheck;
   },
 ) {
   const summaries: string[] = [];

@@ -13,7 +13,11 @@ import {
   type PublishTask,
 } from "./pull-request-body.ts";
 import { withTextHash } from "./text-hash.ts";
-import { InvalidPrTitle, type TitleCheck } from "../invalid-pr-title.ts";
+import {
+  InvalidPrTitle,
+  type SavedTitleCheck,
+  type TitleCheck,
+} from "../invalid-pr-title.ts";
 import {
   workflowPaths,
   WorkflowFilesNeedHuman,
@@ -105,7 +109,7 @@ export interface PublishState extends SavedDiffBaseInputs {
   // Warnings for the run report: each repair of the pull request body's issue references.
   prBodyRepairs?: string[];
   // The pull request title check: absent in a run saved before it was recorded, or with no title check configured.
-  titleCheck?: "passed" | "not-checked";
+  titleCheck?: SavedTitleCheck;
 }
 
 // Asks the title check, if any, and saves a passed or not-checked verdict; a rejection ends the run.

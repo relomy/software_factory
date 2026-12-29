@@ -10,6 +10,9 @@ export type TitleVerdict =
   | { outcome: "rejected"; output: string }
   | { outcome: "not-checked" };
 
+/** The title check outcomes a saved run records: a rejection ends the run instead. */
+export type SavedTitleCheck = Exclude<TitleVerdict["outcome"], "rejected">;
+
 export type TitleCheck = (request: {
   title: string;
   startingCommit: string;
