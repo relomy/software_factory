@@ -60,3 +60,7 @@ With no push that dispatches the target's hook, the push observation of that hoo
 ## Amendment 2026-12-24 (#1406)
 
 One credentialed push precedes setup and the hook: at the start of a new implement run, before any model phase, the host pushes the starting commit to `factory/<task id>` (`reserveBranch`, [Branch reservation](../coordinator/run-lifecycle.md#branch-reservation)). It creates the ref before validation runs. It uses `--no-verify`, so no hook runs with the credential in the environment, runs no setup command and adds no commit to GitHub, since the starting commit is already on `main`. The validated push of the approved commit is unchanged, except that the hook now receives the starting commit as the old SHA when the branch is reserved.
+
+## Amendment 2026-12-29 (#1376)
+
+The validation sandbox has a second use: the tracked `commit-msg` hook of the starting commit runs in it, with the recorded setup applied, for the hook gate and the pull request title check ([Hook gate](../coordinator/run-lifecycle.md#hook-gate)). `openValidationSandbox` opens it for both uses. The hook and the setup run in Seatbelt without the writer credential, as publication's do.

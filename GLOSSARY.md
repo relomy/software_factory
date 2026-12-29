@@ -185,7 +185,7 @@ The checks re-run on the starting commit, in a throwaway worktree, when a check 
 The label a failed check gets from comparing head to the baseline, by check name. Only these values exist: `introduced` (fails at head, not at the baseline), `pre-existing` (fails at both), `unknown` (no baseline result can vouch for it; carries a reason).
 
 **Hook gate**:
-The host-side verification that re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every commit the model made. A rejection means a hook was bypassed.
+The verification that re-runs the repository's `commit-msg` and `pre-commit` hooks, taken from the starting commit, over every commit the model made. A tracked `commit-msg` hook runs in Seatbelt with the target's setup applied; the rest runs on the host. A rejection means a hook was bypassed.
 
 **Correction**:
 The phase in which the model fixes `introduced` and `unknown` check failures, hook-gate rejections and blocking review findings. All correction sites in a run share one budget.

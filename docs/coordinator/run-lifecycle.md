@@ -157,7 +157,7 @@ Policy:
 
 Verification:
 
-- It re-runs the repository's `commit-msg` hook against each commit message and `pre-commit` against each commit's diff, in a throwaway detached worktree.
+- It re-runs the repository's `commit-msg` hook against each commit message and `pre-commit` against each commit's diff. A configured hook runs on the host in a throwaway detached worktree; the tracked `commit-msg` hook runs in Seatbelt, as the lookup bullet below says.
 - Hooks come from the starting commit, not from the model's commits.
 - Hook lookup for `commit-msg`: the tracked `.husky/commit-msg`, else the tracked `.githooks/commit-msg`, at the starting commit, whether or not the source checkout configures hooks (husky's generated `_` directory is untracked and `core.hooksPath` may be unset). It runs inside Seatbelt in a checkout of the starting commit with the target's recorded setup applied (`coordinator/start-tree-hook.ts`, over the validation sandbox of [ADR 0001](../adr/0001-publication-setup-and-hook-run-host-side.md)). That checkout is set up once per run and serves both the gate and the title check, also when a run resumes after its branch was pushed. A target with no tracked `commit-msg` hook opens no checkout and falls back to the configured hooks directory below; with neither, the message is not checked.
 - `pre-commit` is not replayed from the tracked hook: it runs only from the configured hooks directory.
