@@ -10,6 +10,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { isRecord } from "../coordinator/json-record.ts";
 import { hostGit } from "../coordinator/host-git.ts";
 import { runIndependentAcceptance } from "../coordinator/independent-acceptance.ts";
 import { createGitPublisher } from "../coordinator/publication.ts";
@@ -24,10 +25,7 @@ const isStrings = (value: unknown): value is string[] =>
 
 // The setup commands `.factory.json` lists; a `setup` that is not a list of strings fails the gate instead of running.
 function setupCommandsOf(config: unknown): string[] {
-  const setup =
-    typeof config === "object" && config !== null && "setup" in config
-      ? config.setup
-      : undefined;
+  const setup = isRecord(config) ? config.setup : undefined;
   if (setup === undefined) return [];
   if (!isStrings(setup))
     throw new Error(".factory.json `setup` must be a list of strings");

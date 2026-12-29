@@ -1,7 +1,7 @@
 // Phase outcome: what the coordinator requires of a phase once the model's result was read, and the model work kept
 // when a phase fails after the model ran. The runner passes its head, working-tree and summary reads as lazy
 // accessors, called at use time so a patched runner method is still the one that runs.
-import { isOptionalString } from "./json-record.ts";
+import { isOptionalArray, isOptionalString, isRecord } from "./json-record.ts";
 import { humanStopOf } from "./result-shape.ts";
 
 // The fields of the model's parsed result that this module reads.
@@ -48,20 +48,16 @@ export interface ModelWork {
 }
 
 const isModelWork = (value: unknown): value is ModelWork =>
-  typeof value === "object" &&
-  value !== null &&
-  (!("head" in value) || isOptionalString(value.head)) &&
-  (!("summary" in value) || isOptionalString(value.summary)) &&
-  (!("blocker" in value) || isOptionalString(value.blocker)) &&
-  (!("details" in value) || isOptionalString(value.details)) &&
-  (!("choices" in value) ||
-    value.choices === undefined ||
-    Array.isArray(value.choices));
+  isRecord(value) &&
+  isOptionalString(value.head) &&
+  isOptionalString(value.summary) &&
+  isOptionalString(value.blocker) &&
+  isOptionalString(value.details) &&
+  isOptionalArray(value.choices);
 
 /** The model work `attachModelWork` put on a thrown error. An error without it, or with a `modelWork` of the wrong shape, has none: the phase keeps nothing of the model's work. */
 export function modelWorkOf(error: unknown): ModelWork | undefined {
-  if (typeof error !== "object" || error === null || !("modelWork" in error))
-    return undefined;
+  if (!isRecord(error)) return undefined;
   return isModelWork(error.modelWork) ? error.modelWork : undefined;
 }
 

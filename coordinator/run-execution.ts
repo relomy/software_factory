@@ -1,4 +1,5 @@
 // Run execution: supervises an admitted run (diagnostics, phase runner, signals, deadline), hands it to the engine, and reports its outcome. Hides how a failed run's saved state is recovered and how the outcome becomes an exit code.
+import { isRecord } from "./json-record.ts";
 import { resolve } from "node:path";
 import { writePublicationSummary } from "./actions-summary.ts";
 import { composeRunRecord } from "./run-record.ts";
@@ -60,11 +61,8 @@ function retryRefusalFacts(
 // The unpublished report the engine kept in state (`report.ts`); a report in any other state prints nothing.
 function printUnpublishedReport(report: unknown) {
   if (
-    typeof report === "object" &&
-    report !== null &&
-    "status" in report &&
+    isRecord(report) &&
     report.status === "not-published" &&
-    "body" in report &&
     typeof report.body === "string"
   )
     console.log(`\n--- Run report (not published) ---\n\n${report.body}`);

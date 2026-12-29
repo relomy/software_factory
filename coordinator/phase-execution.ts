@@ -1,6 +1,7 @@
 // One phase of a run, end to end: the history entry, the runner call, the saved result and the observation, plus the
 // small records a phase's runner writes into the saved run. One factory per run, called by `runTask` where these
 // closures were defined, after the saved run is loaded.
+import { isRecord } from "./json-record.ts";
 import { resolve } from "node:path";
 import { isSourceAssociation } from "./activity.ts";
 import { isInvalidResultEnd } from "./invalid-result-ending.ts";
@@ -47,21 +48,10 @@ import type { WorkspaceRecord } from "./run-task-types.ts";
 // The fields of a failed checks phase's attempt that its error carries: the list of check diagnostics (empty when the
 // error has none) and the timeout's structured diagnostic (left out when absent).
 function checkErrorFields(error: unknown) {
-  const diagnostics =
-    typeof error === "object" &&
-    error !== null &&
-    "diagnostics" in error &&
-    Array.isArray(error.diagnostics)
-      ? error.diagnostics
-      : [];
+  const fields: Record<string, unknown> = isRecord(error) ? error : {};
   return {
-    diagnostics,
-    ...(typeof error === "object" &&
-    error !== null &&
-    "checkDiagnostic" in error &&
-    error.checkDiagnostic
-      ? { diagnostic: error.checkDiagnostic }
-      : {}),
+    diagnostics: Array.isArray(fields.diagnostics) ? fields.diagnostics : [],
+    ...(fields.checkDiagnostic ? { diagnostic: fields.checkDiagnostic } : {}),
   };
 }
 

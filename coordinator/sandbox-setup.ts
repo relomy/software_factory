@@ -1,4 +1,5 @@
 import { ungrantedUvGitFetchHint } from "./uv-git-fetch-failure.ts";
+import { isOptionalString, isRecord } from "./json-record.ts";
 import { errorMessageText } from "./error-output.ts";
 import { shellQuote } from "./shell-quote.ts";
 
@@ -17,26 +18,17 @@ export interface SetupFailure {
 }
 
 const isSetupFailure = (value: unknown): value is SetupFailure =>
-  typeof value === "object" &&
-  value !== null &&
-  "command" in value &&
+  isRecord(value) &&
   typeof value.command === "string" &&
-  "output" in value &&
   typeof value.output === "string" &&
-  "exitCode" in value &&
   (value.exitCode === null || typeof value.exitCode === "number") &&
-  (!("hint" in value) ||
-    value.hint === undefined ||
-    typeof value.hint === "string") &&
-  (!("commit" in value) ||
-    value.commit === undefined ||
-    typeof value.commit === "string");
+  isOptionalString(value.hint) &&
+  isOptionalString(value.commit);
 
 // The failed setup command an error carries (see `setupError`), when it carries one. A `setupFailure` that does not
 // have a command, an exit code and output is not a setup failure: the error is then treated as carrying none.
 export function setupFailureOf(error: unknown): SetupFailure | undefined {
-  if (typeof error !== "object" || error === null || !("setupFailure" in error))
-    return undefined;
+  if (!isRecord(error)) return undefined;
   return isSetupFailure(error.setupFailure) ? error.setupFailure : undefined;
 }
 

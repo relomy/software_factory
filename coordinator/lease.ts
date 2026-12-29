@@ -1,4 +1,5 @@
 import { open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { isOptionalString, isRecord } from "./json-record.ts";
 import type { FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -22,17 +23,11 @@ interface LeaseRecord {
 
 // Writers: `acquireOnce` writes `{ taskId, pid, token, acquiredAt }` below, and `releaseLease` rewrites the file with `cleanupError`.
 const isLeaseRecord = (value: unknown): value is LeaseRecord =>
-  typeof value === "object" &&
-  value !== null &&
-  "taskId" in value &&
+  isRecord(value) &&
   typeof value.taskId === "string" &&
-  "pid" in value &&
   typeof value.pid === "number" &&
-  "token" in value &&
   typeof value.token === "string" &&
-  (!("cleanupError" in value) ||
-    value.cleanupError === undefined ||
-    typeof value.cleanupError === "string");
+  isOptionalString(value.cleanupError);
 
 // A lease file's record, or undefined when its JSON is not a lease record. Invalid JSON throws.
 function parseLeaseRecord(text: string): LeaseRecord | undefined {

@@ -1,4 +1,5 @@
 // Operator-facing summary of an ended run: what happened, where the evidence is, and how to clean up.
+import { isRecord } from "./json-record.ts";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { savedActivityTarget } from "./activity.ts";
@@ -17,10 +18,7 @@ import { shellQuote } from "./shell-quote.ts";
 
 // A saved evidence item names a file; an item that does not is left out of the summary's evidence list.
 const hasPath = (item: unknown): item is { path: string } =>
-  typeof item === "object" &&
-  item !== null &&
-  "path" in item &&
-  typeof item.path === "string";
+  isRecord(item) && typeof item.path === "string";
 
 interface HistoryEntry {
   phase?: string;

@@ -1,3 +1,5 @@
+import { isRecord } from "./json-record.ts";
+
 export interface RecordedEvent {
   type?: string;
   operation?: string;
@@ -39,12 +41,7 @@ export function operatorAbandonment(state?: RecoveryState) {
 
 /** Whether a saved event is the operator's abandonment decision. */
 export function isOperatorAbandonment(event: unknown): boolean {
-  return (
-    typeof event === "object" &&
-    event !== null &&
-    "type" in event &&
-    event.type === "operator-abandoned"
-  );
+  return isRecord(event) && event.type === "operator-abandoned";
 }
 
 /**
