@@ -24,10 +24,15 @@ export interface StartTreeHook {
   close(): Promise<void>;
 }
 
-type StartTreeHookConfig = Omit<
-  Parameters<typeof createStartTreeHook>[0],
-  "startingCommit"
->;
+interface StartTreeHookConfig {
+  sourcePath: string;
+  setupCommands: string[];
+  diffBase?: string;
+  diagnosticsDirectory?: string;
+  secrets: () => readonly string[];
+  createSetupPreparer: typeof privateGitSetup;
+  git: (cwd: string, ...args: string[]) => string;
+}
 
 // The run's one hook checkout, opened for the first starting commit asked for; a different commit is a bug.
 export function createRunStartTreeHook(config: StartTreeHookConfig) {
@@ -57,16 +62,7 @@ export function createStartTreeHook({
   secrets,
   createSetupPreparer,
   git,
-}: {
-  sourcePath: string;
-  startingCommit: string;
-  setupCommands: string[];
-  diffBase?: string;
-  diagnosticsDirectory?: string;
-  secrets: () => readonly string[];
-  createSetupPreparer: typeof privateGitSetup;
-  git: (cwd: string, ...args: string[]) => string;
-}): StartTreeHook {
+}: StartTreeHookConfig & { startingCommit: string }): StartTreeHook {
   const tracked = TRACKED_HOOKS.find((path) => {
     try {
       git(sourcePath, "cat-file", "-e", `${startingCommit}:${path}`);
