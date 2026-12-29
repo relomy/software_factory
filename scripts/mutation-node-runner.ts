@@ -19,6 +19,7 @@ import type {
 } from "@stryker-mutator/api/test-runner";
 import type { CoverageData, MutantCoverage } from "@stryker-mutator/api/core";
 import { gitChildEnv } from "../coordinator/git-env.ts";
+import { isRecord } from "../coordinator/json-record.ts";
 import {
   isolatedRootParent,
   ROOT_PREFIX,
@@ -38,9 +39,6 @@ interface NativeSummary {
   duration_ms: number;
   counts: { tests: number; passed: number; failed: number; cancelled: number };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 // A coverage record maps each mutant id to the number of times it was hit. Writer: mutation-node-preload.ts writes `{ file, coverage }` for each test file when its process exits.
 const isCoverageData = (value: unknown): value is CoverageData =>
