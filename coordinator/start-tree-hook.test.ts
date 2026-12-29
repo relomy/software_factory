@@ -212,6 +212,21 @@ plain(
 );
 
 plain(
+  "a husky 8 hook that sources the untracked _/husky.sh fails with the hook, not a rejection",
+  async (t) => {
+    const verdict = await verdictOf(
+      t,
+      "commit-msg",
+      '#!/usr/bin/env sh\n. "$(dirname -- "$0")/_/husky.sh"\nexit 0\n',
+    );
+    assert.throws(
+      verdict,
+      /\.githooks\/commit-msg hook could not run: exit 126.*_\/husky\.sh/su,
+    );
+  },
+);
+
+plain(
   "a hook file with a shebang that is not executable is made executable and runs",
   async (t) => {
     const verdict = await verdictOf(

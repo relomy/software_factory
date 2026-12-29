@@ -149,7 +149,8 @@ export function createStartTreeHook({
 }
 
 // The script that runs the hook on `messageFile`. Like husky's runner: the hook's own tools first on PATH; a script
-// with no shebang runs under `sh -e`. The hook runs as a child of the script's shell, not through `exec`: a hook a
+// with no shebang runs under `sh -e`. A husky 8 hook that sources the generated, untracked `_/husky.sh` cannot run
+// here (setup skips `prepare`), so it exits 126 rather than failing every message. The hook runs as a child of the script's shell, not through `exec`: a hook a
 // signal killed then reaches `hookVerdict` as 128 plus the signal, and one the shell could not start as 126 or 127.
 export function hookScript({
   toolchain,
@@ -167,6 +168,10 @@ export function hookScript({
   return `${toolchain}
 cd ${shellQuote(checkout)}
 export PATH="$PWD/node_modules/.bin:$PATH"
+if grep -q '_/husky.sh' ${target} && [ ! -f "$(dirname ${target})/_/husky.sh" ]; then
+  echo "The hook sources _/husky.sh, which husky generates and the starting commit does not track" >&2
+  exit 126
+fi
 if [ "$(head -c 2 ${target})" = '#!' ]; then
   [ -x ${target} ] || chmod +x ${target}
   ${target} ${file}
