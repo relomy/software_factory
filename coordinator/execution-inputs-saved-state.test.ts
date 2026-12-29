@@ -66,6 +66,13 @@ test("a record of the wrong shape is refused, so routing reports the record unav
     }
   }));
 
+test("an Explore record, whose report is the report's text, is read", () =>
+  withSavedRecord(async ({ stateDirectory, path, record }) => {
+    const explore = { ...record, kind: "explore", report: "# Report text" };
+    await writeFile(path, JSON.stringify(explore));
+    assert.deepEqual(await readSavedState(stateDirectory, task.id), explore);
+  }));
+
 test("a saved record is this run's end only when it links the run and names an end status", () =>
   withSavedRecord(async ({ stateDirectory }) => {
     const saved = await readSavedState(stateDirectory, task.id);

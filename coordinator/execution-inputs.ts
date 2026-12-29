@@ -148,7 +148,7 @@ export type SavedRecord = RetryCandidate &
     inputIdentity?: { title?: string; request?: string; head?: string };
     executionConfig?: ExecutionConfig;
     diagnosticsRunIds?: string[];
-    report?: { status?: string; body?: string };
+    report?: unknown;
     retryOf?: RetryOf;
     currentPhase?: string;
     implementationReport?: { blocker?: string | null } | null;
@@ -172,7 +172,7 @@ export function endedByThisRun(
     : undefined;
 }
 
-/** Whether a parsed saved record has the container shape its readers rely on: an object whose scalar fields are the right type and whose nested fields are objects or arrays where present. A missing field passes (an older run lacks it); the fields inside a nested object are not checked. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; abandon.ts adds the operator event. */
+/** Whether a parsed saved record has the container shape its readers rely on: an object whose scalar fields are the right type and whose nested fields are objects or arrays where present. A missing field passes (an older run lacks it); the fields inside a nested object are not checked, and `report` is not checked at all: an engine run saves an object, an Explore run its text. Writers: `persist` in run-persistence.ts (the engine's `PersistedState`) and explore.ts (an Explore run's record), both through save-record.ts; abandon.ts adds the operator event. */
 export function isSavedRecord(value: unknown): value is SavedRecord {
   return (
     isRecord(value) &&
@@ -189,7 +189,6 @@ export function isSavedRecord(value: unknown): value is SavedRecord {
       "executionConfig",
       "request",
       "publication",
-      "report",
       "retryOf",
       "runRepository",
       "coordinatorIdentity",
