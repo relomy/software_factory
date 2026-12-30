@@ -58,9 +58,10 @@ interface CheckCorrectionScope {
   recordSourceGitNotes: (lines: string[]) => Promise<void>;
 }
 
-// A correction that reports completion on the head it was given: allowed once, for the checks' findings, because the
-// coordinator runs the checks again on that commit and the rerun decides. A hook bypass is deterministic, so a
-// correction that leaves it unchanged fails as it did before.
+// A correction that reports completion on the head it was given: allowed once per run, for the checks' findings,
+// because the coordinator runs the checks again on that commit and the rerun decides. `unchangedCorrection` is set
+// then and kept, so a later unchanged correction fails. A hook bypass is deterministic, so a correction that leaves it
+// unchanged fails as it did before.
 function noteNoChange(state: SavedRun, rerunOnNoChange: boolean) {
   if (!rerunOnNoChange || state.unchangedCorrection)
     throw new Error("Correction must produce a new head");
