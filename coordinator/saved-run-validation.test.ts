@@ -154,6 +154,11 @@ const damages: [Record_, string][] = [
     { hookBypass: { detected: "yes" } },
     "hookBypass.detected must be a boolean",
   ],
+  [{ unchangedCorrection: "none" }, "unchangedCorrection must be an object"],
+  [
+    { unchangedCorrection: { head: 1 } },
+    "unchangedCorrection.head must be a string",
+  ],
   // The coordinator's own line at the top of the review comment.
   [{ unmetVisualEvidenceNote: 1 }, "unmetVisualEvidenceNote must be a string"],
 ];

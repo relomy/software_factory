@@ -29,7 +29,7 @@ export const gitAt = (remote: () => string | null | undefined) => ({
   remoteBranchSha: async () => remote() ?? null,
 });
 
-// A fresh run corrects an introduced check failure, so a saved checks-failed state with its correction budget
+// A fresh run corrects an introduced check failure, so here a saved checks-failed state with its correction budget
 // unspent (what --resume-checks continues) comes from an operator abort at the failing check.
 export function abortedAtFailingChecks() {
   const controller = new AbortController();

@@ -10,7 +10,7 @@ How a run moves through its phases, ends, publishes and recovers. End statuses, 
 Model phases:
 
 - Each implementation or correction invocation is a fresh agent session. A first turn with no usable result is resumed once ([below](#continuation-after-a-missing-result)). A review is several turns of one session; the implement run's review first runs a standards review in a session of its own.
-- Implementations and corrections commit. The coordinator records the resulting Git head.
+- Implementations commit, and so do corrections except one that finds nothing to fix ([Correction](#correction)). The coordinator records the resulting Git head.
 - Implementers may run the configured check commands before committing. The coordinator then runs those exact commands as the authoritative gate after implementation and after every correction.
 - The reviewer may edit, add tests and commit, and never pushes. The runner rejects a dirty worktree after review. The coordinator re-checks and publishes the reviewer's commit.
 
@@ -88,7 +88,7 @@ Trigger:
 - `correctionRequest` decides from the attributed checks result and the hook-gate result alone. It corrects when any failure is `introduced` or the hook gate failed.
 - Correction runs after the initial implementation checks, final checks and a hook-gate rejection. A review's findings never start a correction: an unresolved one holds the pull request as a draft instead.
 - Those three sites share `MAX_CORRECTION_CYCLES` (2), defined in `coordinator/check-correction.ts`, which `correctIfNeeded` there reads.
-- A correction for failed checks may report completion with the head unmoved, no commit and a clean worktree (a dirty one, an invalid result, a question or a blocker is handled as before; an implementation without a commit still fails). The coordinator then runs the configured checks again on that commit, once per run, and counts the correction against the budget. Its own rerun decides, never the model's claim. If the rerun passes, the run continues, and the report and `checkAttempts` show the check failed, then passed on the same commit, so a flaky check gets noticed. If it fails, the run ends `checks-failed` with no second rerun, and the report says the correction made no change. The head is saved as `unchangedCorrection`. A hook-gate correction, or any correction after one that already changed nothing in the run, must still produce a new head and otherwise fails the run.
+- A correction for failed checks may report completion with the head unmoved, no commit and a clean worktree (a dirty one, an invalid result, a question or a blocker is handled as before; an implementation without a commit still fails). The coordinator then runs the configured checks again on that commit, once per run, and counts the correction against the budget. Its own rerun decides, never the model's claim. `checkAttempts` keeps both results. A check that failed on that commit and later passed there (in the rerun, even one where another check still fails, or after a resume) is named in the report as failed then passed on the same commit, so a flaky check gets noticed, and that failure is not blamed on the run. A rerun whose setup failed shows no check passing. If the rerun passes, the run continues. If it fails, the run ends `checks-failed` with no second rerun, and the report says the correction made no change. The head is saved as `unchangedCorrection`. A hook-gate correction, or any correction after one that already changed nothing in the run, must still produce a new head and otherwise fails the run.
 
 Prompt contract:
 
@@ -101,7 +101,7 @@ Ending `checks-failed`:
 - With a mix, the introduced failures are corrected first. The run ends `checks-failed` if only the others remain.
 - When every remaining failure is `pre-existing`, the ended-run report states that main is already red. It names the check, the starting commit and the failing names from the baseline, and says "No changes were published. Fix main, then re-run."
 - The reason: name-level attribution can hide a new break inside an already-failing check, so a run does not proceed on top of one.
-- A saved `checks-failed` state with correction budget left arises only from an operator abort at the failing check, since a fresh run corrects first.
+- A saved `checks-failed` state with an introduced failure and correction budget left arises from an operator abort at the failing check, or from a failed rerun after a correction that changed nothing; otherwise a fresh run corrects first. `--resume-checks` on the head that correction left unchanged runs the checks again and never corrects their failures again.
 - Every `checks-failed` end saves one reason kind in `reasonKind` when it ends (GLOSSARY.md, "checks-failed"): `pre-existing` or `setup-on-starting-commit` exactly when its facts give that retry basis, `correction-budget-spent` when the budget was spent, otherwise `unknown-failures`. `checksFailedKind` (`coordinator/checks-failed-kind.ts`) decides it from the same facts retry derived it from before kinds were saved.
 
 Hook-gate failures:

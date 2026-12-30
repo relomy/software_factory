@@ -7,22 +7,62 @@ import type { PhaseContext } from "./run-task-types.ts";
 import {
   assertReport,
   coordinatorIdentity,
+  corrected,
   correctionRun,
   failing,
   implemented,
   inTemporaryState,
   passed,
+  setupFinding,
   startingCommit,
   task,
 } from "./check-correction-fixture.ts";
 
-const flaky = () => {
+// The outcomes of successive checks runs on one commit; the last one repeats.
+const inTurn = (...outcomes: Record<string, unknown>[]) => {
   let runs = 0;
   return () => {
+    const outcome = outcomes[Math.min(runs, outcomes.length - 1)];
+    assert.ok(outcome);
     runs += 1;
-    return runs === 1 ? failing("check-02 exited with code 1") : passed;
+    return outcome;
   };
 };
+
+const exited = (...checks: number[]) =>
+  failing(...checks.map((check) => `check-0${check} exited with code 1`));
+
+const flaky = () => inTurn(exited(2), passed);
+
+const blamed = (check: string, head: string) =>
+  new RegExp(
+    `${check} fails on ${head} and passes on the starting commit, so this run broke it`,
+    "u",
+  );
+
+// Resumes the run saved in `stateDirectory` at its checks, which return `outcome` at the saved head.
+async function resume(
+  stateDirectory: string,
+  outcome: Record<string, unknown>,
+) {
+  const calls: string[] = [];
+  const state = await runTask(
+    task,
+    {
+      async run(phase: string, context: PhaseContext) {
+        if (context.baseline) return passed;
+        calls.push(phase);
+        if (phase === "checks") return outcome;
+        assert.equal(phase, "review");
+        return { result: "reviewed", reviewedHead: context.currentHead };
+      },
+    },
+    stateDirectory,
+    { coordinatorIdentity, resumeChecks: true, report: { local: true } },
+  );
+  assertReport(state);
+  return { state, calls };
+}
 
 test("an unchanged correction reruns the checks on the same commit, and a passing rerun continues the run", async () => {
   await inTemporaryState(async (stateDirectory) => {
@@ -185,5 +225,159 @@ test("a later failure after a flake passed its rerun does not say the correction
     assert.equal(state.status, "checks-failed");
     assert.match(state.report.body, /check-03 fails on 6666666/);
     assert.doesNotMatch(state.report.body, /the correction made no change/);
+  });
+});
+
+test("a check that passed in the rerun is named flaky and not blamed, while the others still are", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state } = await correctionRun({
+      unchangedCorrection: true,
+      checks: {
+        [startingCommit]: passed,
+        [implemented]: inTurn(exited(1, 2), exited(2, 3)),
+      },
+    })(stateDirectory);
+    assertReport(state);
+
+    assert.equal(state.status, "checks-failed");
+    assert.match(
+      state.report.body,
+      /check-01 failed, then passed on the same commit 3333333 \(failed on attempt 1, passed on attempt 2;/,
+    );
+    assert.doesNotMatch(state.report.body, blamed("check-01", "3333333"));
+    assert.match(state.report.body, blamed("check-02", "3333333"));
+    assert.match(state.report.body, blamed("check-03", "3333333"));
+    assert.doesNotMatch(state.report.body, /check-0[23] failed, then passed/);
+  });
+});
+
+test("a rerun that failed in setup shows no check passing", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state } = await correctionRun({
+      unchangedCorrection: true,
+      checks: {
+        [startingCommit]: passed,
+        [implemented]: inTurn(exited(2), failing(setupFinding(1))),
+      },
+    })(stateDirectory);
+    assertReport(state);
+
+    assert.match(state.report.body, blamed("check-02", "3333333"));
+    assert.doesNotMatch(state.report.body, /failed, then passed/);
+  });
+});
+
+test("a resume that passes after a failed rerun blames no check and words the line from all its attempts", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    await correctionRun({
+      unchangedCorrection: true,
+      checks: { [startingCommit]: passed, [implemented]: exited(2) },
+    })(stateDirectory);
+
+    const { state } = await resume(stateDirectory, passed);
+
+    assert.equal(state.status, "human-review");
+    assert.doesNotMatch(state.report.body, /this run broke it/);
+    assert.match(
+      state.report.body,
+      /check-02 failed, then passed on the same commit 3333333 \(failed on attempts 1 and 2, passed on attempt 3;/,
+    );
+  });
+});
+
+test("a resume that fails again does not correct and does not say the checks were not rerun", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    await correctionRun({
+      unchangedCorrection: true,
+      checks: { [startingCommit]: passed, [implemented]: exited(2) },
+    })(stateDirectory);
+
+    const { state, calls } = await resume(stateDirectory, exited(2));
+
+    assert.equal(state.status, "checks-failed");
+    assert.deepEqual(calls, ["checks"]);
+    assert.match(state.report.body, /the correction made no change/);
+    assert.doesNotMatch(state.report.body, /not rerun a second time/);
+  });
+});
+
+test("a failed rerun after the last correction of the budget is saved as the budget spent", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state } = await correctionRun({
+      unchangedCorrection: corrected,
+      checks: {
+        [startingCommit]: passed,
+        [implemented]: exited(2),
+        [corrected]: exited(2),
+      },
+    })(stateDirectory);
+
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.correctionCycles, 2);
+    assert.equal(state.reasonKind, "correction-budget-spent");
+  });
+});
+
+test("a hook-gate correction that changes nothing fails the run", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    // The gate rejects only once, so an accepted unchanged correction would let the run reach review.
+    let runs = 0;
+    const run = correctionRun({
+      unchangedCorrection: true,
+      checks: { [startingCommit]: passed, [implemented]: passed },
+      options: {
+        hookGate: async () => ({
+          detected: (runs += 1) === 1,
+          evidence: ["hook rejection"],
+          hookChanges: [],
+        }),
+      },
+    })(stateDirectory);
+
+    await assert.rejects(run, /Correction must produce a new head/u);
+  });
+});
+
+test("a failure on a later commit that was then corrected is still blamed on the run", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const reviewed = "6".repeat(40);
+    const heads: Record<string, () => Record<string, unknown>> = {
+      [startingCommit]: () => passed,
+      [implemented]: flaky(),
+      [reviewed]: () => exited(2),
+      [corrected]: () => passed,
+    };
+    const state = await runTask(
+      task,
+      {
+        async run(phase: string, context: PhaseContext) {
+          if (phase === "implementation")
+            return {
+              result: "implemented",
+              head: implemented,
+              summary: "Done.",
+            };
+          if (phase === "checks") return heads[context.head ?? ""]?.();
+          if (phase === "correction")
+            return {
+              result: "implemented",
+              head:
+                context.currentHead === implemented ? implemented : corrected,
+            };
+          return {
+            result: "reviewed",
+            reviewedHead: context.currentHead,
+            head: reviewed,
+          };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, report: { local: true } },
+    );
+    assertReport(state);
+
+    assert.equal(state.status, "human-review");
+    assert.match(state.report.body, blamed("check-02", "6666666"));
+    assert.doesNotMatch(state.report.body, /same commit 6666666/);
   });
 });

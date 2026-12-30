@@ -57,8 +57,10 @@ interface StatusExplanationState
   unchangedCorrection?: { head: string } | null;
   checkAttempts?: {
     head?: string;
+    result?: string;
     attribution?: { check: string; attribution: string }[];
   }[];
+  events?: { type?: string }[];
   publication?: {
     pullRequest?: { draft?: boolean } | null;
     commit?: string | null;
@@ -326,12 +328,23 @@ function mainAlreadyRedLines(state: StatusExplanationState) {
 
 // The correction reported completion without a commit, and the checks failed again on that same commit.
 function noChangeLines(state: StatusExplanationState) {
-  // Only the run's last attempt, on that same commit, is the rerun that failed: a later head's failure is its own.
+  // Only the run's last attempt, on that same commit, is a rerun that failed: a later head's failure is its own, and
+  // so is a failure after the commit once passed.
   const { head } = state.unchangedCorrection ?? {};
-  if (!head || state.checkAttempts?.at(-1)?.head !== head) return [];
+  const attempts = state.checkAttempts ?? [];
+  if (
+    !head ||
+    attempts.at(-1)?.head !== head ||
+    attempts.some(
+      (attempt) => attempt.head === head && attempt.result === "passed",
+    )
+  )
+    return [];
+  // A resume runs the checks on the commit again, so only a run that was not resumed can say they ran once more.
+  const resumed = state.events?.some((event) => event.type === "resume");
   return [
     "",
-    `The checks ran again on ${head.slice(0, 7)} because the correction made no change, and failed again, so they were not rerun a second time.`,
+    `The checks ran again on ${head.slice(0, 7)} because the correction made no change, and failed again${resumed ? "." : ", so they were not rerun a second time."}`,
   ];
 }
 

@@ -224,53 +224,88 @@ function failingCheckText(
   }
 }
 
-/** One line for each failure the checks attributed. The failed attempt of a flake is not blamed on the run: the same
- * commit then passed (`flakyCheckLines`). */
+/** One line for each failure the checks attributed. A failure of a check that later passed on the same commit is not
+ * blamed on the run (`flakyCheckLines`). */
 function failingCheckLines(state: VerifiedFactsState) {
-  const flake = flakeOf(state);
+  const flakes = flakesOf(state);
   return [
-    ...(state.checkAttempts ?? [])
-      .filter((attempt) => attempt !== flake?.failed)
-      .flatMap((attempt) =>
-        (attempt.attribution ?? []).map(
+    ...(state.checkAttempts ?? []).flatMap((attempt) =>
+      (attempt.attribution ?? [])
+        .filter(
+          ({ check }) =>
+            !flakes.some(
+              (flake) =>
+                flake.check === check && flake.failed.includes(attempt.attempt),
+            ),
+        )
+        .map(
           (failure) => `- ${failingCheckText(state, failure, attempt.head)}`,
         ),
-      ),
-    ...flakyCheckLines(state, flake),
+    ),
+    ...flakyCheckLines(state, flakes),
   ];
 }
 
-/** The attempt that failed on the commit a correction left unchanged, and the later one that passed on it. */
-function flakeOf(state: VerifiedFactsState) {
+/** A check that failed on the commit a correction left unchanged and passed there later: the attempts it failed, and
+ * the one that passed it. */
+interface Flake {
+  check: string;
+  failed: number[];
+  passed: number;
+}
+
+function flakesOf(state: VerifiedFactsState) {
   const head = state.unchangedCorrection?.head;
-  if (!head) return undefined;
-  const attempts = state.checkAttempts ?? [];
-  const rerun = attempts.findLast(
-    (attempt) => attempt.head === head && attempt.result === "passed",
+  if (!head) return [];
+  const flakes = new Map<string, Flake>();
+  const attempts = (state.checkAttempts ?? []).filter(
+    (attempt) => attempt.head === head,
   );
-  if (!rerun) return undefined;
-  const failed = attempts.find(
-    (attempt) =>
-      attempt.head === head &&
-      attempt.result === "failed" &&
-      attempt.attempt < rerun.attempt,
+  for (const [index, attempt] of attempts.entries())
+    for (const { check } of attempt.attribution ?? []) {
+      const later = attempts
+        .slice(index + 1)
+        .find((next) => passedCheck(next, check));
+      if (!later) continue;
+      const flake = flakes.get(check);
+      flakes.set(check, {
+        check,
+        failed: [...(flake?.failed ?? []), attempt.attempt],
+        passed: later.attempt,
+      });
+    }
+  return [...flakes.values()];
+}
+
+/** Whether an attempt shows the check passing. Every check runs even after one fails, so a failed attempt passed the
+ * checks it does not list, unless setup failed and none ran. */
+function passedCheck({ result, attribution }: CheckAttempt, check: string) {
+  if (result === "passed") return true;
+  return (
+    result === "failed" &&
+    attribution !== undefined &&
+    !attribution.some(
+      (failure) => failure.check === check || failure.check === "setup",
+    )
   );
-  return failed && { failed, rerun };
 }
 
 /** The checks that failed and then passed on the commit a correction left unchanged, so a flaky one gets noticed. */
-function flakyCheckLines(
-  state: VerifiedFactsState,
-  flake: ReturnType<typeof flakeOf>,
-) {
-  if (!flake) return [];
-  const { failed, rerun } = flake;
-  const names = (failed.attribution ?? []).map(({ check }) =>
-    checkLabel(state, check),
+function flakyCheckLines(state: VerifiedFactsState, flakes: Flake[]) {
+  const head = state.unchangedCorrection?.head.slice(0, 7);
+  // Checks with the same history share a line.
+  const histories = new Map<string, string[]>();
+  for (const { check, failed, passed } of flakes) {
+    const history = `failed on ${failed.length === 1 ? "attempt" : "attempts"} ${failed.join(" and ")}, passed on attempt ${passed}`;
+    histories.set(history, [
+      ...(histories.get(history) ?? []),
+      checkLabel(state, check),
+    ]);
+  }
+  return [...histories].map(
+    ([history, names]) =>
+      `- ${names.join(", ")} failed, then passed on the same commit ${head} (${history}; a correction made no change to that commit). ${names.length === 1 ? "The check is" : "The checks are"} flaky.`,
   );
-  return [
-    `- ${names.length > 0 ? names.join(", ") : "A check"} failed, then passed on the same commit ${failed.head.slice(0, 7)} (attempt ${failed.attempt} failed, attempt ${rerun.attempt} passed after a correction that made no change). The check is flaky.`,
-  ];
 }
 
 /** How the last check attempt relates to the attempt before it, for the "Checks" line. */

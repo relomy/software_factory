@@ -34,8 +34,8 @@ export interface CorrectionRun {
   checks: Record<string, ChecksOutcome | (() => ChecksOutcome)>;
   options?: RunTaskOptions;
   implementedHead?: string;
-  /** A correction reports completion on the head it was given, with no commit. */
-  unchangedCorrection?: boolean;
+  /** A correction reports completion on the head it was given, with no commit: always, or only on the head named. */
+  unchangedCorrection?: boolean | string;
   /** The task the run starts from; `task` by default. */
   from?: typeof task & { input: { images?: unknown } };
 }
@@ -86,7 +86,10 @@ export function correctionRun({
           }
           if (phase === "correction") {
             prompts.push(context.findings);
-            if (unchangedCorrection)
+            if (
+              unchangedCorrection === true ||
+              unchangedCorrection === context.currentHead
+            )
               return { result: "implemented", head: context.currentHead };
             const head = String(nextHead).repeat(40);
             nextHead += 1;

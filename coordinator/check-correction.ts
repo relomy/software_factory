@@ -75,9 +75,8 @@ function endsChecksFailed(
   request: ReturnType<typeof correctionRequest>,
   checks: { failures?: unknown[] } | undefined,
 ) {
-  const failed = (checks?.failures?.length ?? 0) > 0;
-  if (!request) return failed;
-  return failed && state.unchangedCorrection?.head === state.currentHead;
+  if (!request) return (checks?.failures?.length ?? 0) > 0;
+  return state.unchangedCorrection?.head === state.currentHead;
 }
 
 export function makeCheckCorrection({
@@ -226,7 +225,7 @@ export function makeCheckCorrection({
         ended: await finish(
           statePath,
           state,
-          ...checksFailedEnd({ budgetSpent: false }),
+          ...(request ? exhausted() : checksFailedEnd({ budgetSpent: false })),
         ),
       };
     const rejected = request ? null : await rangeRejected(checks);

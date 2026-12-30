@@ -207,3 +207,39 @@ test("implementation: completion with the head unmoved still needs a commit", as
     },
   );
 });
+
+test("correction: completion on a moved head with no recorded commit is refused", async () => {
+  await assert.rejects(
+    finishPhase(
+      "correction",
+      {
+        result: { commits: [] },
+        output: { result: "implemented" },
+        beforeHead,
+      },
+      readers(movedHead),
+    ),
+    {
+      message:
+        "correction must create and commit its changes before reporting completion",
+    },
+  );
+});
+
+test("correction: completion on the unmoved head after recording a commit is refused", async () => {
+  await assert.rejects(
+    finishPhase(
+      "correction",
+      {
+        result: { commits: [{ sha: movedHead }] },
+        output: { result: "implemented" },
+        beforeHead,
+      },
+      readers(beforeHead),
+    ),
+    {
+      message:
+        "correction must create and commit its changes before reporting completion",
+    },
+  );
+});
