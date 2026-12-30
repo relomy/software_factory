@@ -121,6 +121,24 @@ test("a second unchanged correction in one run does not rerun the checks again",
   });
 });
 
+test("the report lists no correction commit and no blame for a flake that passed its rerun", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const { state } = await correctionRun({
+      unchangedCorrection: true,
+      checks: { [startingCommit]: passed, [implemented]: flaky() },
+    })(stateDirectory);
+    assertReport(state);
+
+    assert.doesNotMatch(state.report.body, /Correction commit/);
+    assert.doesNotMatch(state.report.body, /this run broke it/);
+    assert.match(state.report.body, /Implementation commit: 3{40}/);
+    assert.match(
+      state.report.body,
+      /check-02 failed, then passed on the same commit 3333333/,
+    );
+  });
+});
+
 test("a later failure after a flake passed its rerun does not say the correction made no change", async () => {
   await inTemporaryState(async (stateDirectory) => {
     const reviewed = "6".repeat(40);

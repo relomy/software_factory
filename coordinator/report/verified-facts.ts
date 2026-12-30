@@ -156,10 +156,7 @@ export function appendVerifiedFacts(
   if (state.unpushedCommits)
     lines.push(...unpushedCommitLines(state.unpushedCommits));
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
-  for (const attempt of state.checkAttempts ?? [])
-    for (const failure of attempt.attribution ?? [])
-      lines.push(`- ${failingCheckText(state, failure, attempt.head)}`);
-  lines.push(...flakyCheckLines(state));
+  lines.push(...failingCheckLines(state));
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -227,27 +224,52 @@ function failingCheckText(
   }
 }
 
-/** The checks that failed and then passed on the commit a correction left unchanged, so a flaky one gets noticed. */
-function flakyCheckLines(state: VerifiedFactsState) {
+/** One line for each failure the checks attributed. The failed attempt of a flake is not blamed on the run: the same
+ * commit then passed (`flakyCheckLines`). */
+function failingCheckLines(state: VerifiedFactsState) {
+  const flake = flakeOf(state);
+  return [
+    ...(state.checkAttempts ?? [])
+      .filter((attempt) => attempt !== flake?.failed)
+      .flatMap((attempt) =>
+        (attempt.attribution ?? []).map(
+          (failure) => `- ${failingCheckText(state, failure, attempt.head)}`,
+        ),
+      ),
+    ...flakyCheckLines(state, flake),
+  ];
+}
+
+/** The attempt that failed on the commit a correction left unchanged, and the later one that passed on it. */
+function flakeOf(state: VerifiedFactsState) {
   const head = state.unchangedCorrection?.head;
-  if (!head) return [];
+  if (!head) return undefined;
   const attempts = state.checkAttempts ?? [];
   const rerun = attempts.findLast(
     (attempt) => attempt.head === head && attempt.result === "passed",
   );
-  if (!rerun) return [];
+  if (!rerun) return undefined;
   const failed = attempts.find(
     (attempt) =>
       attempt.head === head &&
       attempt.result === "failed" &&
       attempt.attempt < rerun.attempt,
   );
-  if (!failed) return [];
+  return failed && { failed, rerun };
+}
+
+/** The checks that failed and then passed on the commit a correction left unchanged, so a flaky one gets noticed. */
+function flakyCheckLines(
+  state: VerifiedFactsState,
+  flake: ReturnType<typeof flakeOf>,
+) {
+  if (!flake) return [];
+  const { failed, rerun } = flake;
   const names = (failed.attribution ?? []).map(({ check }) =>
     checkLabel(state, check),
   );
   return [
-    `- ${names.length > 0 ? names.join(", ") : "A check"} failed, then passed on the same commit ${head.slice(0, 7)} (attempt ${failed.attempt} failed, attempt ${rerun.attempt} passed after a correction that made no change). The check is flaky.`,
+    `- ${names.length > 0 ? names.join(", ") : "A check"} failed, then passed on the same commit ${failed.head.slice(0, 7)} (attempt ${failed.attempt} failed, attempt ${rerun.attempt} passed after a correction that made no change). The check is flaky.`,
   ];
 }
 
@@ -302,6 +324,13 @@ function taskCommits(state: VerifiedFactsState) {
     const label = COMMIT_LABELS[phase];
     const recorded = status === "completed" ? result : modelWork;
     if (!label || !recorded?.head) continue;
+    // A correction that changed nothing reports the head it was given: no commit to list.
+    if (
+      phase === "correction" &&
+      status === "completed" &&
+      recorded.head === head
+    )
+      continue;
     if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(
