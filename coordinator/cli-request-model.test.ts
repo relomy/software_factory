@@ -24,7 +24,7 @@ import { issueFetcher } from "./issue-fetcher.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
 const ALLOWED =
-  "`codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`";
+  "`codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`, `claude/claude-sonnet-5-6`";
 
 // The credential flags the factory workflow passes: both, whatever model the request gets.
 const CREDENTIALS = [
@@ -128,7 +128,7 @@ for (const [name, issueBody, selection, source] of [
   [
     "no footer",
     "Fix it.",
-    { provider: "claude", model: "claude-sonnet-5-5" },
+    { provider: "claude", model: "claude-sonnet-5-6" },
     "default for implement",
   ],
 ] as const)
@@ -330,7 +330,7 @@ test("review --pr takes its own default and ignores the source issue's footer", 
       },
     );
     assert.equal(out.thrown, undefined);
-    const selection = { provider: "claude", model: "claude-sonnet-5-5" };
+    const selection = { provider: "claude", model: "claude-sonnet-5-6" };
     assert.deepEqual(given[0]?.modelSelection, selection);
     const [name] = await reviewRecords(canonical);
     const saved = await savedRun(join(canonical, name!));

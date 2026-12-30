@@ -4,6 +4,7 @@ export const ALLOWLIST = [
   "codex/gpt-6-luna",
   "codex/gpt-6.1-terra",
   "claude/claude-sonnet-5-5",
+  "claude/claude-sonnet-5-6",
 ] as const satisfies readonly `${"codex" | "claude"}/${string}`[];
 
 export const DEFAULT_MODELS: Readonly<
@@ -12,10 +13,10 @@ export const DEFAULT_MODELS: Readonly<
     (typeof ALLOWLIST)[number]
   >
 > = {
-  implement: "claude/claude-sonnet-5-5",
-  explore: "claude/claude-sonnet-5-5",
-  review: "claude/claude-sonnet-5-5",
-  "update-branch": "claude/claude-sonnet-5-5",
+  implement: "claude/claude-sonnet-5-6",
+  explore: "claude/claude-sonnet-5-6",
+  review: "claude/claude-sonnet-5-6",
+  "update-branch": "claude/claude-sonnet-5-6",
 };
 
 export function allowedModelSelection(value: string): {

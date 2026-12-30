@@ -58,7 +58,7 @@ for (const [name, body, selection, source] of [
   [
     "no footer",
     "Look.",
-    { provider: "claude", model: "claude-sonnet-5-5" },
+    { provider: "claude", model: "claude-sonnet-5-6" },
     "default for explore",
   ],
 ] as const)
@@ -90,7 +90,7 @@ for (const [name, body, selection, source] of [
   });
 
 const ALLOWED =
-  "Allowed entries: `codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`.";
+  "Allowed entries: `codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`, `claude/claude-sonnet-5-6`.";
 
 for (const [name, body, reason] of [
   [

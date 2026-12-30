@@ -93,7 +93,7 @@ test("the first turn of a pull request review is launched with these flags", () 
     assert.ok(agent);
     assert.match(
       agent,
-      /^claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-5' --effort high '--settings' '\{"attribution":\{"commit":"","pr":""\},"showThinkingSummaries":true,"hooks":\{"PreToolUse":\[\{"matcher":"Bash","hooks":\[\{"type":"command","command":"[^"]*claude-shell\/claude-bash-hook\.ts[^"]*"\}\]\}\]\}\}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'$/u,
+      /^claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-6' --effort high '--settings' '\{"attribution":\{"commit":"","pr":""\},"showThinkingSummaries":true,"hooks":\{"PreToolUse":\[\{"matcher":"Bash","hooks":\[\{"type":"command","command":"[^"]*claude-shell\/claude-bash-hook\.ts[^"]*"\}\]\}\]\}\}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'$/u,
     );
   }));
 
