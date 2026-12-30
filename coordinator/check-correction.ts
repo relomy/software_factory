@@ -62,7 +62,7 @@ interface CheckCorrectionScope {
 // because the coordinator runs the checks again on that commit and the rerun decides. `unchangedCorrection` is set
 // then and kept, so a later unchanged correction fails. A hook bypass is deterministic, so a correction that leaves it
 // unchanged fails as it did before.
-function noteNoChange(state: SavedRun, rerunOnNoChange: boolean) {
+function acceptUnchangedCorrection(state: SavedRun, rerunOnNoChange: boolean) {
   if (!rerunOnNoChange || state.unchangedCorrection)
     throw new Error("Correction must produce a new head");
   state.unchangedCorrection = { head: state.currentHead };
@@ -184,7 +184,7 @@ export function makeCheckCorrection({
     }
     const correctedHead = requireHead(correction.head, "correction head");
     if (correctedHead === state.currentHead)
-      noteNoChange(state, rerunOnNoChange);
+      acceptUnchangedCorrection(state, rerunOnNoChange);
     state.currentHead = correctedHead;
     state.correctionCycles += 1;
     await persist(statePath, state);
