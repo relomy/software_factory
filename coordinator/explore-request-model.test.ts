@@ -7,6 +7,11 @@ import test, { type TestContext } from "node:test";
 import { main } from "./cli.ts";
 import { composeRunRecord } from "./run-record.ts";
 import { exploreFixture } from "./explore-fixtures.ts";
+import {
+  ALLOWLIST,
+  allowedModelSelection,
+  DEFAULT_MODELS,
+} from "./model-allowlist.ts";
 import { publishArgs } from "./explore-publish-fixtures.ts";
 import type { RunnerArguments } from "./cli-config-fixtures.ts";
 
@@ -58,7 +63,7 @@ for (const [name, body, selection, source] of [
   [
     "no footer",
     "Look.",
-    { provider: "claude", model: "claude-sonnet-5-6" },
+    allowedModelSelection(DEFAULT_MODELS.explore),
     "default for explore",
   ],
 ] as const)
@@ -89,8 +94,7 @@ for (const [name, body, selection, source] of [
     );
   });
 
-const ALLOWED =
-  "Allowed entries: `codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`, `claude/claude-sonnet-5-6`.";
+const ALLOWED = `Allowed entries: ${ALLOWLIST.map((entry) => `\`${entry}\``).join(", ")}.`;
 
 for (const [name, body, reason] of [
   [
