@@ -72,13 +72,12 @@ function acceptUnchangedCorrection(state: SavedRun, rerunOnNoChange: boolean) {
 // left to correct, or they are the rerun after a correction that changed nothing, and failed again.
 function endsChecksFailed(
   state: SavedRun,
-  request: unknown,
+  request: ReturnType<typeof correctionRequest>,
   checks: { failures?: unknown[] } | undefined,
 ) {
   const failed = (checks?.failures?.length ?? 0) > 0;
-  return request
-    ? failed && state.unchangedCorrection?.head === state.currentHead
-    : failed;
+  if (!request) return failed;
+  return failed && state.unchangedCorrection?.head === state.currentHead;
 }
 
 export function makeCheckCorrection({
