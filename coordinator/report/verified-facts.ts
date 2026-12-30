@@ -230,17 +230,19 @@ function failingCheckText(
 /** The checks that failed and then passed on the commit a correction left unchanged, so a flaky one gets noticed. */
 function flakyCheckLines(state: VerifiedFactsState) {
   const head = state.unchangedCorrection?.head;
+  if (!head) return [];
   const attempts = state.checkAttempts ?? [];
   const rerun = attempts.findLast(
     (attempt) => attempt.head === head && attempt.result === "passed",
   );
+  if (!rerun) return [];
   const failed = attempts.find(
     (attempt) =>
       attempt.head === head &&
       attempt.result === "failed" &&
-      attempt.attempt < (rerun?.attempt ?? 0),
+      attempt.attempt < rerun.attempt,
   );
-  if (!head || !rerun || !failed) return [];
+  if (!failed) return [];
   const names = (failed.attribution ?? []).map(({ check }) =>
     checkLabel(state, check),
   );
