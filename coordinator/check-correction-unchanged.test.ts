@@ -2,14 +2,18 @@
 // commit and lets that rerun decide, never the model's claim.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runTask } from "./engine.ts";
+import type { PhaseContext } from "./run-task-types.ts";
 import {
   assertReport,
+  coordinatorIdentity,
   correctionRun,
   failing,
   implemented,
   inTemporaryState,
   passed,
   startingCommit,
+  task,
 } from "./check-correction-fixture.ts";
 
 const flaky = () => {
@@ -69,5 +73,50 @@ test("an unchanged correction whose rerun fails ends checks-failed with no secon
     assert.equal(calls.includes("review"), false);
     assert.match(state.report.body, /check-02 fails on 3333333/);
     assert.match(state.report.body, /the correction made no change/);
+  });
+});
+
+test("a second unchanged correction in one run does not rerun the checks again", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const reviewed = "6".repeat(40);
+    const calls: string[] = [];
+    let flakes = 0;
+    const run = runTask(
+      task,
+      {
+        async run(phase: string, context: PhaseContext) {
+          calls.push(
+            phase === "checks" ? `checks@${context.head?.slice(0, 1)}` : phase,
+          );
+          if (phase === "implementation")
+            return {
+              result: "implemented",
+              head: implemented,
+              summary: "Done.",
+            };
+          if (phase === "checks") {
+            // Each head fails once, then passes: a flake on the implemented head and another on the reviewer's.
+            if (context.head === startingCommit) return passed;
+            flakes += 1;
+            return flakes % 2 === 1
+              ? failing(`check-0${flakes} exited with code 1`)
+              : passed;
+          }
+          if (phase === "correction")
+            return { result: "implemented", head: context.currentHead };
+          return {
+            result: "reviewed",
+            reviewedHead: context.currentHead,
+            head: reviewed,
+          };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, report: { local: true } },
+    );
+    await assert.rejects(run, /Correction must produce a new head/u);
+
+    assert.equal(calls.filter((call) => call === "correction").length, 2);
+    assert.equal(calls.filter((call) => call === "checks@6").length, 1);
   });
 });
