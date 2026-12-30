@@ -9,6 +9,7 @@ import {
   git,
 } from "../scripts/test-support/scratch-git-repo.ts";
 import { parseOptions } from "./cli-options.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { conflictPhase } from "./update-branch-command.ts";
 
 // A repository whose base tip names the checks the phase's runner is given, and that tip.
@@ -64,10 +65,8 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
     ],
     path,
   );
-  assert.deepEqual(phase.modelSelection, {
-    provider: "claude",
-    model: "claude-sonnet-5-6",
-  });
+  const selection = allowedModelSelection(DEFAULT_MODELS["update-branch"]);
+  assert.deepEqual(phase.modelSelection, selection);
   assert.equal(phase.modelSelectionSource, "default for update-branch");
   const request = {
     runId: "update-branch-7-ab",
@@ -81,7 +80,7 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
   ];
   assert.equal(options.claudeTokenFile, "/token");
   assert.equal(options.codexHome, undefined);
-  assert.equal(options.model, "claude-sonnet-5-6");
+  assert.equal(options.model, selection.model);
   assert.equal(options.branch, "factory/update-branch-7-ab-conflict");
   assert.deepEqual(task, {
     id: "update-branch-7-ab-conflict",

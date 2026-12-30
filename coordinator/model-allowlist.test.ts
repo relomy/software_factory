@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
+import {
+  ALLOWLIST,
+  allowedModelSelection,
+  DEFAULT_MODELS,
+} from "./model-allowlist.ts";
 
 test("accepts each allowlisted entry as a provider and model", () => {
   for (const [value, provider, model] of [
@@ -15,7 +19,7 @@ test("accepts each allowlisted entry as a provider and model", () => {
 test("refuses any other value, naming it and the allowed entries", () => {
   for (const value of ["codex/gpt-nope", "claude/sonnet", "codex/gpt-6-luna "])
     assert.throws(() => allowedModelSelection(value), {
-      message: `Model "${value}" is not allowed; allowed entries: codex/gpt-6-luna, codex/gpt-6.1-terra, claude/claude-sonnet-5-5, claude/claude-sonnet-5-6`,
+      message: `Model "${value}" is not allowed; allowed entries: ${ALLOWLIST.join(", ")}`,
     });
 });
 

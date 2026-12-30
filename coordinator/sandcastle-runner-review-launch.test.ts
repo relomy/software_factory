@@ -6,6 +6,7 @@ import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PROVIDERS } from "./agent-phase-harness.ts";
+import { allowedModelSelection, DEFAULT_MODELS } from "./model-allowlist.ts";
 import { block } from "./sandcastle-runner-turn-fixtures.ts";
 import {
   finding,
@@ -91,9 +92,10 @@ test("the first turn of a pull request review is launched with these flags", () 
     // The settings also carry the Bash hook, whose path is the task's temporary directory (claude-bash-hook.test.ts).
     const [agent] = harness.agents;
     assert.ok(agent);
+    const { model } = allowedModelSelection(DEFAULT_MODELS.review);
     assert.match(
-      agent,
-      /^claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model 'claude-sonnet-5-6' --effort high '--settings' '\{"attribution":\{"commit":"","pr":""\},"showThinkingSummaries":true,"hooks":\{"PreToolUse":\[\{"matcher":"Bash","hooks":\[\{"type":"command","command":"[^"]*claude-shell\/claude-bash-hook\.ts[^"]*"\}\]\}\]\}\}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'$/u,
+      agent.replace(`--model '${model}'`, "--model '<default>'"),
+      /^claude --print --verbose --permission-mode bypassPermissions --output-format stream-json --model '<default>' --effort high '--settings' '\{"attribution":\{"commit":"","pr":""\},"showThinkingSummaries":true,"hooks":\{"PreToolUse":\[\{"matcher":"Bash","hooks":\[\{"type":"command","command":"[^"]*claude-shell\/claude-bash-hook\.ts[^"]*"\}\]\}\]\}\}' '--disable-slash-commands' '--tools' 'Bash,Read,Edit,Write'$/u,
     );
   }));
 

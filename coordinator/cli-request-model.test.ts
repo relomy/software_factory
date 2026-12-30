@@ -21,10 +21,14 @@ import {
   withReviewRequest,
 } from "./review-request-fixture.ts";
 import { issueFetcher } from "./issue-fetcher.ts";
+import {
+  ALLOWLIST,
+  allowedModelSelection,
+  DEFAULT_MODELS,
+} from "./model-allowlist.ts";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 
-const ALLOWED =
-  "`codex/gpt-6-luna`, `codex/gpt-6.1-terra`, `claude/claude-sonnet-5-5`, `claude/claude-sonnet-5-6`";
+const ALLOWED = ALLOWLIST.map((entry) => `\`${entry}\``).join(", ");
 
 // The credential flags the factory workflow passes: both, whatever model the request gets.
 const CREDENTIALS = [
@@ -128,7 +132,7 @@ for (const [name, issueBody, selection, source] of [
   [
     "no footer",
     "Fix it.",
-    { provider: "claude", model: "claude-sonnet-5-6" },
+    allowedModelSelection(DEFAULT_MODELS.implement),
     "default for implement",
   ],
 ] as const)
@@ -330,7 +334,7 @@ test("review --pr takes its own default and ignores the source issue's footer", 
       },
     );
     assert.equal(out.thrown, undefined);
-    const selection = { provider: "claude", model: "claude-sonnet-5-6" };
+    const selection = allowedModelSelection(DEFAULT_MODELS.review);
     assert.deepEqual(given[0]?.modelSelection, selection);
     const [name] = await reviewRecords(canonical);
     const saved = await savedRun(join(canonical, name!));

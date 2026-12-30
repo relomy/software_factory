@@ -56,3 +56,7 @@ By maintainer decision the same day, `explore`'s default also moves to `claude/c
 | `explore`       | `claude/claude-sonnet-5-6` |
 | `review`        | `claude/claude-sonnet-5-6` |
 | `update-branch` | `claude/claude-sonnet-5-6` |
+
+## Amending note 2026-12-30: version bumps
+
+A routine version bump of a default needs no new amending note, because `model-allowlist.ts` and its commit history record it (owner decision, 2026-12-30). A change to the policy, or to which model family an operation uses, still does.
