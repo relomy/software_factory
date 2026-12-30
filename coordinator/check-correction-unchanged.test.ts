@@ -120,3 +120,52 @@ test("a second unchanged correction in one run does not rerun the checks again",
     assert.equal(calls.filter((call) => call === "checks@6").length, 1);
   });
 });
+
+test("a later failure after a flake passed its rerun does not say the correction made no change", async () => {
+  await inTemporaryState(async (stateDirectory) => {
+    const reviewed = "6".repeat(40);
+    let flakes = 0;
+    let nextHead = 7;
+    const state = await runTask(
+      task,
+      {
+        async run(phase: string, context: PhaseContext) {
+          if (phase === "implementation")
+            return {
+              result: "implemented",
+              head: implemented,
+              summary: "Done.",
+            };
+          if (phase === "checks") {
+            if (context.head === startingCommit) return passed;
+            // The implemented head fails once and passes its rerun; every later head fails.
+            if (context.head === implemented) {
+              flakes += 1;
+              return flakes === 1 ? failing("check-02 flaked") : passed;
+            }
+            return failing("check-03 is broken");
+          }
+          if (phase === "correction") {
+            if (context.currentHead === implemented)
+              return { result: "implemented", head: context.currentHead };
+            const head = String(nextHead).repeat(40);
+            nextHead += 1;
+            return { result: "implemented", head };
+          }
+          return {
+            result: "reviewed",
+            reviewedHead: context.currentHead,
+            head: reviewed,
+          };
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity, report: { local: true } },
+    );
+    assertReport(state);
+
+    assert.equal(state.status, "checks-failed");
+    assert.match(state.report.body, /check-03 fails on 6666666/);
+    assert.doesNotMatch(state.report.body, /the correction made no change/);
+  });
+});

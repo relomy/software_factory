@@ -56,6 +56,7 @@ interface StatusExplanationState
   baselineChecks?: { findings?: string[] } | null;
   unchangedCorrection?: { head: string } | null;
   checkAttempts?: {
+    head?: string;
     attribution?: { check: string; attribution: string }[];
   }[];
   publication?: {
@@ -325,10 +326,12 @@ function mainAlreadyRedLines(state: StatusExplanationState) {
 
 // The correction reported completion without a commit, and the checks failed again on that same commit.
 function noChangeLines(state: StatusExplanationState) {
-  if (!state.unchangedCorrection) return [];
+  // Only the run's last attempt, on that same commit, is the rerun that failed: a later head's failure is its own.
+  const { head } = state.unchangedCorrection ?? {};
+  if (!head || state.checkAttempts?.at(-1)?.head !== head) return [];
   return [
     "",
-    `The checks ran again on ${state.unchangedCorrection.head.slice(0, 7)} because the correction made no change, and failed again, so they were not rerun a second time.`,
+    `The checks ran again on ${head.slice(0, 7)} because the correction made no change, and failed again, so they were not rerun a second time.`,
   ];
 }
 
