@@ -54,6 +54,7 @@ interface StatusExplanationState
   hookBypass?: { detected?: boolean; evidence: string[] } | null;
   setupFailure?: SetupFailure | null;
   baselineChecks?: { findings?: string[] } | null;
+  unchangedCorrection?: { head: string } | null;
   checkAttempts?: {
     attribution?: { check: string; attribution: string }[];
   }[];
@@ -128,7 +129,7 @@ export function appendStatusExplanation(
         ? `The final checks, run after the independent review, did not pass. ${consequence}`
         : "Implementation checks did not pass.",
     );
-    lines.push(...mainAlreadyRedLines(state));
+    lines.push(...mainAlreadyRedLines(state), ...noChangeLines(state));
   } else if (outcome.status === "human-review" && outcome.unreadableReview) {
     lines.push(...unreadableReviewLines(state));
   } else if (outcome.status === "human-review" && state.publicationRecovered) {
@@ -319,6 +320,15 @@ function mainAlreadyRedLines(state: StatusExplanationState) {
     state.publication?.branch
       ? "Fix main, then re-run."
       : "No changes were published. Fix main, then re-run.",
+  ];
+}
+
+// The correction reported completion without a commit, and the checks failed again on that same commit.
+function noChangeLines(state: StatusExplanationState) {
+  if (!state.unchangedCorrection) return [];
+  return [
+    "",
+    `The checks ran again on ${state.unchangedCorrection.head.slice(0, 7)} because the correction made no change, and failed again, so they were not rerun a second time.`,
   ];
 }
 

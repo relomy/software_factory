@@ -82,6 +82,8 @@ interface VerifiedFactsState {
     pullRequest?: { url?: string; number?: number } | null;
   } | null;
   checkAttempts?: CheckAttempt[];
+  /** The head a correction reported completion on without a commit (`check-correction.ts`). */
+  unchangedCorrection?: { head: string } | null;
   reviewedHeads?: { head: string; resultHead?: string }[];
   history?: VerifiedFactsEntry[];
   handoff?: RunHandoff;
@@ -157,6 +159,7 @@ export function appendVerifiedFacts(
   for (const attempt of state.checkAttempts ?? [])
     for (const failure of attempt.attribution ?? [])
       lines.push(`- ${failingCheckText(state, failure, attempt.head)}`);
+  lines.push(...flakyCheckLines(state));
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -222,6 +225,28 @@ function failingCheckText(
     default:
       return `${fails} (${attribution})`;
   }
+}
+
+/** The checks that failed and then passed on the commit a correction left unchanged, so a flaky one gets noticed. */
+function flakyCheckLines(state: VerifiedFactsState) {
+  const head = state.unchangedCorrection?.head;
+  const attempts = state.checkAttempts ?? [];
+  const rerun = attempts.findLast(
+    (attempt) => attempt.head === head && attempt.result === "passed",
+  );
+  const failed = attempts.find(
+    (attempt) =>
+      attempt.head === head &&
+      attempt.result === "failed" &&
+      attempt.attempt < (rerun?.attempt ?? 0),
+  );
+  if (!head || !rerun || !failed) return [];
+  const names = (failed.attribution ?? []).map(({ check }) =>
+    checkLabel(state, check),
+  );
+  return [
+    `- ${names.length > 0 ? names.join(", ") : "A check"} failed, then passed on the same commit ${head.slice(0, 7)} (attempt ${failed.attempt} failed, attempt ${rerun.attempt} passed after a correction that made no change). The check is flaky.`,
+  ];
 }
 
 /** How the last check attempt relates to the attempt before it, for the "Checks" line. */
