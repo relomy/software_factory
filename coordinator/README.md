@@ -125,7 +125,7 @@ through unchanged. With neither flag, `run --issue` and `explore` read the
 and `run --issue`, `explore` and `review --pr` otherwise take the operation's
 default (`model-allowlist.ts` holds the allowlist and the defaults; `review --pr`
 reads no footer and inherits neither the implement run's selection nor the source
-issue's footer). The default is `claude/claude-sonnet-5-5` for `run --issue`,
+issue's footer). The default is `claude/claude-sonnet-5-6` for `run --issue`,
 `explore` and `review --pr`. The footer is the issue body's last non-blank line,
 with entries separated by a middle dot with a space on each side; the model
 entry is exactly ``Model: `provider/model` ``. An unlisted, duplicate or

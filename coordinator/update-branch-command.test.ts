@@ -66,7 +66,7 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
   );
   assert.deepEqual(phase.modelSelection, {
     provider: "claude",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
   });
   assert.equal(phase.modelSelectionSource, "default for update-branch");
   const request = {
@@ -81,7 +81,7 @@ test("a Sandcastle run's conflict phase uses the update-branch default model, sa
   ];
   assert.equal(options.claudeTokenFile, "/token");
   assert.equal(options.codexHome, undefined);
-  assert.equal(options.model, "claude-sonnet-5-5");
+  assert.equal(options.model, "claude-sonnet-5-6");
   assert.equal(options.branch, "factory/update-branch-7-ab-conflict");
   assert.deepEqual(task, {
     id: "update-branch-7-ab-conflict",

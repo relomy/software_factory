@@ -45,3 +45,14 @@ By maintainer decision the same day, `explore`'s default also moves to `claude/c
 | `explore`       | `claude/claude-sonnet-5-5` |
 | `review`        | `claude/claude-sonnet-5-5` |
 | `update-branch` | `claude/claude-sonnet-5-5` |
+
+## Amending note 2026-12-30
+
+`claude/claude-sonnet-5-6` joins the allowlist and becomes the default of all four operations (owner decision, 2026-12-30). `claude/claude-sonnet-5-5` stays allowlisted, because the host's scheduled Explore jobs name it and would be refused without it. The defaults in `DEFAULT_MODELS` are now:
+
+| Operation       | Default                    |
+| --------------- | -------------------------- |
+| `implement`     | `claude/claude-sonnet-5-6` |
+| `explore`       | `claude/claude-sonnet-5-6` |
+| `review`        | `claude/claude-sonnet-5-6` |
+| `update-branch` | `claude/claude-sonnet-5-6` |
