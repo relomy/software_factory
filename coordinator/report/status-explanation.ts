@@ -54,9 +54,13 @@ interface StatusExplanationState
   hookBypass?: { detected?: boolean; evidence: string[] } | null;
   setupFailure?: SetupFailure | null;
   baselineChecks?: { findings?: string[] } | null;
+  unchangedCorrection?: { head: string } | null;
   checkAttempts?: {
+    head?: string;
+    result?: string;
     attribution?: { check: string; attribution: string }[];
   }[];
+  events?: { type?: string }[];
   publication?: {
     pullRequest?: { draft?: boolean } | null;
     commit?: string | null;
@@ -128,7 +132,7 @@ export function appendStatusExplanation(
         ? `The final checks, run after the independent review, did not pass. ${consequence}`
         : "Implementation checks did not pass.",
     );
-    lines.push(...mainAlreadyRedLines(state));
+    lines.push(...mainAlreadyRedLines(state), ...noChangeLines(state));
   } else if (outcome.status === "human-review" && outcome.unreadableReview) {
     lines.push(...unreadableReviewLines(state));
   } else if (outcome.status === "human-review" && state.publicationRecovered) {
@@ -319,6 +323,28 @@ function mainAlreadyRedLines(state: StatusExplanationState) {
     state.publication?.branch
       ? "Fix main, then re-run."
       : "No changes were published. Fix main, then re-run.",
+  ];
+}
+
+// The correction reported completion without a commit, and the checks failed again on that same commit.
+function noChangeLines(state: StatusExplanationState) {
+  // Only the run's last attempt, on that same commit, is a rerun that failed: a later head's failure is its own, and
+  // so is a failure after the commit once passed.
+  const { head } = state.unchangedCorrection ?? {};
+  const attempts = state.checkAttempts ?? [];
+  if (
+    !head ||
+    attempts.at(-1)?.head !== head ||
+    attempts.some(
+      (attempt) => attempt.head === head && attempt.result === "passed",
+    )
+  )
+    return [];
+  // A resume runs the checks on the commit again, so only a run that was not resumed can say they ran once more.
+  const resumed = state.events?.some((event) => event.type === "resume");
+  return [
+    "",
+    `The checks ran again on ${head.slice(0, 7)} because the correction made no change, and failed again${resumed ? "." : ", so they were not rerun a second time."}`,
   ];
 }
 

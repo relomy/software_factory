@@ -155,3 +155,91 @@ test("modelWorkOf keeps the model work a thrown error carries and drops any of t
   ])
     assert.equal(modelWorkOf(error), undefined, JSON.stringify(error));
 });
+
+test("correction: completion with the head unmoved and a clean worktree is accepted on that head", async () => {
+  const finished: unknown = await finishPhase(
+    "correction",
+    {
+      result: { commits: [] },
+      output: { result: "implemented", summary: "Nothing to fix." },
+      beforeHead,
+    },
+    readers(beforeHead),
+  );
+  assert.deepEqual(finished, {
+    result: "implemented",
+    head: beforeHead,
+    summary: "Nothing to fix.",
+  });
+});
+
+test("correction: completion with the head unmoved and a dirty worktree is refused", async () => {
+  await assert.rejects(
+    finishPhase(
+      "correction",
+      {
+        result: { commits: [] },
+        output: { result: "implemented" },
+        beforeHead,
+      },
+      { ...readers(beforeHead), readWorkingTreeStatus: async () => " M a.ts" },
+    ),
+    {
+      message: "correction left uncommitted changes in the Sandcastle worktree",
+    },
+  );
+});
+
+test("implementation: completion with the head unmoved still needs a commit", async () => {
+  await assert.rejects(
+    finishPhase(
+      "implementation",
+      {
+        result: { commits: [] },
+        output: { result: "implemented" },
+        beforeHead,
+      },
+      readers(beforeHead),
+    ),
+    {
+      message:
+        "implementation must create and commit its changes before reporting completion",
+    },
+  );
+});
+
+test("correction: completion on a moved head with no recorded commit is refused", async () => {
+  await assert.rejects(
+    finishPhase(
+      "correction",
+      {
+        result: { commits: [] },
+        output: { result: "implemented" },
+        beforeHead,
+      },
+      readers(movedHead),
+    ),
+    {
+      message:
+        "correction must create and commit its changes before reporting completion",
+    },
+  );
+});
+
+test("correction: completion on the unmoved head after recording a commit is refused", async () => {
+  await assert.rejects(
+    finishPhase(
+      "correction",
+      {
+        result: { commits: [{ sha: movedHead }] },
+        output: { result: "implemented" },
+        beforeHead,
+      },
+      readers(beforeHead),
+    ),
+    {
+      message:
+        "correction must create and commit its changes before reporting completion",
+    },
+  );
+});

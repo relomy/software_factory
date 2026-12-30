@@ -267,3 +267,37 @@ test("a legacy run left running is still not resumable", () =>
     );
     assert.equal(await readFile(path, "utf8"), before);
   }));
+
+test("checks that fail after a flake's rerun passed are not reported as the rerun after a correction that changed nothing", () =>
+  withEnvironment(async (environment) => {
+    const { saved } = await interruptedRun(environment, (run) => {
+      // The record a run leaves when it is stopped in review, after an unchanged correction's rerun passed.
+      run.unchangedCorrection = { head: run.currentHead };
+      assert.ok(Array.isArray(run.checkAttempts));
+      const failed: unknown = run.checkAttempts[0];
+      assert.ok(isRecord(failed));
+      run.checkAttempts.push({
+        ...failed,
+        attempt: 2,
+        result: "passed",
+        findings: [],
+        attribution: undefined,
+      });
+    });
+    const state = await resumeInterrupted(
+      environment,
+      {
+        async run(phase: string, context: { baseline?: boolean }) {
+          assert.equal(phase, "checks");
+          return context.baseline
+            ? { result: "passed" }
+            : { result: "failed", findings: ["lint"] };
+        },
+      },
+      { reopenRunRepository: reopenSaved, report: { local: true } },
+    );
+    assert.equal(state.status, "checks-failed");
+    assert.equal(state.unchangedCorrection?.head, saved.currentHead);
+    assert.ok(isRecord(state.report) && typeof state.report.body === "string");
+    assert.doesNotMatch(state.report.body, /the correction made no change/);
+  }));

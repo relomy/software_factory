@@ -82,6 +82,8 @@ interface VerifiedFactsState {
     pullRequest?: { url?: string; number?: number } | null;
   } | null;
   checkAttempts?: CheckAttempt[];
+  /** The head a correction reported completion on without a commit (`check-correction.ts`). */
+  unchangedCorrection?: { head: string } | null;
   reviewedHeads?: { head: string; resultHead?: string }[];
   history?: VerifiedFactsEntry[];
   handoff?: RunHandoff;
@@ -154,9 +156,7 @@ export function appendVerifiedFacts(
   if (state.unpushedCommits)
     lines.push(...unpushedCommitLines(state.unpushedCommits));
   // Attribution comes from re-running the checks on the starting commit, never from the model's text.
-  for (const attempt of state.checkAttempts ?? [])
-    for (const failure of attempt.attribution ?? [])
-      lines.push(`- ${failingCheckText(state, failure, attempt.head)}`);
+  lines.push(...failingCheckLines(state));
   const review = [...(state.history ?? [])]
     .reverse()
     .find((entry) => entry.phase === "review" && entry.status === "completed");
@@ -224,6 +224,90 @@ function failingCheckText(
   }
 }
 
+/** One line for each failure the checks attributed. A failure of a check that later passed on the same commit is not
+ * blamed on the run (`flakyCheckLines`). */
+function failingCheckLines(state: VerifiedFactsState) {
+  const flakes = flakesOf(state);
+  return [
+    ...(state.checkAttempts ?? []).flatMap((attempt) =>
+      (attempt.attribution ?? [])
+        .filter(
+          ({ check }) =>
+            !flakes.some(
+              (flake) =>
+                flake.check === check && flake.failed.includes(attempt.attempt),
+            ),
+        )
+        .map(
+          (failure) => `- ${failingCheckText(state, failure, attempt.head)}`,
+        ),
+    ),
+    ...flakyCheckLines(state, flakes),
+  ];
+}
+
+/** A check that failed on the commit a correction left unchanged and passed there later: the attempts it failed, and
+ * the one that passed it. */
+interface Flake {
+  check: string;
+  failed: number[];
+  passed: number;
+}
+
+function flakesOf(state: VerifiedFactsState) {
+  const head = state.unchangedCorrection?.head;
+  if (!head) return [];
+  const flakes = new Map<string, Flake>();
+  const attempts = (state.checkAttempts ?? []).filter(
+    (attempt) => attempt.head === head,
+  );
+  for (const [index, attempt] of attempts.entries())
+    for (const { check } of attempt.attribution ?? []) {
+      const later = attempts
+        .slice(index + 1)
+        .find((next) => passedCheck(next, check));
+      if (!later) continue;
+      const flake = flakes.get(check);
+      flakes.set(check, {
+        check,
+        failed: [...(flake?.failed ?? []), attempt.attempt],
+        passed: later.attempt,
+      });
+    }
+  return [...flakes.values()];
+}
+
+/** Whether an attempt shows the check passing. Every check runs even after one fails, so a failed attempt passed the
+ * checks it does not list, unless setup failed and none ran. */
+function passedCheck({ result, attribution }: CheckAttempt, check: string) {
+  if (result === "passed") return true;
+  return (
+    result === "failed" &&
+    attribution !== undefined &&
+    !attribution.some(
+      (failure) => failure.check === check || failure.check === "setup",
+    )
+  );
+}
+
+/** The checks that failed and then passed on the commit a correction left unchanged, so a flaky one gets noticed. */
+function flakyCheckLines(state: VerifiedFactsState, flakes: Flake[]) {
+  const head = state.unchangedCorrection?.head.slice(0, 7);
+  // Checks with the same history share a line.
+  const histories = new Map<string, string[]>();
+  for (const { check, failed, passed } of flakes) {
+    const history = `failed on ${failed.length === 1 ? "attempt" : "attempts"} ${failed.join(" and ")}, passed on attempt ${passed}`;
+    histories.set(history, [
+      ...(histories.get(history) ?? []),
+      checkLabel(state, check),
+    ]);
+  }
+  return [...histories].map(
+    ([history, names]) =>
+      `- ${names.join(", ")} failed, then passed on the same commit ${head} (${history}; a correction made no change to that commit). ${names.length === 1 ? "The check is" : "The checks are"} flaky.`,
+  );
+}
+
 /** How the last check attempt relates to the attempt before it, for the "Checks" line. */
 function checkAttemptNote(state: VerifiedFactsState, check: CheckAttempt) {
   const previous =
@@ -275,6 +359,13 @@ function taskCommits(state: VerifiedFactsState) {
     const label = COMMIT_LABELS[phase];
     const recorded = status === "completed" ? result : modelWork;
     if (!label || !recorded?.head) continue;
+    // A correction that changed nothing reports the head it was given: no commit to list.
+    if (
+      phase === "correction" &&
+      status === "completed" &&
+      recorded.head === head
+    )
+      continue;
     if (phase === "review" && recorded.head === (recorded.reviewedHead ?? head))
       continue;
     lines.push(

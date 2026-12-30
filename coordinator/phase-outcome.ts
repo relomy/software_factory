@@ -167,7 +167,16 @@ export async function finishPhase(
       ...(diffSummary ? { diffSummary } : {}),
     };
   }
-  if (!headIsRecordedCommit(afterHead, beforeHead, result.commits)) {
+  // A correction that changes nothing may be right: a check that failed by chance passes again. It reports the head it
+  // was given, and the coordinator reruns the checks on it rather than believe the model.
+  const unchanged =
+    phase === "correction" &&
+    afterHead === beforeHead &&
+    result.commits.length === 0;
+  if (
+    !unchanged &&
+    !headIsRecordedCommit(afterHead, beforeHead, result.commits)
+  ) {
     throw new Error(
       `${phase} must create and commit its changes before reporting completion`,
     );

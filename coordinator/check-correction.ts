@@ -58,6 +58,27 @@ interface CheckCorrectionScope {
   recordSourceGitNotes: (lines: string[]) => Promise<void>;
 }
 
+// A correction that reports completion on the head it was given: allowed once per run, for the checks' findings,
+// because the coordinator runs the checks again on that commit and the rerun decides. `unchangedCorrection` is set
+// then and kept, so a later unchanged correction fails. A hook bypass is deterministic, so a correction that leaves it
+// unchanged fails as it did before.
+function acceptUnchangedCorrection(state: SavedRun, rerunOnNoChange: boolean) {
+  if (!rerunOnNoChange || state.unchangedCorrection)
+    throw new Error("Correction must produce a new head");
+  state.unchangedCorrection = { head: state.currentHead };
+}
+
+// Whether the checks that just ran leave the run ending `checks-failed` without a correction: nothing introduced is
+// left to correct, or they are the rerun after a correction that changed nothing, and failed again.
+function endsChecksFailed(
+  state: SavedRun,
+  request: ReturnType<typeof correctionRequest>,
+  checks: { failures?: unknown[] } | undefined,
+) {
+  if (!request) return (checks?.failures?.length ?? 0) > 0;
+  return state.unchangedCorrection?.head === state.currentHead;
+}
+
 export function makeCheckCorrection({
   phaseRunner,
   task,
@@ -148,7 +169,7 @@ export function makeCheckCorrection({
 
   // One correction cycle on the current head. Returns the finished state when the run ends (a question or a
   // blocker); otherwise the head and the shared cycle budget advance and it returns undefined.
-  const correct = async (findings: string[]) => {
+  const correct = async (findings: string[], rerunOnNoChange: boolean) => {
     const correction = await phase("correction", {
       head: state.currentHead,
       findings,
@@ -161,7 +182,7 @@ export function makeCheckCorrection({
     }
     const correctedHead = requireHead(correction.head, "correction head");
     if (correctedHead === state.currentHead)
-      throw new Error("Correction must produce a new head");
+      acceptUnchangedCorrection(state, rerunOnNoChange);
     state.currentHead = correctedHead;
     state.correctionCycles += 1;
     await persist(statePath, state);
@@ -197,13 +218,14 @@ export function makeCheckCorrection({
         budgetSpent: state.correctionCycles >= MAX_CORRECTION_CYCLES,
       });
     // Nothing introduced is left but the checks still fail: main is already red (or the baseline is
-    // unknown), so nothing is corrected or published.
-    if (!request && (checks?.failures?.length as number) > 0)
+    // unknown), so nothing is corrected or published. The rerun after a correction that changed nothing, when it
+    // fails again, ends the same way: there is no second rerun.
+    if (endsChecksFailed(state, request, checks))
       return {
         ended: await finish(
           statePath,
           state,
-          ...checksFailedEnd({ budgetSpent: false }),
+          ...(request ? exhausted() : checksFailedEnd({ budgetSpent: false })),
         ),
       };
     const rejected = request ? null : await rangeRejected(checks);
@@ -217,7 +239,7 @@ export function makeCheckCorrection({
     if (!request) return undefined;
     if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
       return { ended: await finish(statePath, state, ...exhausted()) };
-    return { ended: await correct(request.findings) };
+    return { ended: await correct(request.findings, !rejected) };
   };
 
   // Verify startingCommit..currentHead against the target repo's hooks. Run once on every head whose checks

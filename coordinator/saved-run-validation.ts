@@ -158,6 +158,13 @@ function recordedRunRepositoryRecord(value: unknown, at: string) {
   });
 }
 
+function unchangedCorrectionRecord(value: unknown) {
+  const record = fields(value, "unchangedCorrection");
+  return open(record, {
+    head: text(record.head, "unchangedCorrection.head"),
+  });
+}
+
 function hookBypassRecord(value: unknown, at: string) {
   const bypass = fields(value, at);
   return open(bypass, { detected: flag(bypass.detected, `${at}.detected`) });
@@ -230,6 +237,15 @@ function savedRunRecord(value: unknown) {
     ...(run.hookBypass === undefined
       ? {}
       : { hookBypass: hookBypassRecord(run.hookBypass, "hookBypass") }),
+    // The head a correction reported completion on without a commit, so the checks reran on it once
+    // (`check-correction.ts`).
+    ...(run.unchangedCorrection === undefined
+      ? {}
+      : {
+          unchangedCorrection: unchangedCorrectionRecord(
+            run.unchangedCorrection,
+          ),
+        }),
     ...(run.executionConfig === undefined
       ? {}
       : {
