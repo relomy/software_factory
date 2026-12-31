@@ -9,6 +9,8 @@ For each fix, add a test that fails without it where a test is practical, and se
 After your last fix, and after re-running the proof commands, run all the configured checks once:
 {{checks}}
 
+Run each check as its own command, with its output sent to a file under `$TMPDIR` and the command itself not piped (`cmd >"$TMPDIR/check.log" 2>&1; echo rc=$?`), so a pipe such as `| tail` cannot replace its exit code. Print that exit code straight after the command, and read the file when it is not 0.
+
 If a check fails, fix the cause in a new commit; never amend or rewrite an earlier one, because the result names a commit for each fix. While repairing, re-run only the command that failed. Once it passes, run all the configured checks again. A repair attempt is one repair commit and its check runs; this whole turn gets at most two. If you cannot make them pass within that limit, revert the fix that broke them with a new commit, run the configured checks again, and leave that finding unresolved, with the reason. If no fix caused the failure, undo nothing: the coordinator's final checks decide.
 
 Once the checks pass, or only a failure no fix caused is left, run the quoted proof commands again if you committed a repair or a revert since they last ran, and treat a changed or failing result as above. After a revert for a failing proof, run all the configured checks again, under the same rules. You are done when no repair or revert is newer than your last proof run, and the configured checks pass on your last commit or only a failure no fix caused is left. A turn that made no commit does not run the checks.
