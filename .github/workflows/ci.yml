@@ -137,6 +137,8 @@ jobs:
         run: |
           date -u +%FT%TZ || true
           uptime || true
+          # Test times differ by the runner's CPU model (docs/ci.md).
+          grep -m1 'model name' /proc/cpuinfo || true
       - name: Run deterministic tests, one part
         # An invalid part makes the command below fail (exit 2) and the step
         # with it: the list is read first, so an empty list never reaches the
