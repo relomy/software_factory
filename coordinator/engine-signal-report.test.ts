@@ -345,7 +345,7 @@ test("a signal during review with a draft pull request open: request Review, as 
     assert.equal(saved.status, "failed");
   }));
 
-test("a signal during the final checks' baseline re-run posts no failure notice on the pull request", () =>
+test("a signal during the final checks' baseline re-run still tells the pull request that they did not pass", () =>
   withEnvironment(async (environment) => {
     const writers = publication(opened);
     const notices: string[] = [];
@@ -390,7 +390,8 @@ test("a signal during the final checks' baseline re-run posts no failure notice 
     );
     assert.equal(saved.failedStage, "final-checks");
     assertCancelled(body, "SIGTERM", ACTION.review);
-    assert.deepEqual(notices, []);
+    assert.equal(notices.length, 1);
+    assert.match(notices[0] ?? "", /Final checks did not pass after review/u);
   }));
 
 test("a cancelled third run says the task cannot be requested again", () =>

@@ -1,7 +1,6 @@
 // Posting the review comments of a run on its pull request: the three factory markers they are deduplicated by, the
 // final-checks notice, the unparsed-review comment (both never throw), and completing the review (lease, edit,
 // comment, mark ready). Private to `coordinator/publication.ts`, which re-exports these.
-import type { StopSignal } from "../run-abort.ts";
 import { inertProse } from "../mentions.ts";
 import { readReview } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
@@ -66,7 +65,6 @@ interface ReviewCommentState {
   failedStage?: string;
   publication?: { pullRequest?: PullRequest | null };
   report?: { commentId?: number | string } | null;
-  stopSignal?: StopSignal;
 }
 
 type ReviewState = PublishState &
@@ -99,9 +97,9 @@ export function checksFailedMarker(taskId: string) {
 }
 
 // Best-effort notice on the pull request that the final checks did not pass after review. It posts only
-// for a final-checks `checks-failed` end that no signal stopped (that run's report says it was cancelled), whose
-// run published through a tracker and has a pull request, and the comment is deduplicated by a run-scoped marker, so
-// a repeated call adds nothing. Its text is fixed: no model output. It never throws and never changes the run: a failed lookup or write comes back as
+// for a final-checks `checks-failed` end whose run published through a tracker and has a pull request, and
+// the comment is deduplicated by a run-scoped marker, so a repeated call adds nothing. Its text is fixed:
+// no model output. It never throws and never changes the run: a failed lookup or write comes back as
 // `{ status: "failed", error }` for the caller to record.
 //   -> { status: "skipped" } | { status: "posted", commentId } | { status: "failed", error }
 export async function notifyFinalChecksFailed({
@@ -120,7 +118,6 @@ export async function notifyFinalChecksFailed({
     !publication ||
     state.status !== "checks-failed" ||
     state.failedStage !== "final-checks" ||
-    state.stopSignal ||
     !pullRequest
   ) {
     return { status: "skipped" };
