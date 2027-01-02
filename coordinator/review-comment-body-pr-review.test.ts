@@ -436,3 +436,32 @@ test("a finding body that opens with a code fence starts on its own line", () =>
   ])
     assert.ok(body.includes(lines.join("\n")), body);
 });
+
+test("a note after a body that ends with a fence starts on its own line, and an opener keeps its info string", () => {
+  const minor = { ...finding, severity: "optional" as const };
+  const body = comment({
+    reviewFindings: [
+      { ...minor, body: "```ts\nretry();\n```", reason: "Out of scope." },
+      {
+        ...minor,
+        confirmed: false,
+        body: "~~~\nwait();\n~~~",
+        settle: { status: "unanswered" },
+      },
+      {
+        ...minor,
+        confirmed: false,
+        body: "````\nstop();\n````",
+        settle: { status: "blocked", reason: "No sandbox." },
+      },
+      { ...minor, body: "See:\n```ts title\nopen();\n```" },
+    ],
+  });
+  for (const lines of [
+    ["  ```", "  Not fixed: Out of scope."],
+    ["  ~~~", "  The settle turn gave no answer."],
+    ["  ````", "  Could not settle: No sandbox."],
+    ["  ```ts title", "  open();"],
+  ])
+    assert.ok(body.includes(lines.join("\n")), `${lines[1]}\n${body}`);
+});

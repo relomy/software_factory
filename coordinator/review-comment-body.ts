@@ -41,11 +41,20 @@ function foldedSection(title: string, lines: string[]) {
 const processFlagsSection = (lines: string[]) =>
   foldedSection("Review process flags", lines);
 
+// The note the coordinator appends to a finding's body, behind the fence that closes it.
+const NOTE_AFTER_FENCE =
+  /^([ \t]*(?:`{3,}|~{3,}))[ \t]+(?=Not fixed: |Could not settle: |The settle turn gave no answer\.$)/mu;
+
 // A finding's bullet when the verdict comes first. It keeps its lines and code blocks, indented under the bullet, so a
-// fence it leaves open ends with the bullet. A body that opens with a fence starts on its own line, where it is one.
+// fence it leaves open ends with the bullet. A fence that opens a body, or closes one with a note behind it, is given
+// its own line, where it is one.
 const findingItem = (line: string) =>
   inertProse(
-    inertFindingMarkdown(line.replace(/^([^\n]*?\):) (?=```|~~~)/u, "$1\n")),
+    inertFindingMarkdown(
+      line
+        .replace(/^([^\n]*?\):) (?=```|~~~)/u, "$1\n")
+        .replace(NOTE_AFTER_FENCE, "$1\n"),
+    ),
   )
     .replaceAll(/\r\n?/gu, "\n")
     .replaceAll(/\n(?=[^\n])/gu, "\n  ");
