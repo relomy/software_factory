@@ -17,6 +17,7 @@ import type { CheckKind, Verdict } from "../result-shape.ts";
 import { exploreOutcomeAndAction, exploreSummaryLines } from "../report.ts";
 import { composeRunRecord, type RunRecord } from "../run-record.ts";
 import {
+  closeOpenFence,
   collapsed,
   fenced,
   modelSelectionSection,
@@ -85,17 +86,7 @@ const oneLine = (text: string) => inert(singleLine(text));
 export const issueTitle = (text: string) => unfooted(singleLine(text));
 
 // A multi-line section, with a code fence it left open closed so it cannot swallow the rest of the report.
-function block(text: string) {
-  let open: string | undefined;
-  for (const line of text.split(/\r\n?|\n/u)) {
-    const [, fence, rest = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line) ?? [];
-    if (!fence) continue;
-    if (!open) {
-      if (fence[0] === "~" || !rest.includes("`")) open = fence;
-    } else if (fence.startsWith(open) && !rest.trim()) open = undefined;
-  }
-  return inert(open ? `${text}\n${open}` : text);
-}
+const block = (text: string) => inert(closeOpenFence(text));
 
 // What a reader sees first: the verdict, its reason and the key points. An architecture review has none. A report cut
 // short by the deadline shows no verdict, whatever its draft held.

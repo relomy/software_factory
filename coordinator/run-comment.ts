@@ -38,6 +38,31 @@ export function fenced(info: string, text: string) {
   return `${fence}${info}\n${neutralizeMarkers(text)}\n${fence}`;
 }
 
+/** The text with a code fence it left open closed, so it cannot swallow what follows. The closing fence takes the
+ * opener's indentation: at a lower one, a fence left open in a list item would end with the item and the closing line
+ * would open another. */
+export function closeOpenFence(text: string) {
+  let open: { indent: string; fence: string } | undefined;
+  for (const line of text.split(/\r\n?|\n/u)) {
+    const [, indent = "", fence, rest = ""] =
+      /^( {0,3})(`{3,}|~{3,})(.*)$/u.exec(line) ?? [];
+    if (!fence) continue;
+    if (!open) {
+      if (fence[0] === "~" || !rest.includes("`")) open = { indent, fence };
+    } else if (fence.startsWith(open.fence) && !rest.trim()) open = undefined;
+  }
+  return open ? `${text}\n${open.indent}${open.fence}` : text;
+}
+
+/** GitHub builds a footnote only where a definition exists, and moves it to the end of the comment. A definition,
+ * also in a quote or a list item, gets a backslash; a reference or a `[^\s]` regex stays as written. */
+export function neutralizeFootnoteDefinitions(text: string) {
+  return text.replaceAll(
+    /^((?:[ \t]*(?:>|[-*+]|\d+[.)]))*[ \t]*)\[\^(?=[^\s\]]+\]:)/gmu,
+    "$1\\[^",
+  );
+}
+
 // 950 -> "950", 9500 -> "9.5k", 45000 -> "45k", 1234567 -> "1.2M".
 function tokenCount(value: number) {
   const short = (n: number, unit: string, digits: number) =>

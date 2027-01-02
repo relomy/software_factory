@@ -374,17 +374,16 @@ export async function completeReview({
       ({ path }) => !state.reviewFixedPaths?.includes(path),
     ),
   });
-  const body =
-    buildReviewCommentBody({
-      marker,
-      state,
-      published,
-      task,
-      unmetNote,
-      descriptionNote: written.descriptionNote,
-    }) +
-    screenshotText +
-    inlineFailureLine(inline);
+  const body = buildReviewCommentBody({
+    marker,
+    state,
+    published,
+    task,
+    unmetNote,
+    descriptionNote: written.descriptionNote,
+    screenshotSection: screenshotText,
+    inlineNotice: inlineFailureLine(inline),
+  });
   const comment = await tracker.postReviewComment({
     pullRequest: published.pullRequest,
     marker,

@@ -39,10 +39,15 @@ export function codeSpan(text: string) {
   return `${delimiter}${pad}${flat}${pad}${delimiter}`;
 }
 
-// A model's text as one line of a comment: no factory marker, no line break, and no `<details>` or `<summary>` tag that
-// could close a folded section early or open another.
+// No `<details>` or `<summary>` tag, so the text cannot close a folded section early or open another. A backslash after
+// the `<` leaves the text readable, also inside a code span or fence.
+export function inertDisclosureTags(text: string): string {
+  return text.replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
+}
+
+// A model's text as one line of a comment: no factory marker, no line break and no disclosure tag.
 export function inertLine(text: string): string {
-  return neutralizeMarkers(text)
-    .replaceAll(/\s*[\r\n]\s*/gu, " ")
-    .replaceAll(/<(\/?)(details|summary)/giu, "<\\$1$2");
+  return inertDisclosureTags(
+    neutralizeMarkers(text).replaceAll(/\s*[\r\n]\s*/gu, " "),
+  );
 }

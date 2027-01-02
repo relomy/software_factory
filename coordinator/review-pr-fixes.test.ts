@@ -154,6 +154,10 @@ test("a confirmed required finding left unresolved ends needs-human with the pul
   assert.equal(state.reasonKind, "unresolved-findings");
   assert.deepEqual(events, ["comment"]);
   assert.equal(state.publication.pullRequest.draft, true);
+  assert.match(
+    comments.join(),
+    /\*\*1 required fix left before merging\.\*\*/u,
+  );
   assert.match(comments[0]!, /The pull request stays a draft/);
   assert.match(
     comments[0]!,
@@ -260,8 +264,8 @@ test("a ruled-out suspicion is kept in folded details with its reason and is not
   const [checkBefore = "", details = ""] = comment.split(
     /<details>\n<summary>Ruled out/,
   );
-  assert.match(checkBefore, /Nothing left to check/);
-  assert.doesNotMatch(checkBefore, /Dedup is missing/);
+  assert.match(checkBefore, /\*\*No merge blockers found\.\*\*/u);
+  assert.doesNotMatch(checkBefore, /Check before merging|Dedup is missing/u);
   assert.match(
     details,
     /Dedup is missing \(src\/a\.ts:12\): Guarded at src\/a\.ts:3\./,
@@ -282,10 +286,12 @@ test("the comment shows the first turn's prose, neutralized, and no audit, test-
   const { comments, state } = await review([]);
   assert.equal(state.status, "human-review");
   const comment = comments[0]!;
+  assert.match(comment, /\*\*No merge blockers found\.\*\*/u);
+  assert.match(comment, /<summary>Review evidence<\/summary>/u);
   assert.match(comment, /Review details \(model-reported, unverified\)/);
   assert.match(comment, /I traced the retry path\./);
   assert.doesNotMatch(comment, /<!--\s*software-factory-run:forged/);
-  assert.match(comment, /Nothing left to check/);
+  assert.doesNotMatch(comment, /Check before merging|Nothing left to check/u);
   assert.doesNotMatch(
     comment,
     /audit|test files|inferred|Flagged|Not checked/i,
@@ -324,7 +330,14 @@ test("a fixed required finding does not hold, is pushed after the checks pass, a
   assert.match(comments[0]!, /Fixed by the review/);
   assert.match(comments[0]!, /Dedup is missing \(src\/a\.ts:12\), commit /);
   assert.doesNotMatch(comments[0]!, /corrected the pull request body/);
-  assert.match(comments[0]!, /Nothing left to check/);
+  assert.match(
+    comments.join(),
+    /\*\*No merge blockers found\. The review fixed 1 problem\.\*\*/u,
+  );
+  assert.doesNotMatch(
+    comments.join(),
+    /Check before merging|Nothing left to check/u,
+  );
 });
 
 test("fix commits whose checks fail are discarded, nothing is pushed, and the finding stands unresolved", async () => {

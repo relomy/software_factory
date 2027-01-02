@@ -4,7 +4,11 @@ import {
   formatReviewDetails,
   formatReviewSummary,
 } from "./run-report-summary.ts";
-import { inertLine } from "./markers.ts";
+import { inertDisclosureTags, inertLine } from "./markers.ts";
+import {
+  closeOpenFence,
+  neutralizeFootnoteDefinitions,
+} from "./run-comment.ts";
 import {
   checkBeforeMergingParts,
   fixedFindingLines,
@@ -21,6 +25,11 @@ import {
 } from "./standards-review-comment.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
+// A finding's line is the model's text: one line, its inline code kept, with no marker, wrapper tag, footnote
+// definition or mention.
+const findingLine = (line: string) =>
+  neutralizeFootnoteDefinitions(neutralizeMentions(inertLine(line)));
+
 // The lines are the model's text. One line each, and no `</details>` or `<summary` in them, so they cannot close the
 // section early or open another; the standards review's section follows this one.
 function foldedSection(title: string, lines: string[]) {
@@ -28,7 +37,7 @@ function foldedSection(title: string, lines: string[]) {
     "<details>",
     `<summary>${title} (${lines.length})</summary>`,
     "",
-    ...lines.map((line) => neutralizeMentions(inertLine(line))),
+    ...lines.map(findingLine),
     "",
     "</details>",
   ].join("\n");
@@ -37,6 +46,91 @@ function foldedSection(title: string, lines: string[]) {
 const processFlagsSection = (lines: string[]) =>
   foldedSection("Review process flags", lines);
 
+// A part of the write-up inside the collapsed section. It keeps its Markdown: only what could leave the section or the
+// part is made harmless. Before the mention pass, which reads a tag as not prose.
+const contained = (text: string) =>
+  closeOpenFence(neutralizeFootnoteDefinitions(inertDisclosureTags(text)));
+
+function writeUpParts(
+  { summary, details }: ReturnType<typeof readReview>,
+  shown: (text: string) => string,
+) {
+  const parts: string[] = [];
+  if (summary) parts.push(formatReviewSummary(shown(summary)));
+  if (details) parts.push(formatReviewDetails(shown(details)));
+  return parts;
+}
+
+const reviewEvidence = (parts: string[]) =>
+  `<details>\n<summary>Review evidence</summary>\n\n${parts.join("\n\n")}\n\n</details>`;
+
+// The first line of a pull request review's comment (#1262), from the same outcome that decides the hold.
+function verdictLine(
+  { held, unresolvedFindings, unmetCriteria }: ReturnType<typeof reviewOutcome>,
+  fixed: number,
+) {
+  const left = unresolvedFindings.length + unmetCriteria.length;
+  const verdict = held
+    ? `${left} required ${left === 1 ? "fix" : "fixes"} left before merging.`
+    : "No merge blockers found.";
+  const done = fixed
+    ? ` The review fixed ${fixed} ${fixed === 1 ? "problem" : "problems"}.`
+    : "";
+  return `**${verdict}${done}**`;
+}
+
+// What the coordinator writes from the structured result, so "Check before merging" is complete by construction. A pull
+// request review opens with the verdict and leaves out an empty list, which the verdict already says.
+function findingSections(
+  saved: ReturnType<typeof readReview>,
+  { owned, verdictFirst }: { owned: boolean; verdictFirst: boolean },
+) {
+  const outcome = reviewOutcome(saved);
+  // Only a record saved before #1292 has criteria.
+  const left = outcome.unmetCriteria.length
+    ? "The review left a required finding unresolved or a criterion unmet."
+    : "The review left a required finding unresolved.";
+  const { needsAction, processFlags, emptyLine } =
+    checkBeforeMergingParts(saved);
+  const line = verdictFirst ? findingLine : inertProse;
+  const check: string[] = [];
+  if (needsAction.length || !verdictFirst)
+    check.push(
+      [
+        "**Check before merging:**",
+        ...(outcome.held
+          ? [
+              // A pull request the factory does not own is never converted or marked ready, so it is not said to be a
+              // draft.
+              owned
+                ? `The pull request stays a draft: ${left.replace("The", "the")}`
+                : `${left} The factory does not own this pull request, so it left its draft state as it was.`,
+            ]
+          : []),
+        ...(needsAction.length ? needsAction : [emptyLine]).map((text) =>
+          line(text),
+        ),
+      ].join("\n"),
+    );
+  const fixedLines = saved.prReview ? fixedFindingLines(saved) : [];
+  const fixed = fixedLines.length
+    ? [["**Fixed by the review:**", ...fixedLines.map(line)].join("\n")]
+    : [];
+  const ruledOutLines = saved.prReview ? ruledOutFindingLines(saved) : [];
+  const ruledOut = ruledOutLines.length
+    ? [foldedSection("Ruled out by the settle turn", ruledOutLines)]
+    : [];
+  if (verdictFirst)
+    return [
+      verdictLine(outcome, fixedLines.length),
+      ...check,
+      ...fixed,
+      ...ruledOut,
+    ];
+  const flags = processFlags.length ? [processFlagsSection(processFlags)] : [];
+  return [...check, ...flags, ...ruledOut, ...fixed];
+}
+
 export function buildReviewCommentBody({
   marker,
   state,
@@ -44,6 +138,8 @@ export function buildReviewCommentBody({
   task,
   unmetNote,
   descriptionNote,
+  screenshotSection = "",
+  inlineNotice = "",
 }: {
   marker: string;
   state: HandoffRun &
@@ -68,50 +164,28 @@ export function buildReviewCommentBody({
   unmetNote?: string;
   // What became of the description the review corrected (ADR 0019): the coordinator's own line, set by `completeReview`.
   descriptionNote?: string;
+  // The screenshots and the notice of inline comments that failed: above the collapsed write-up, which comes last.
+  screenshotSection?: string;
+  inlineNotice?: string;
 }) {
-  const review = [];
   const saved = readReview(state);
-  if (saved.summary) review.push(formatReviewSummary(saved.summary));
-  if (saved.details) review.push(formatReviewDetails(saved.details));
-  // The coordinator writes "Check before merging" from the structured result, so the list is complete by construction.
-  if (saved.saved) {
-    const { held, unmetCriteria } = reviewOutcome(saved);
-    // Only a record saved before #1292 has criteria.
-    const left = unmetCriteria.length
-      ? "The review left a required finding unresolved or a criterion unmet."
-      : "The review left a required finding unresolved.";
-    // A pull request the factory does not own is never converted or marked ready, so it is not said to be a draft.
-    const owned = state.pullRequestReview?.factoryOwned !== false;
-    const { needsAction, processFlags, emptyLine } =
-      checkBeforeMergingParts(saved);
+  // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
+  const comparison = state.pullRequestReview;
+  const nothingToReview =
+    comparison?.diffEmpty === true && published.commit === comparison.head;
+  // A pull request review with structured findings. An Implement run's review saves findings too, and has no comparison.
+  const verdictFirst = Boolean(
+    comparison && !nothingToReview && saved.prReview && saved.saved,
+  );
+  // Shown here in the open, unless a verdict comes first: then it is collapsed and last.
+  const review = verdictFirst ? [] : writeUpParts(saved, (text) => text);
+  if (saved.saved)
     review.push(
-      [
-        "**Check before merging:**",
-        ...(held
-          ? [
-              owned
-                ? `The pull request stays a draft: ${left.replace("The", "the")}`
-                : `${left} The factory does not own this pull request, so it left its draft state as it was.`,
-            ]
-          : []),
-        ...(needsAction.length ? needsAction : [emptyLine]).map((line) =>
-          inertProse(line),
-        ),
-      ].join("\n"),
+      ...findingSections(saved, {
+        owned: comparison?.factoryOwned !== false,
+        verdictFirst,
+      }),
     );
-    if (processFlags.length) review.push(processFlagsSection(processFlags));
-    const ruledOut = saved.prReview ? ruledOutFindingLines(saved) : [];
-    if (ruledOut.length)
-      review.push(foldedSection("Ruled out by the settle turn", ruledOut));
-    const fixed = saved.prReview ? fixedFindingLines(saved) : [];
-    if (fixed.length)
-      review.push(
-        [
-          "**Fixed by the review:**",
-          ...fixed.map((line) => inertProse(line)),
-        ].join("\n"),
-      );
-  }
   if (descriptionNote) review.push(descriptionNote);
   if (state.reviewFixChecksNote)
     review.push(inertProse(state.reviewFixChecksNote));
@@ -119,7 +193,7 @@ export function buildReviewCommentBody({
   if (
     state.prEditRequired &&
     !saved.prReview &&
-    state.pullRequestReview?.factoryOwned === false
+    comparison?.factoryOwned === false
   )
     review.push(
       "The review corrected the pull request body, but the factory does not own this pull request, so the corrected body was not applied.",
@@ -127,23 +201,32 @@ export function buildReviewCommentBody({
   // Last, so an unclosed tag or code fence in the model's text cannot hide what comes after it.
   if (state.standardsReview)
     review.push(standardsReviewSection(state.standardsReview));
-  const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
-  // A PR whose diff against its target was empty at the reviewed head has nothing to review. A reviewer commit makes the diff non-empty.
-  const comparison = state.pullRequestReview;
-  const nothingToReview =
-    comparison?.diffEmpty === true && published.commit === comparison.head;
   const notes = [
     unmetNote,
     reviewHadNoSource(state) ? `**${NO_SOURCE_ISSUE_NOTICE}**` : undefined,
   ].filter(Boolean);
   const top = notes.length ? `${marker}\n\n${notes.join("\n\n")}` : marker;
+  const checks = `Final review of run \`${task.id}\` completed on commit ${published.commit}; the factory's checks passed on that commit.`;
+  if (verdictFirst) {
+    const parts = writeUpParts(saved, contained);
+    const sections = [
+      top,
+      ...review,
+      checks,
+      screenshotSection.trim(),
+      inlineNotice.trim(),
+      parts.length ? reviewEvidence(parts) : "",
+    ];
+    return `${sections.filter(Boolean).join("\n\n")}\n`;
+  }
   // An implement run's comment then has its handoff tier, on one line. `finish` saves the same function's result
   // from the same facts. A review-only run has no tier.
   const opening = comparison ? top : `${top}\n\n${handoffLine(state)}`;
+  const narrative = review.length ? `\n${review.join("\n\n")}\n` : "";
   const body = nothingToReview
     ? `${top}\n\nNothing to review in this PR: its diff against \`${comparison.targetBranch}\` (merge-base ${comparison.mergeBase}, head ${comparison.head}) is empty, so no changes were reviewed. The factory's checks for run \`${task.id}\` passed on commit ${published.commit}.\n${narrative}`
-    : `${opening}\n\nFinal review of run \`${task.id}\` completed on commit ${published.commit}; the factory's checks passed on that commit.\n${narrative}`;
-  return body;
+    : `${opening}\n\n${checks}\n${narrative}`;
+  return body + screenshotSection + inlineNotice;
 }
 
 function handoffLine(run: HandoffRun) {

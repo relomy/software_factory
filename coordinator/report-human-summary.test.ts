@@ -424,9 +424,9 @@ test("the report counts the open review items and counts process flags separatel
       published: { commit: base.currentHead },
       task: { id: base.taskId },
     });
-    const open = comment
-      .split("**Check before merging:**")[1]!
-      .split("<details>")[0]!;
+    const open =
+      comment.split("**Check before merging:**")[1]?.split("<details>")[0] ??
+      "";
     assert.equal(
       open.split("\n").filter((line) => line.startsWith("- ")).length,
       openCount,
