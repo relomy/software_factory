@@ -4,9 +4,16 @@
 
 Final review of run `task-1` completed on commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; the factory's checks passed on that commit.
 
-Review summary (model-reported, unverified)
+Review details (model-reported, unverified)
 
 The change does what the issue asks.
 
 **Check before merging:**
-Nothing to check: the review left nothing unresolved, declined or deferred.
+Nothing left to check: the review found nothing it did not fix.
+
+<details>
+<summary>Standards review: PASS</summary>
+
+Standards: PASS
+
+</details>
