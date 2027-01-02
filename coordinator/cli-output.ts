@@ -212,9 +212,9 @@ function missingCauseNote(outcome: RunOutcome): string | null {
   }
 }
 
-type KindOf<Status> = Extract<RunOutcome, { status: Status }>;
+type OutcomeOf<Status> = Extract<RunOutcome, { status: Status }>;
 
-function needsHumanNote(kind: KindOf<"needs-human">["reasonKind"]): string {
+function needsHumanNote(kind: OutcomeOf<"needs-human">["reasonKind"]): string {
   switch (kind) {
     case "question":
       return "The run needs a decision: see `questions`.";
@@ -235,7 +235,9 @@ function needsHumanNote(kind: KindOf<"needs-human">["reasonKind"]): string {
   }
 }
 
-function checksFailedNote(kind: KindOf<"checks-failed">["reasonKind"]): string {
+function checksFailedNote(
+  kind: OutcomeOf<"checks-failed">["reasonKind"],
+): string {
   switch (kind) {
     case "pre-existing":
       return "Checks failed only on failures that were already there: see the run report.";
@@ -251,7 +253,7 @@ function checksFailedNote(kind: KindOf<"checks-failed">["reasonKind"]): string {
   }
 }
 
-function failedNote(kind: KindOf<"failed">["faultKind"]): string {
+function failedNote(kind: OutcomeOf<"failed">["faultKind"]): string {
   switch (kind) {
     case "invalid-result":
       return "The model's result report was unusable: see the run report.";
