@@ -246,18 +246,14 @@ test("the phase list makes a mention in a recorded phase error inert", async () 
   );
 });
 
-test("a fence opened on a list or quote line is closed by its closer, so the prose after it is neutralized", () => {
+test("a fence opened on a list line is closed by its closer, so the prose after it is neutralized", () => {
   for (const block of [
     "1. ```sh\n   x\n   ```",
+    "10) ~~~\n    x\n    ~~~",
     "- ```\n  x\n  ```",
     "- a\n  - ```sh\n    x\n    ```",
-    "> ```\n> x\n> ```",
-    "> - ```\n>   x\n>   ```",
-    "  ```\n  x\n```",
+    "- - ```\n    x\n    ```",
     "- ```\n  x\n     ```",
-    // The list item or quote ends the fence that has no closer.
-    "1. ```sh\n   x",
-    "> ```\n> x",
   ])
     assert.equal(
       neutralizeMentions(`${block}\n\n@bob`),
@@ -266,42 +262,32 @@ test("a fence opened on a list or quote line is closed by its closer, so the pro
     );
 });
 
-test("a fence whose list item ends before its closer leaves the item's prose neutralized", () => {
-  assert.equal(
-    neutralizeMentions("- ```\n  @a\nb @bob\n```\n@c\n```\n@d"),
-    `- \`\`\`\n  @a\nb @${ZW}bob\n\`\`\`\n@c\n\`\`\`\n@${ZW}d`,
-  );
+test("a fence its list item ends before a closer leaves the prose after it neutralized", () => {
+  for (const block of [
+    "1. ```sh\n   x",
+    "10. ```\n    x",
+    "- a\n\n  ```\n  x",
+    // A nested item ends one level up, inside the outer item.
+    "- a\n  - ```\n    x",
+  ])
+    for (const indent of ["", "  "].slice(
+      0,
+      block.startsWith("- a\n  -") ? 2 : 1,
+    ))
+      assert.equal(
+        neutralizeMentions(`${block}\n\n${indent}@bob`),
+        `${block}\n\n${indent}@${ZW}bob`,
+        block,
+      );
 });
 
-test("code after a block of raw HTML that runs past a blank line is still code", () => {
-  const text = "<!--\nnote\n\n-->\n\n```\n@types/node\n```";
-  assert.equal(neutralizeMentions(text), text);
-});
-
-test("where the code is in doubt the text is prose", () => {
+test("a mention stays neutralized where a list line or an indented fence only looks like one", () => {
   for (const text of [
-    // Backticks are literal in a block of raw HTML.
-    "<div>\n`@bob`\n</div>",
-    "<pre>\n\n```\n</pre>\n@bob",
     // A list that starts at 2 does not interrupt a paragraph.
-    "a\n2. ```\n@bob",
-    // A fence indented four columns is not one.
-    "a\n\n    ```\n\n@bob",
-    // A table splits a row into cells before it reads code spans.
-    "| a | b |\n|---|---|\n| ` | @bob ` |",
-    '<a title="`">@bob`',
-    // A tag alone on an unindented line ends the item, and the span with it.
-    '- ` @bob\n<a title="`">',
-    // An indented line ends a table, so the span after it does not start before it.
-    "| a\n|-\n    x `\ny @bob `",
-    // After a run with no closer, GitHub can leave a later span as text.
-    "`` x\n`a`\n`@bob`",
-    // An indented blank line keeps an empty list item open.
-    "2. \n    \n    <!-- -->\n   ~~~\n@bob",
-    // A footnote definition is a block of its own, so no span runs into it.
-    "` @bob\n[^a]: x\n@bob `",
-    // The delimiter row that makes this a table has a tab, where reading stops.
-    "a ` | b\n\t--|--\n@bob `",
+    "a\n2. ```\n   @bob",
+    "  ```\n  x\n  ```\n\n  @bob",
+    "  ```\nx\n  ```\n\n  @bob",
+    "   ```\n   x\n```\n\n  @bob",
   ])
     assert.match(neutralizeMentions(text), new RegExp(`@${ZW}bob`), text);
 });

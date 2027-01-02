@@ -8,8 +8,6 @@ import {
   inertFindingMarkdown,
   inertLine,
   inertModelMarkdown,
-  neutralizeMarkers,
-  oneLine,
 } from "./markers.ts";
 import {
   checkBeforeMergingParts,
@@ -29,16 +27,12 @@ import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
 // The lines are the model's text. One line each, and no `</details>` or `<summary` in them, so they cannot close the
 // section early or open another; the standards review's section follows this one.
-function foldedSection(
-  title: string,
-  lines: string[],
-  shown: (line: string) => string = inertLine,
-) {
+function foldedSection(title: string, lines: string[]) {
   return [
     "<details>",
     `<summary>${title} (${lines.length})</summary>`,
     "",
-    ...lines.map((line) => neutralizeMentions(shown(line))),
+    ...lines.map((line) => neutralizeMentions(inertLine(line))),
     "",
     "</details>",
   ].join("\n");
@@ -59,15 +53,11 @@ const findingItem = (line: string) =>
     inertFindingMarkdown(
       line
         .replace(/^([^\n]*?\):) (?=```|~~~)/u, "$1\n")
-        .replace(NOTE_AFTER_FENCE, "$1\n")
-        .replaceAll(/\r\n?/gu, "\n")
-        .replaceAll(/\n(?=[^\n])/gu, "\n  "),
+        .replace(NOTE_AFTER_FENCE, "$1\n"),
     ),
-  );
-
-// A ruled-out finding's line in that comment, judged for code once it is one line.
-const ruledOutItem = (line: string) =>
-  inertFindingMarkdown(oneLine(neutralizeMarkers(line)));
+  )
+    .replaceAll(/\r\n?/gu, "\n")
+    .replaceAll(/\n(?=[^\n])/gu, "\n  ");
 
 // A part of the write-up as a quote, so a fence, `<pre>` or the like it leaves open ends with the part.
 const quoted = (part: string) =>
@@ -76,10 +66,13 @@ const quoted = (part: string) =>
     .map((line) => (line ? `> ${line}` : ">"))
     .join("\n");
 
-function writeUpParts({ summary, details }: ReturnType<typeof readReview>) {
+function writeUpParts(
+  { summary, details }: ReturnType<typeof readReview>,
+  shown: (text: string) => string,
+) {
   const parts: string[] = [];
-  if (summary) parts.push(formatReviewSummary(summary));
-  if (details) parts.push(formatReviewDetails(details));
+  if (summary) parts.push(formatReviewSummary(shown(summary)));
+  if (details) parts.push(formatReviewDetails(shown(details)));
   return parts;
 }
 
@@ -143,8 +136,9 @@ function findingSections(
     ? [
         foldedSection(
           "Ruled out by the settle turn",
-          ruledOutLines,
-          verdictFirst ? ruledOutItem : inertLine,
+          verdictFirst
+            ? ruledOutLines.map(inertFindingMarkdown)
+            : ruledOutLines,
         ),
       ]
     : [];
@@ -207,7 +201,7 @@ export function buildReviewCommentBody({
     comparison && !nothingToReview && saved.prReview && saved.saved,
   );
   // Shown here in the open, unless a verdict comes first: then it is collapsed and last.
-  const review = verdictFirst ? [] : writeUpParts(saved);
+  const review = verdictFirst ? [] : writeUpParts(saved, (text) => text);
   if (saved.saved)
     review.push(
       ...findingSections(saved, {
@@ -237,11 +231,8 @@ export function buildReviewCommentBody({
   const top = notes.length ? `${marker}\n\n${notes.join("\n\n")}` : marker;
   const checks = `Final review of run \`${task.id}\` completed on commit ${published.commit}; the factory's checks passed on that commit.`;
   if (verdictFirst) {
-    const parts = writeUpParts(saved).map((part) =>
-      // Quoted first, so code is judged as the comment holds it. The mention pass runs again after the escapes, which
-      // turn a tag, whose attributes it leaves as written, into prose.
-      neutralizeMentions(inertModelMarkdown(quoted(part))),
-    );
+    // The text is made inert before the mention pass, which leaves an HTML tag as written.
+    const parts = writeUpParts(saved, inertModelMarkdown).map(quoted);
     const sections = [
       top,
       ...review,
