@@ -167,6 +167,28 @@ for (const signal of SIGNALS) {
     }));
 }
 
+test("a baseline check re-run that fails for its own reason does not read as cancelled when a signal also arrives", () =>
+  withEnvironment(async (environment) => {
+    const { saved, body } = await signalled(
+      environment,
+      "SIGINT",
+      (phase, context) => {
+        if (phase === "implementation") return implemented(editedHead);
+        if (context.baseline) {
+          process.emit("SIGINT");
+          throw new Error("disk full");
+        }
+        return { result: "failed", findings: ["check-01: broken"] };
+      },
+    );
+    assert.match(
+      body,
+      /^\*\*Outcome:\*\* ❌ Failed: checks did not pass$/mu,
+      body,
+    );
+    assert.equal(saved.stopSignal, undefined);
+  }));
+
 test("a signal that stops a correction from starting reads as cancelled", () =>
   withEnvironment(async (environment) => {
     const { saved, body } = await signalled(
