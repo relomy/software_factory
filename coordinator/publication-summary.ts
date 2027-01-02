@@ -8,6 +8,7 @@ import {
 import { reopenRunRepository } from "./run-repository.ts";
 import { readRunOutcome } from "./run-outcome-read.ts";
 import { WORKFLOW_FILES_NEED_HUMAN } from "./workflow-files-need-human.ts";
+import type { StopSignal } from "./run-abort.ts";
 
 interface PublicationState {
   currentHead?: string;
@@ -20,6 +21,7 @@ interface PublicationState {
   report?: { status?: string };
   history?: { phase?: string }[];
   status?: string;
+  stopSignal?: StopSignal;
 }
 
 export function retainedPublicationCommit(state: PublicationState) {
@@ -47,25 +49,44 @@ export function retainedPublicationCommit(state: PublicationState) {
   }
 }
 
+// A publication left unfinished: where it stopped and what resumes it. A run a signal stopped has no blocker to resolve.
+function unfinishedPublication(
+  state: PublicationState,
+  recoverability: string,
+) {
+  const recoverable =
+    recoverability === "available" && !publicationRecoveryProblem(state);
+  const inspect =
+    "Inspect the saved run and restore retained storage if needed before requesting recovery.";
+  if (state.stopSignal)
+    return {
+      stoppedAt: "cancelled before it finished",
+      recoverability,
+      next: recoverable
+        ? "Reapply agent:implement if the work is still wanted; that resumes publication."
+        : inspect,
+    };
+  return {
+    stoppedAt:
+      state.failedPhase === "publication"
+        ? "branch or draft pull request publication"
+        : state.report?.status === "failed" &&
+            state.publication?.pullRequest &&
+            !state.failedPhase &&
+            !state.failedStage
+          ? "outcome reporting"
+          : "checks before publication",
+    recoverability,
+    next: recoverable
+      ? "Resolve the blocker in the coordinator log, then reapply agent:implement."
+      : inspect,
+  };
+}
+
 export function publicationSummary(state: PublicationState) {
   const recoverability = retainedPublicationCommit(state);
   if (state.publicationNeedsAttention)
-    return {
-      stoppedAt:
-        state.failedPhase === "publication"
-          ? "branch or draft pull request publication"
-          : state.report?.status === "failed" &&
-              state.publication?.pullRequest &&
-              !state.failedPhase &&
-              !state.failedStage
-            ? "outcome reporting"
-            : "checks before publication",
-      recoverability,
-      next:
-        recoverability === "available" && !publicationRecoveryProblem(state)
-          ? "Resolve the blocker in the coordinator log, then reapply agent:implement."
-          : "Inspect the saved run and restore retained storage if needed before requesting recovery.",
-    };
+    return unfinishedPublication(state, recoverability);
   if (state.failedStage === WORKFLOW_FILES_NEED_HUMAN)
     return {
       stoppedAt:
