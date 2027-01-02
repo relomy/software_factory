@@ -126,6 +126,10 @@ test("the macOS job selects the Command Line Tools before the tests", () => {
   assert.match(job, /FACTORY_LIST_SKIPS: "1"/u);
   assert.match(job, /FACTORY_UNIT_SUITE_TIMEOUT_MS: "1200000"/u);
   assert.match(job, /timeout-minutes: 30\n/u);
+  // The GNU sed Seatbelt test skips without it, and the gate fails on a skip.
+  const install = job.indexOf("brew install gnu-sed");
+  assert.notEqual(install, -1);
+  assert.ok(install < job.indexOf("npm run test:unit"));
 });
 
 test("the macOS workflow runs nightly and on dispatch, not on pushes or pull requests", () => {

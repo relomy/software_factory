@@ -43,6 +43,12 @@ jobs:
         run: |
           sudo xcode-select -s /Library/Developer/CommandLineTools
           xcrun --kill-cache
+      - name: Install GNU sed
+        # The GNU sed Seatbelt test skips without it, and the gate fails on a
+        # skip (docs/coordinator/sandbox-boundaries.md#gnu-sed).
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install gnu-sed
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: package.json
