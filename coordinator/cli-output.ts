@@ -230,7 +230,7 @@ function needsHumanNote(kind: OutcomeOf<"needs-human">["reasonKind"]): string {
     case "unresolved-findings":
       return "Review findings are unresolved: see the run report.";
     case "invalid-result":
-      return "The model's result report was unusable: see the run report.";
+      return failedNote(kind);
     case "before-reason-kinds":
       return "The run needs a human and names no reason kind: see `questions`, `blocker` and the run report.";
   }
