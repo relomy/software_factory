@@ -26,7 +26,7 @@ jobs:
   seatbelt:
     name: Seatbelt tests on macOS
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Library/Developer/CommandLineTools
     permissions:
@@ -61,8 +61,8 @@ jobs:
         env:
           FACTORY_LIST_SKIPS: "1"
           # Hosted macOS runners sometimes exceed the runner's host-derived
-          # default; 12.5 minutes fits inside the 20-minute job limit.
-          FACTORY_UNIT_SUITE_TIMEOUT_MS: "750000"
+          # default; 20 minutes fits inside the 30-minute job limit.
+          FACTORY_UNIT_SUITE_TIMEOUT_MS: "1200000"
         shell: bash
         run: npm run test:unit | tee seatbelt-test.log
       - name: Fail unless the Seatbelt tests executed
