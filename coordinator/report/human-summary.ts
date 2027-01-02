@@ -11,6 +11,7 @@ import {
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { plainCommentLine } from "../run-comment.ts";
 import type { NextRequest } from "../run-outcome.ts";
+import type { StopSignal } from "../run-abort.ts";
 import { codeSpan, inertLine } from "../markers.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { checkBeforeMergingParts, unresolvedLines } from "../review-gate.ts";
@@ -48,7 +49,7 @@ export interface HumanSummaryState extends SavedReviewState {
   /** The receiver's automatic review follows this end: implementation is done, the review is still to come. */
   automaticReviewFollows?: boolean;
   /** The signal that stopped the run before it finished, and what a new request would then do. */
-  stopSignal?: string;
+  stopSignal?: StopSignal;
   nextRequest?: NextRequest;
   /** Commits the run left on its task branch when its deadline passed; written by `rescueUnpushedCommits`. */
   unpushedCommits?: UnpushedCommits;

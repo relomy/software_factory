@@ -1,6 +1,7 @@
 // Posting the review comments of a run on its pull request: the three factory markers they are deduplicated by, the
 // final-checks notice, the unparsed-review comment (both never throw), and completing the review (lease, edit,
 // comment, mark ready). Private to `coordinator/publication.ts`, which re-exports these.
+import type { StopSignal } from "../run-abort.ts";
 import { inertProse } from "../mentions.ts";
 import { readReview } from "../saved-review.ts";
 import { fenceFor, neutralizeMarkers } from "../markers.ts";
@@ -65,7 +66,7 @@ interface ReviewCommentState {
   failedStage?: string;
   publication?: { pullRequest?: PullRequest | null };
   report?: { commentId?: number | string } | null;
-  stopSignal?: string;
+  stopSignal?: StopSignal;
 }
 
 type ReviewState = PublishState &

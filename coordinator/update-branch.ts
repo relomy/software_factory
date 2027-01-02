@@ -289,8 +289,7 @@ interface SavedUpdateBranch extends Record<string, unknown> {
 // The run was stopped from outside. Reached only before the push, so nothing was pushed.
 function stoppedEnd(reason: unknown): Ended {
   const stopSignal = stopSignalOf(reason);
-  if (stopSignal)
-    return { end: { outcome: "needs-human", cancelled: stopSignal } };
+  if (stopSignal) return { end: { outcome: "needs-human", stopSignal } };
   return {
     end: {
       outcome: "needs-human",
