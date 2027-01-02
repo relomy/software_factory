@@ -112,13 +112,13 @@ function failedEndDetails(
   state: SavedRun,
   stops: Stops,
   request: ReturnType<typeof correctionRequest>,
-  checks: { findings?: string[] | undefined } | undefined,
+  checks: { findings?: string[] | undefined; failures?: unknown[] } | undefined,
   failedStage: string | undefined,
 ) {
   const correctionCut =
     request !== null &&
     state.correctionCycles < MAX_CORRECTION_CYCLES &&
-    state.unchangedCorrection?.head !== state.currentHead;
+    !endsChecksFailed(state, request, checks);
   const stopSignal = correctionCut
     ? stopSignalOf(stops.signal?.reason)
     : request
