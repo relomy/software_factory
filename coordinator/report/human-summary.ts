@@ -323,6 +323,9 @@ function configuredChecks(state: HumanSummaryState) {
 function checksText(state: HumanSummaryState) {
   const check = state.checkAttempts?.at(-1);
   if (!check) return "Checks not run";
+  // The signal is what ended a check that a stopped run records as an error, unless the check reached its limit.
+  if (state.stopSignal && check.result === "error" && !lastCheckTimeout(state))
+    return "Checks interrupted";
   return check.result === "passed"
     ? `Factory checks passed${configuredChecks(state)}`
     : `Checks ${check.result}`;

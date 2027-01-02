@@ -223,6 +223,21 @@ test("a baseline check re-run that fails for its own reason does not read as can
     assert.equal(saved.stopSignal, undefined);
   }));
 
+test("a check that a signal cut short reads as interrupted, not as an error", () =>
+  withEnvironment(async (environment) => {
+    const { body } = await signalled(
+      environment,
+      "SIGINT",
+      (phase, _context, stop) =>
+        phase === "implementation" ? implemented(editedHead) : stop(),
+    );
+    assert.match(
+      body,
+      /^\*\*Checks and review:\*\* Checks interrupted · Review: none$/mu,
+      body,
+    );
+  }));
+
 test("a signal that stops a correction from starting reads as cancelled", () =>
   withEnvironment(async (environment) => {
     const { saved, body } = await signalled(
