@@ -17,7 +17,7 @@ The PR's **Before** evidence is that red run, pasted. If the code came first, re
 
 A wording-only prompt change has no red run, because tests hold what code does with a prompt, not its wording. A replay takes that place as the **Before** evidence; for the review prompts, see [review replay](coordinator/review-replay.md).
 
-The goldens factory_ops reads ([the list](../coordinator/README.md#fixtures-factory_ops-reads)) change only on purpose: the run comments in `coordinator/fixtures/run-comment/` (`coordinator/run-comment.test.ts`), the candidate issue and the cut stream in `coordinator/fixtures/written-format/` (`coordinator/explore-candidate-filing.test.ts`, `coordinator/sandcastle-runner-agent-stream.test.ts`). Run `UPDATE_GOLDEN=1 node scripts/run-unit-tests.ts <test-file>` to rewrite one set, then read the diff.
+The goldens factory_ops reads ([the list](../coordinator/README.md#fixtures-factory_ops-reads)) change only on purpose: the run comments and pull request review comments in `coordinator/fixtures/run-comment/` (`coordinator/run-comment.test.ts`, `coordinator/review-comment-body-golden.test.ts`), the candidate issue and the cut stream in `coordinator/fixtures/written-format/` (`coordinator/explore-candidate-filing.test.ts`, `coordinator/sandcastle-runner-agent-stream.test.ts`). Run `UPDATE_GOLDEN=1 node scripts/run-unit-tests.ts <test-file>` to rewrite one set, then read the diff.
 
 ## Unit runner
 

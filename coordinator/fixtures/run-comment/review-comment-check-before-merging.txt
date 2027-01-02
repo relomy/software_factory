@@ -1,0 +1,21 @@
+<!-- software-factory-review:task-1 -->
+
+**Handoff tier: full-review** for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: sensitive path changed: AGENTS.md
+
+Final review of run `task-1` completed on commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; the factory's checks passed on that commit.
+
+Review summary (model-reported, unverified)
+
+The change does what the issue asks.
+
+**Check before merging:**
+The pull request stays a draft: the review left a required finding unresolved.
+- Unresolved (required, spec): Override is ignored (src/config.ts:4): the fix needs a decision on precedence
+- Declined (optional, spec): Default is repeated (src/config.ts:4): the two defaults differ on purpose
+
+<details>
+<summary>Review process flags (1)</summary>
+
+- Flagged: the review returned no audit.
+
+</details>
