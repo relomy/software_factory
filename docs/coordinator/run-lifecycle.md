@@ -177,7 +177,7 @@ Limits:
 
 ## Ends and the CLI summary
 
-What each end means (exit code, `reasonKind`, labels, pull request, retry, the report's Your action line) is in [run-ends.md](run-ends.md). The `status` string in the JSON summary is the source of truth. The summary's `error` holds a recorded cause only (the state's `error`, else its `reason`); a non-success end that recorded neither carries a fixed sentence for its status and reason kind in `note`.
+What each end means (exit code, `reasonKind`, labels, pull request, retry, the report's Your action line) is in [run-ends.md](run-ends.md). The `status` string in the JSON summary is the source of truth. The summary's `error` holds a recorded cause only: the state's `error`, else its `reason`, else the result error saved on the history entry of the unusable result that ended the run. `reason` is printed only for a non-success or invalid-result end, and the history entry's error only for an invalid-result end; for both rules, an unreadable review that exits 0 counts as an invalid-result end. A non-success end with none of the three carries a fixed sentence for its status and reason kind in `note`.
 
 A `needs-human` end and its state:
 
