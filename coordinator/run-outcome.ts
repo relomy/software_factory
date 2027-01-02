@@ -5,6 +5,8 @@ import type { ReportTarget, RunReportState } from "./report.ts";
 import { persist } from "./run-persistence.ts";
 import { publicationIntent } from "./recovery-classification.ts";
 import { checksFailedKind } from "./checks-failed-kind.ts";
+import { routeImplementRequest } from "./implement-routing.ts";
+import type { StopSignal } from "./run-abort.ts";
 import {
   runHandoff,
   type HandoffRun,
@@ -15,6 +17,14 @@ import type { ChecksFailedKind, FaultKind, ReasonKind } from "./reason-kind.ts";
 import type { HumanStopResult } from "./result-shape.ts";
 import type { SetupFailure } from "./sandbox-setup.ts";
 import type { StopCode } from "./stop-code.ts";
+
+/** What a new Implement request for an ended run would do: start it again, resume its publication, need a new comment
+ * first, or be refused. */
+export type NextRequest =
+  | "retry"
+  | "recover-publication"
+  | "comment-first"
+  | "refused";
 
 /** The fields an end writes into run state; a `needs-human` end names its reason kind (`NeedsHumanDetails`), and so
  * does a `checks-failed` end (`ChecksFailedDetails`). A `failed` end names one only for a fault (`FailedDetails`). */
@@ -34,6 +44,8 @@ export interface EndDetails {
   unreadableReview?: { error: string; comment: unknown };
   /** Why a thrown error ended the run, assigned where it was thrown (`stop-code.ts`). */
   stopCode?: StopCode;
+  /** The signal that stopped the run before it finished; only the report reads it. */
+  stopSignal?: StopSignal;
 }
 
 /** The details of a `needs-human` end, which always names its reason kind. */
@@ -80,7 +92,16 @@ export function checksFailed(
   };
 }
 
+function nextRequestOf(state: OutcomeState): NextRequest {
+  const decision = routeImplementRequest(state);
+  if (decision.route === "retry" || decision.route === "recover-publication")
+    return decision.route;
+  return decision.code === "no-new-input" ? "comment-first" : "refused";
+}
+
 interface OutcomeState {
+  stopSignal?: StopSignal;
+  nextRequest?: NextRequest;
   status?: string;
   // An existing pull request under review: the run is review-only.
   pullRequestReview?: unknown;
@@ -130,6 +151,9 @@ export async function finish<State extends OutcomeState & HandoffRun>(
   state.status = status;
   state.currentPhase = "finished";
   state.finishedAt = new Date().toISOString();
+  // Neither outlives its end: a resumed run that ends again was not stopped by the earlier signal.
+  delete state.stopSignal;
+  delete state.nextRequest;
   Object.assign(state, details);
   // Only an implement run hands its own pull request over; an earlier tier never outlives its end.
   delete state.handoff;
@@ -148,6 +172,8 @@ export async function finish<State extends OutcomeState & HandoffRun>(
     if (follows) state.automaticReviewFollows = true;
     else delete state.automaticReviewFollows;
   }
+  // The report of a stopped run says what a new request would do, as the request routing decides it from this record.
+  if (state.stopSignal) state.nextRequest = nextRequestOf(state);
   await persist(statePath, state);
   terminalObservations.set(state, {
     start: state.startedAt,

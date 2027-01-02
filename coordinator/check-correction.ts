@@ -22,6 +22,8 @@ import {
 } from "./check-attribution.ts";
 import type { checkCommitHooks } from "./hook-gate.ts";
 import { errorMessageText } from "./error-output.ts";
+import { stopSignalDetails } from "./run-abort.ts";
+import { isRecord } from "./json-record.ts";
 import { lastCheckTimeout } from "./check-timeout.ts";
 import type { FixChecksVerdict } from "./review-fix-checks.ts";
 
@@ -77,6 +79,27 @@ function endsChecksFailed(
 ) {
   if (!request) return (checks?.failures?.length ?? 0) > 0;
   return state.unchangedCorrection?.head === state.currentHead;
+}
+
+// The details of a `checks-failed` end. A signal marks it as stopped only when it cut short what would have settled the
+// failing checks: the baseline run, or a correction still to be made.
+function failedEndDetails(
+  state: SavedRun,
+  signal: AbortSignal | undefined,
+  request: ReturnType<typeof correctionRequest>,
+  checks: { findings?: string[] | undefined } | undefined,
+  failedStage: string | undefined,
+) {
+  const cutShort = request
+    ? state.correctionCycles < MAX_CORRECTION_CYCLES &&
+      state.unchangedCorrection?.head !== state.currentHead
+    : isRecord(state.baselineChecks) &&
+      state.baselineChecks.error !== undefined;
+  return {
+    findings: checks?.findings ?? [],
+    ...(failedStage ? { failedStage } : {}),
+    ...(cutShort ? stopSignalDetails(signal?.reason) : {}),
+  };
 }
 
 export function makeCheckCorrection({
@@ -206,10 +229,7 @@ export function makeCheckCorrection({
       "checks-failed",
       checksFailed(
         state,
-        {
-          findings: checks?.findings ?? [],
-          ...(failedStage ? { failedStage } : {}),
-        },
+        failedEndDetails(state, signal, request, checks, failedStage),
         { budgetSpent },
       ),
     ];

@@ -10,6 +10,7 @@ import {
 } from "../check-timeout.ts";
 import { blockerOf, type FaultKind, type ReasonKind } from "../reason-kind.ts";
 import { plainCommentLine } from "../run-comment.ts";
+import type { NextRequest } from "../run-outcome.ts";
 import { codeSpan, inertLine } from "../markers.ts";
 import { readRunOutcome } from "../run-outcome-read.ts";
 import { checkBeforeMergingParts, unresolvedLines } from "../review-gate.ts";
@@ -46,6 +47,9 @@ export interface HumanSummaryState extends SavedReviewState {
   unreadableReview?: unknown;
   /** The receiver's automatic review follows this end: implementation is done, the review is still to come. */
   automaticReviewFollows?: boolean;
+  /** The signal that stopped the run before it finished, and what a new request would then do. */
+  stopSignal?: string;
+  nextRequest?: NextRequest;
   /** Commits the run left on its task branch when its deadline passed; written by `rescueUnpushedCommits`. */
   unpushedCommits?: UnpushedCommits;
 }
@@ -75,7 +79,34 @@ interface Ending {
   items?: string[];
 }
 
+// A run a signal stopped: nothing broke, so the action is only how to ask again, if the work is still wanted. A
+// refused request with a pull request open still has Review.
+function cancelled(state: HumanSummaryState): Ending {
+  return {
+    outcome: "⏹ Cancelled before it finished",
+    action: cancelledAction(state),
+  };
+}
+
+function cancelledAction(state: HumanSummaryState) {
+  if (state.pullRequestReview)
+    return "Request Review on the pull request again if it is still wanted.";
+  switch (state.nextRequest) {
+    case "recover-publication":
+      return "Request it again if it is still wanted; that resumes publication where it stopped.";
+    case "comment-first":
+      return "Post a comment on the issue, then request it again if it is still wanted.";
+    case "refused":
+      return state.publication?.pullRequest
+        ? "Request Review on the pull request if the work is still wanted."
+        : "A new request would be refused. Open a new issue if the work is still wanted.";
+    default:
+      return "Request it again if it is still wanted.";
+  }
+}
+
 function outcomeAndAction(state: HumanSummaryState): Ending {
+  if (state.stopSignal) return cancelled(state);
   const outcome = readRunOutcome(state);
   const hasPullRequest = Boolean(state.publication?.pullRequest);
   switch (outcome.status) {

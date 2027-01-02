@@ -175,7 +175,12 @@ function renderRunReport(
   env: ReportEnv,
 ) {
   const outcome = readRunOutcome(state);
-  if (state.publicationNeedsAttention && outcome.status !== "human-review")
+  // A run a signal stopped during publication reads as cancelled: its action already says what resumes it.
+  if (
+    state.publicationNeedsAttention &&
+    outcome.status !== "human-review" &&
+    !state.stopSignal
+  )
     return composeReport(marker, state, env, {
       sections: [
         [

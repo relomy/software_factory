@@ -39,6 +39,7 @@ interface SetupFailure {
 interface StatusExplanationState
   extends UnusableResultState, RefusedRun, SavedReviewState {
   status?: string;
+  stopSignal?: string;
   reasonKind?: ReasonKind | FaultKind | null;
   reasonPhase?: string | null;
   reason?: string | null;
@@ -83,7 +84,9 @@ export function appendStatusExplanation(
     ? hookBypassLines(state.hookBypass.evidence)
     : [];
   const outcome = readRunOutcome(state);
-  if (outcome.status === "needs-human") {
+  if (state.stopSignal) {
+    lines.push(...stoppedLines(state.stopSignal, outcome.status));
+  } else if (outcome.status === "needs-human") {
     // A detected hook bypass is explained first, then the end's own reason. A saved record without a reason kind keeps
     // its old wording: the hook bypass alone, or else a question. The wording reads the saved kind itself, so a kind
     // this code does not know keeps the neutral wording.
@@ -146,6 +149,19 @@ export function appendStatusExplanation(
     );
   }
   lines.push(...automaticRetryLines(state, outcome.status === "failed"));
+}
+
+// A run a signal stopped. Who or what sent it is not known, so no one is said to have cancelled the run.
+function stoppedLines(signal: string, status: string) {
+  return [
+    `The run received ${signal} and stopped before it finished. A cancelled Actions run, a host shutdown or a runner restart can send that signal.`,
+    ...(status === "checks-failed"
+      ? [
+          "",
+          "Checks had failed, and the run stopped before it could finish acting on that.",
+        ]
+      : []),
+  ];
 }
 
 // Every item the summary counts as "to check before merging": the summary names three, and with no review comment link

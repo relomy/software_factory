@@ -18,6 +18,7 @@ import {
 import { InvalidPrTitle } from "./invalid-pr-title.ts";
 import { errorMessageText } from "./error-output.ts";
 import { stopCodeOf } from "./stop-code.ts";
+import { stopSignalDetails } from "./run-abort.ts";
 import { startRunRepository } from "./run-repository-start.ts";
 import { rescueUnpushedCommits } from "./unpushed-commits.ts";
 
@@ -252,7 +253,10 @@ export async function runFlow(scope: RunFlowScope): Promise<SavedRun> {
       state.publicationNeedsAttention = false;
     } else if (state.currentPhase === "publication" || resumePublication)
       state.publicationNeedsAttention = true;
-    await finish(statePath, state, "failed", { stopCode: stopCodeOf(error) });
+    await finish(statePath, state, "failed", {
+      stopCode: stopCodeOf(error),
+      ...stopSignalDetails(error),
+    });
     throw error;
   }
 }

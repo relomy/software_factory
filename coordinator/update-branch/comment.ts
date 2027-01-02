@@ -15,6 +15,8 @@ export type UpdateBranchEnd =
       remergeDiff: string;
     }
   | { outcome: "needs-human"; reason: string; question?: string }
+  // Stopped by a signal before the push.
+  | { outcome: "needs-human"; cancelled: string }
   | { outcome: "checks-failed"; detail: string }
   | { outcome: "push-rejected"; detail: string };
 
@@ -70,6 +72,14 @@ function body(end: UpdateBranchEnd) {
       ].join("\n");
     }
     case "needs-human":
+      if ("cancelled" in end)
+        return [
+          "Cancelled before it finished. Nothing was pushed, so the branch is as it was.",
+          "",
+          `The run received ${end.cancelled}. A cancelled Actions run, a host shutdown or a runner restart can send that signal.`,
+          "",
+          "Apply `agent:update-branch` again if it is still wanted.",
+        ].join("\n");
       return [
         "Nothing was pushed, and this pull request needs a person.",
         "",

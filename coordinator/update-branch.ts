@@ -25,6 +25,7 @@ import { codeSpan } from "./markers.ts";
 import { composeRunRecord, type UpdateBranchOutcome } from "./run-record.ts";
 import { persist } from "./run-persistence.ts";
 import { errorMessageText } from "./error-output.ts";
+import { stopSignalOf } from "./run-abort.ts";
 import {
   ReviewRefusal,
   parseReviewArguments,
@@ -287,6 +288,9 @@ interface SavedUpdateBranch extends Record<string, unknown> {
 
 // The run was stopped from outside. Reached only before the push, so nothing was pushed.
 function stoppedEnd(reason: unknown): Ended {
+  const stopSignal = stopSignalOf(reason);
+  if (stopSignal)
+    return { end: { outcome: "needs-human", cancelled: stopSignal } };
   return {
     end: {
       outcome: "needs-human",
