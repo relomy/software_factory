@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { describeEndedRun } from "./cli-output.ts";
 import { runTask } from "./engine.ts";
 import {
   coordinatorIdentity,
@@ -241,6 +242,11 @@ test("report recovery verifies the final reviewed commit without writing to the 
     assert.equal(original.status, "human-review");
     assert.ok(isRecord(original.report));
     assert.equal(original.report.status, "failed");
+    // The run exits 1 on a `human-review` status, so the summary still says why.
+    const summary = describeEndedRun({ state: original, stateDirectory });
+    assert.equal(summary.error, null);
+    assert.ok(summary.note);
+    assert.match(summary.note, /publication needs attention/);
     assert.ok(original.publication);
     assert.equal(original.publication.commit, finalHead);
     const started = original.events.find(

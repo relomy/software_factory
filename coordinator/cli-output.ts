@@ -73,6 +73,10 @@ export interface EndedRecord {
   sourceAssociation?: unknown;
   activityTarget?: unknown;
   publication?: { commit?: string; pullRequest?: unknown };
+  /** Either makes a `human-review` run exit 1; written by `finish` (`run-outcome.ts`) and `cleanUpRun`
+   * (`run-cleanup.ts`). */
+  publicationNeedsAttention?: boolean;
+  cleanupError?: string;
   /** The run's independent repository, which holds its task branch and worktree; absent from a legacy record. */
   runRepository?: { repositoryPath?: string; taskWorkspace?: string };
   correctionCycles?: unknown;
@@ -133,7 +137,7 @@ export function describeEndedRun({
     error,
     note:
       unreadableReviewNote(state) ??
-      (error === null ? missingCauseNote(outcome) : null),
+      (error === null ? missingCauseNote(outcome, state) : null),
     checkTimeout: describeCheckTimeout(state),
     // Each automatic retry of a transient fault inside the run (ADR 0009), empty for a run that had none.
     automaticRetries: (state.automaticRetries ?? []).map(
@@ -195,8 +199,12 @@ function recordedCause(
 }
 
 // What stands in for `error` on a non-success end that recorded no cause: a fixed sentence for its status and kind,
-// null for any other record. A new status or kind fails typecheck until it has its sentence.
-function missingCauseNote(outcome: RunOutcome): string | null {
+// or for what made a `human-review` run exit 1, and null for any other record. A new status or kind fails typecheck
+// until it has its sentence.
+function missingCauseNote(
+  outcome: RunOutcome,
+  state: EndedRecord,
+): string | null {
   switch (outcome.status) {
     case "needs-human":
       return needsHumanNote(outcome.reasonKind);
@@ -205,12 +213,21 @@ function missingCauseNote(outcome: RunOutcome): string | null {
     case "failed":
       return failedNote(outcome.faultKind);
     case "human-review":
+      return unsuccessfulHandoffNote(state);
     case "legacy":
     case "running":
     case "published":
     case "unrecognized":
       return null;
   }
+}
+
+function unsuccessfulHandoffNote(state: EndedRecord): string | null {
+  if (state.cleanupError)
+    return "Cleanup was not confirmed: see `cleanupError` in the state file.";
+  if (state.publicationNeedsAttention)
+    return "The run's publication needs attention: see `report` and `publication` in the state file.";
+  return null;
 }
 
 type OutcomeOf<Status> = Extract<RunOutcome, { status: Status }>;

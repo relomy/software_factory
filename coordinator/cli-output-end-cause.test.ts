@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -217,4 +217,41 @@ test("a resumed run with a readable review drops the earlier unreadable one", as
   });
   assert.equal(summary.error, null);
   assert.equal(summary.note, null);
+});
+
+test("a human-review end whose cleanup was not confirmed says why in note", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-end-cause-"));
+  t.after(() => rm(stateDirectory, { recursive: true, force: true }));
+  await assert.rejects(
+    runTask(
+      task,
+      {
+        async run(phase: string, context: PhaseContext) {
+          if (phase === "implementation") return implemented("3".repeat(40));
+          if (phase === "checks")
+            return { result: "passed", head: context.head };
+          return {
+            result: "reviewed",
+            reviewedHead: context.head,
+            findings: [],
+          };
+        },
+        async close() {
+          throw new Error("termination uncertain");
+        },
+      },
+      stateDirectory,
+      { coordinatorIdentity },
+    ),
+    /termination uncertain/,
+  );
+  const saved: unknown = JSON.parse(
+    await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
+  );
+  assert.ok(isRecord(saved));
+  assert.equal(saved.status, "human-review");
+  const summary = summaryOf(saved);
+  assert.equal(summary.error, null);
+  assert.ok(summary.note);
+  assert.match(summary.note, /cleanupError/);
 });
