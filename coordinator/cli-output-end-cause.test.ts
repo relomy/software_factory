@@ -150,7 +150,8 @@ test("a resumed run that ends another way does not print the earlier end's reaso
     runId: "run-2",
   });
   assert.equal(summary.error, null);
-  assert.match(summary.note ?? "", /questions/);
+  assert.ok(summary.note);
+  assert.match(summary.note, /questions/);
   assert.equal(resumed.reasonPhase, undefined);
   assert.equal(resumed.stopCode, undefined);
 });
