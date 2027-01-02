@@ -22,6 +22,11 @@ import {
 } from "./check-attribution.ts";
 import type { checkCommitHooks } from "./hook-gate.ts";
 import { errorMessageText } from "./error-output.ts";
+import {
+  stopSignalDetails,
+  stopSignalOf,
+  type StopSignal,
+} from "./run-abort.ts";
 import { lastCheckTimeout } from "./check-timeout.ts";
 import type { FixChecksVerdict } from "./review-fix-checks.ts";
 
@@ -79,6 +84,69 @@ function endsChecksFailed(
   return state.unchangedCorrection?.head === state.currentHead;
 }
 
+/** What can have stopped a run: its abort signal, and the signal the baseline run's own error carried. */
+interface Stops {
+  signal: AbortSignal | undefined;
+  baseline?: StopSignal | undefined;
+}
+
+// A baseline run that threw: the run keeps the error, and `stops` the signal the error carries, if any.
+function recordBaselineError({
+  state,
+  stops,
+  commit,
+  error,
+}: {
+  state: SavedRun;
+  stops: Stops;
+  commit: string;
+  error: unknown;
+}) {
+  stops.baseline = stopSignalOf(error);
+  state.baselineChecks = { commit, error: errorMessageText(error) };
+}
+
+// The details of a `checks-failed` end. A signal marks it as stopped only when it cut short what would have settled the
+// failing checks: a correction still to be made, or the baseline run, whose own error then carries the signal.
+function checksFailedEndDetails(
+  state: SavedRun,
+  stops: Stops,
+  request: ReturnType<typeof correctionRequest>,
+  checks: { findings?: string[] | undefined; failures?: unknown[] } | undefined,
+  failedStage: string | undefined,
+) {
+  const correctionCut =
+    request !== null &&
+    state.correctionCycles < MAX_CORRECTION_CYCLES &&
+    !endsChecksFailed(state, request, checks);
+  const stopSignal = correctionCut
+    ? stopSignalOf(stops.signal?.reason)
+    : request
+      ? undefined
+      : stops.baseline;
+  return {
+    findings: checks?.findings ?? [],
+    ...(failedStage ? { failedStage } : {}),
+    ...(stopSignal ? { stopSignal } : {}),
+  };
+}
+
+// The end of a head the hook gate rejected that gets no further correction. With a cycle left, a signal is why.
+function rejectedRangeEnd(
+  state: SavedRun,
+  signal: AbortSignal | undefined,
+): RunEnd {
+  return [
+    "needs-human",
+    {
+      reasonKind: "correction-exhausted",
+      ...(state.correctionCycles < MAX_CORRECTION_CYCLES
+        ? stopSignalDetails(signal?.reason)
+        : {}),
+    },
+  ];
+}
+
 export function makeCheckCorrection({
   phaseRunner,
   task,
@@ -96,6 +164,7 @@ export function makeCheckCorrection({
   // phase on another commit; it is not a run phase, so it adds no history or check attempt. Its result does
   // not depend on the head, so it is kept for the rest of the run.
   let baselineChecks: Promise<CheckResult> | undefined;
+  const stops: Stops = { signal };
   const baselineAt = (commit: string) => {
     baselineChecks ??= (async () => {
       try {
@@ -122,10 +191,7 @@ export function makeCheckCorrection({
         };
         return result;
       } catch (error) {
-        state.baselineChecks = {
-          commit,
-          error: errorMessageText(error),
-        };
+        recordBaselineError({ state, stops, commit, error });
         throw error;
       } finally {
         await persist(statePath, state);
@@ -206,10 +272,7 @@ export function makeCheckCorrection({
       "checks-failed",
       checksFailed(
         state,
-        {
-          findings: checks?.findings ?? [],
-          ...(failedStage ? { failedStage } : {}),
-        },
+        checksFailedEndDetails(state, stops, request, checks, failedStage),
         { budgetSpent },
       ),
     ];
@@ -231,10 +294,7 @@ export function makeCheckCorrection({
     const rejected = request ? null : await rangeRejected(checks);
     if (rejected) {
       request = rejected;
-      exhausted = (): RunEnd => [
-        "needs-human",
-        { reasonKind: "correction-exhausted" },
-      ];
+      exhausted = () => rejectedRangeEnd(state, signal);
     }
     if (!request) return undefined;
     if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)

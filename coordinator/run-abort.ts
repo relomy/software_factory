@@ -37,6 +37,36 @@ export function claimProcessExit() {
 
 export type StopSignal = "SIGINT" | "SIGTERM";
 
+/** What a stopped run's comment says can send the signal: who sent it is not known. */
+export const STOP_SIGNAL_SENDERS =
+  "A cancelled Actions run, a host shutdown or a runner restart can send that signal.";
+
+// How many `cause` links `stopSignalOf` follows, so a cyclic chain ends.
+const CAUSE_DEPTH_LIMIT = 5;
+
+/** The signal that stopped the run, when a thrown value is the abort it caused (itself or its `cause`): marked where
+ * it was aborted, never read from the message. */
+export function stopSignalOf(error: unknown): StopSignal | undefined {
+  for (
+    let current = error, depth = 0;
+    current instanceof Error && depth < CAUSE_DEPTH_LIMIT;
+    current = current.cause, depth += 1
+  ) {
+    if ("stopSignal" in current) {
+      const { stopSignal } = current;
+      if (stopSignal === "SIGINT" || stopSignal === "SIGTERM")
+        return stopSignal;
+    }
+  }
+  return undefined;
+}
+
+/** The end detail that says a signal stopped the run, from the thrown value or abort reason; empty for any other. */
+export function stopSignalDetails(error: unknown) {
+  const stopSignal = stopSignalOf(error);
+  return stopSignal ? { stopSignal } : {};
+}
+
 export function installRunAbort({
   deadlineMinutes,
   onSignal,
@@ -48,7 +78,9 @@ export function installRunAbort({
   const controller = new AbortController();
   const received = (signal: StopSignal) => () => {
     onSignal?.(signal);
-    controller.abort(new Error(`Received ${signal}`));
+    controller.abort(
+      Object.assign(new Error(`Received ${signal}`), { stopSignal: signal }),
+    );
   };
   const onInterrupt = received("SIGINT");
   const onTerminate = received("SIGTERM");

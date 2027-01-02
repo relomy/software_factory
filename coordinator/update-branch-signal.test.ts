@@ -165,10 +165,11 @@ for (const signal of ["SIGTERM", "SIGINT"] as const)
       ) as { status?: string; updateBranch: { outcome: string } };
       assert.equal(saved.status, undefined);
       assert.equal(saved.updateBranch.outcome, "needs-human");
-      assert.match(
-        readFileSync(join(shared, "comments.log"), "utf8"),
-        new RegExp(`Received ${signal}`, "u"),
-      );
+      const comments = readFileSync(join(shared, "comments.log"), "utf8");
+      assert.match(comments, /Cancelled before it finished\./u);
+      assert.match(comments, new RegExp(`received ${signal}`, "u"));
+      assert.match(comments, /Apply `agent:update-branch` again/u);
+      assert.doesNotMatch(comments, /needs a person/u);
       assert.equal(
         existsSync(join(shared, "run-record.json")),
         true,

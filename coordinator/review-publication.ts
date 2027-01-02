@@ -18,6 +18,7 @@ import { readKeptScreenshots } from "./saved-review.ts";
 import { reviewOutcome } from "./review-gate.ts";
 import type { RescueGit } from "./unpushed-commits.ts";
 import { publicationIntent } from "./recovery-classification.ts";
+import { stopSignalOf } from "./run-abort.ts";
 
 // The end of a review the gate held: the findings and counts are already in the run record.
 const UNRESOLVED_FINDINGS = { reasonKind: "unresolved-findings" } as const;
@@ -144,6 +145,9 @@ export function makeFinalReview({
     publishedHead?: string;
     publish?: boolean;
   } = {}) => {
+    // A signal that arrived during publication stops the run before the review is recorded as begun, so a new request
+    // still resumes the publication.
+    if (!review && stopSignalOf(signal?.reason)) signal?.throwIfAborted();
     review ??= await phase("review", { head: publishedHead });
     // `normalizeReview` already rejected a `reviewed` result with no reviewed head; only a question or blocked may lack one.
     if (

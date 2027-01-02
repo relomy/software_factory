@@ -1,7 +1,8 @@
-// The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
-// question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review (with what is left to check). Private
-// to `coordinator/report.ts`.
+// The ended-run report's paragraph that explains the end status: a run a signal stopped, a hook bypass, a technical
+// failure, a product question, a blocker the model could not resolve, an unusable result, failed checks (with a red
+// main or a failed setup) or a run ready for review (with what is left to check). Private to `coordinator/report.ts`.
 import { inertItem, inertProse, neutralizeMentions } from "../mentions.ts";
+import { STOP_SIGNAL_SENDERS, type StopSignal } from "../run-abort.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, inertLine, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -39,6 +40,7 @@ interface SetupFailure {
 interface StatusExplanationState
   extends UnusableResultState, RefusedRun, SavedReviewState {
   status?: string;
+  stopSignal?: StopSignal;
   reasonKind?: ReasonKind | FaultKind | null;
   reasonPhase?: string | null;
   reason?: string | null;
@@ -83,7 +85,15 @@ export function appendStatusExplanation(
     ? hookBypassLines(state.hookBypass.evidence)
     : [];
   const outcome = readRunOutcome(state);
-  if (outcome.status === "needs-human") {
+  if (state.stopSignal) {
+    lines.push(
+      ...stoppedLines(state.stopSignal, outcome.status),
+      // The signal ended the run, so the bypass is reported beside it, not as why the run stopped.
+      ...(state.hookBypass?.detected
+        ? ["", ...hookBypassLines(state.hookBypass.evidence, BYPASS_FOUND)]
+        : []),
+    );
+  } else if (outcome.status === "needs-human") {
     // A detected hook bypass is explained first, then the end's own reason. A saved record without a reason kind keeps
     // its old wording: the hook bypass alone, or else a question. The wording reads the saved kind itself, so a kind
     // this code does not know keeps the neutral wording.
@@ -145,7 +155,22 @@ export function appendStatusExplanation(
       ...checkBeforeMergingList(state),
     );
   }
-  lines.push(...automaticRetryLines(state, outcome.status === "failed"));
+  // A run a signal stopped did not stop because of its retry.
+  const failed = outcome.status === "failed" && !state.stopSignal;
+  lines.push(...automaticRetryLines(state, failed));
+}
+
+// A run a signal stopped. Who or what sent it is not known, so no one is said to have cancelled the run.
+function stoppedLines(signal: StopSignal, status: string) {
+  return [
+    `The run received ${signal} and stopped before it finished. ${STOP_SIGNAL_SENDERS}`,
+    ...(status === "checks-failed"
+      ? [
+          "",
+          "Checks had failed, and the run stopped before it could finish acting on that.",
+        ]
+      : []),
+  ];
 }
 
 // Every item the summary counts as "to check before merging": the summary names three, and with no review comment link
@@ -170,8 +195,8 @@ function faultLines(kind: FaultKind, state: StatusExplanationState) {
   return [FACTORY_FAULT, "", ...detail];
 }
 
-// The wording of an automatic retry, which the run record keeps (ADR 0009): what was retried and, when the run ended
-// `failed`, that the one retry did not help. A cause outside the closed list reads as `unknown`.
+// The wording of an automatic retry, which the run record keeps (ADR 0009): what was retried and, when the run `failed`
+// for a reason other than a signal, that the one retry did not help. A cause outside the closed list reads as `unknown`.
 function automaticRetryLines(state: StatusExplanationState, failed: boolean) {
   return (state.automaticRetries ?? []).flatMap(({ phase, cause }) => [
     "",
@@ -239,9 +264,13 @@ function invalidPrTextLines(state: StatusExplanationState) {
   ];
 }
 
-function hookBypassLines(evidence: string[]) {
+const BYPASS_STOPPED_RUN =
+  "This run stopped on a contract violation: a hook bypass was detected.";
+const BYPASS_FOUND = "A hook bypass was also detected.";
+
+function hookBypassLines(evidence: string[], opening = BYPASS_STOPPED_RUN) {
   return [
-    "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
+    `${opening} The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.`,
     "",
     "Hook bypass evidence:",
     ...evidence.map((item) => inertItem(item)),

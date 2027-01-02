@@ -1,5 +1,6 @@
 // The comment `update-branch` leaves on the pull request: what happened, and for a resolved conflict the files and the
 // resolution. Private to `coordinator/update-branch.ts`.
+import { STOP_SIGNAL_SENDERS, type StopSignal } from "../run-abort.ts";
 import { neutralizeMentions } from "../mentions.ts";
 
 export const UPDATE_BRANCH_MARKER_PREFIX = "software-factory-update-branch:";
@@ -15,6 +16,8 @@ export type UpdateBranchEnd =
       remergeDiff: string;
     }
   | { outcome: "needs-human"; reason: string; question?: string }
+  // Stopped by a signal before the push.
+  | { outcome: "needs-human"; stopSignal: StopSignal }
   | { outcome: "checks-failed"; detail: string }
   | { outcome: "push-rejected"; detail: string };
 
@@ -70,6 +73,14 @@ function body(end: UpdateBranchEnd) {
       ].join("\n");
     }
     case "needs-human":
+      if ("stopSignal" in end)
+        return [
+          "Cancelled before it finished. Nothing was pushed, so the branch is as it was.",
+          "",
+          `The run received ${end.stopSignal}. ${STOP_SIGNAL_SENDERS}`,
+          "",
+          "Apply `agent:update-branch` again if it is still wanted.",
+        ].join("\n");
       return [
         "Nothing was pushed, and this pull request needs a person.",
         "",

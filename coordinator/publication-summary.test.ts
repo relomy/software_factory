@@ -238,3 +238,28 @@ test("a run that ended at its task branch reservation is summarized as stopped t
   });
   assert.equal(stoppedAt, "branch-reservation");
 });
+
+test("a publication a signal cancelled is not summarized as one with a blocker", async (t) => {
+  const { state } = await publishedRun(t);
+  const saved = {
+    ...state,
+    status: "failed",
+    failedPhase: "publication",
+    publicationNeedsAttention: true,
+    implementationReport: { summary: "done" },
+    sourceAssociation: { repo: "owner/repo", issue: 8 },
+  };
+  assert.match(publicationSummary(saved).next, /^Resolve the blocker /u);
+  const { stoppedAt, recoverability, next } = publicationSummary({
+    ...saved,
+    stopSignal: "SIGINT",
+  });
+  assert.deepEqual(
+    { stoppedAt, recoverability, next },
+    {
+      stoppedAt: "cancelled before it finished",
+      recoverability: "available",
+      next: "Reapply agent:implement if the work is still wanted; that resumes publication.",
+    },
+  );
+});
