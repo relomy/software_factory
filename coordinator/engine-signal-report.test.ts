@@ -165,6 +165,32 @@ for (const signal of SIGNALS) {
       assert.equal(saved.status, "checks-failed");
       assert.equal(saved.reasonKind, "unknown-failures");
     }));
+
+  test(`a Review of a pull request cancelled by ${signal} says to request Review again`, () =>
+    withEnvironment(async (environment) => {
+      const { body } = await signalled(
+        environment,
+        signal,
+        (phase, _context, stop) =>
+          phase === "checks" ? { result: "passed" } : stop(),
+        {
+          startFromMain: undefined,
+          activity: undefined,
+          publication: publication(opened),
+          reviewPullRequest: {
+            number: 7,
+            branch: "factory/other-task",
+            head: editedHead,
+            url: "https://example.invalid/pull/7",
+            draft: true,
+            title: "feat: do it",
+            body: "Text",
+            comparison: {},
+          },
+        },
+      );
+      assertCancelled(body, signal, ACTION.reviewAgain);
+    }));
 }
 
 test("a baseline check re-run that fails for its own reason does not read as cancelled when a signal also arrives", () =>
@@ -350,32 +376,6 @@ test("a cancelled third run says the task cannot be requested again", () =>
     assert.equal(saved.runNumber, 3);
     assertCancelled(body, "SIGINT", ACTION.newIssue);
     assert.equal(refusal(saved), "cap-reached");
-  }));
-
-test("a cancelled Review of a pull request says to request Review again", () =>
-  withEnvironment(async (environment) => {
-    const { body } = await signalled(
-      environment,
-      "SIGINT",
-      (phase, _context, stop) =>
-        phase === "checks" ? { result: "passed" } : stop(),
-      {
-        startFromMain: undefined,
-        activity: undefined,
-        publication: publication(opened),
-        reviewPullRequest: {
-          number: 7,
-          branch: "factory/other-task",
-          head: editedHead,
-          url: "https://example.invalid/pull/7",
-          draft: true,
-          title: "feat: do it",
-          body: "Text",
-          comparison: {},
-        },
-      },
-    );
-    assertCancelled(body, "SIGINT", ACTION.reviewAgain);
   }));
 
 test("a run that fails for another reason after a signal still reads as a technical failure", () =>
