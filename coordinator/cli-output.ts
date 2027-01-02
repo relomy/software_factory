@@ -249,7 +249,7 @@ function needsHumanNote(kind: OutcomeOf<"needs-human">["reasonKind"]): string {
     case "invalid-result":
       return failedNote(kind);
     case "before-reason-kinds":
-      return "The run needs a human and names no reason kind: see `questions`, `blocker` and the run report.";
+      return "The run needs a human: see `questions`, `blocker` and the run report.";
   }
 }
 
@@ -278,7 +278,7 @@ function failedNote(kind: OutcomeOf<"failed">["faultKind"]): string {
     case "invalid-pr-text":
       return "The reviewer's pull request text was unusable: see the run report.";
     case undefined:
-      return "The run failed and recorded no cause: see the run report and `evidence`.";
+      return "The run failed: see the run report and `evidence`.";
   }
 }
 

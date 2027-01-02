@@ -92,6 +92,21 @@ test("every non-success end has a non-null error or note", () => {
   }
 });
 
+test("a failed end with a stop code is not told it recorded no cause", () => {
+  const { note } = summaryOf({ status: "failed", stopCode: "timeout" });
+  assert.ok(note);
+  assert.doesNotMatch(note, /no cause/);
+});
+
+test("a needs-human end with an unknown reason kind is not told it names none", () => {
+  const { note } = summaryOf({
+    status: "needs-human",
+    reasonKind: "a-kind-this-code-does-not-know",
+  });
+  assert.ok(note);
+  assert.doesNotMatch(note, /no reason kind/);
+});
+
 test("a successful end with no recorded cause has no note", () => {
   for (const record of endsWithoutCause()) {
     if (exitCodeOf(readRunOutcome(record)) !== 0) continue;
