@@ -189,7 +189,8 @@ function recordedCause(
   outcome: RunOutcome,
   ended: HistoryEntry | undefined,
 ): string | null {
-  const reason = ended || exitCodeOf(outcome) !== 0 ? state.reason : undefined;
+  const showsReason = ended !== undefined || exitCodeOf(outcome) !== 0;
+  const reason = showsReason ? state.reason : undefined;
   return state.error ?? reason ?? ended?.invalidResult?.error ?? null;
 }
 
