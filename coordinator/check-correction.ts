@@ -108,7 +108,7 @@ function recordBaselineError({
 
 // The details of a `checks-failed` end. A signal marks it as stopped only when it cut short what would have settled the
 // failing checks: a correction still to be made, or the baseline run, whose own error then carries the signal.
-function failedEndDetails(
+function checksFailedEndDetails(
   state: SavedRun,
   stops: Stops,
   request: ReturnType<typeof correctionRequest>,
@@ -272,7 +272,7 @@ export function makeCheckCorrection({
       "checks-failed",
       checksFailed(
         state,
-        failedEndDetails(state, stops, request, checks, failedStage),
+        checksFailedEndDetails(state, stops, request, checks, failedStage),
         { budgetSpent },
       ),
     ];
