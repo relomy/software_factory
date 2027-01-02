@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { taskContentIdentity } from "./coordinator-identity.ts";
 import { resumeOrStartRun } from "./saved-run-resume.ts";
 import { record } from "./retry-fixture.ts";
 
@@ -64,4 +65,55 @@ test("resumeOrStartRun refuses a retry when no saved run exists", async (t) => {
     }),
     /No saved ended run exists/,
   );
+});
+
+test("a publication resume clears what the earlier end recorded", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "saved-run-resume-"));
+  t.after(() => rm(stateDirectory, { recursive: true, force: true }));
+  const statePath = join(stateDirectory, "sample-task.json");
+  const head = "a".repeat(40);
+  const task = { id: "sample-task", input: { head } };
+  const source = { repo: "owner/repo", issue: 1 };
+  await writeFile(
+    statePath,
+    JSON.stringify(
+      record("failed", {
+        inputIdentity: taskContentIdentity(task),
+        correctionCycles: 0,
+        reviewedHeads: [],
+        checkAttempts: [],
+        coordinatorIdentity: {},
+        executionConfig: {},
+        implementationReport: {},
+        runRepository: {
+          repositoryPath: "/run/repository",
+          status: "initialized",
+          currentHead: head,
+        },
+        events: [{ type: "publication-started", commit: head }],
+        reason: "earlier",
+        reasonPhase: "review",
+        reasonKind: "invalid-pr-text",
+        stopCode: "timeout",
+      }),
+    ),
+    { mode: 0o600 },
+  );
+  const state = await resumeOrStartRun({
+    task,
+    statePath,
+    stateDirectory,
+    resumeChecks: false,
+    coordinatorIdentity: {},
+    executionConfig: {},
+    intervention: undefined,
+    reopenRunRepository: () => ({ currentHead: head }),
+    suppliedSource: source,
+    resumePublication: true,
+    retryEnded: false,
+    diagnosticsRunId: undefined,
+  });
+  assert.equal(state.status, "running");
+  for (const field of ["reason", "reasonPhase", "reasonKind", "stopCode"])
+    assert.equal(Object.hasOwn(state, field), false, field);
 });

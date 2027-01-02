@@ -167,9 +167,7 @@ export async function resumeOrStartRun({
       });
       state.status = "running";
       state.currentPhase = "checks";
-      delete state.finishedAt;
-      delete state.findings;
-      delete state.error;
+      clearEarlierEnd(state);
       delete state.failedPhase;
       delete state.failedStage;
       delete state.publicationNeedsAttention;
@@ -251,9 +249,7 @@ export async function resumeOrStartRun({
       at: new Date().toISOString(),
     });
     reportRecoveries.add(state);
-    delete state.finishedAt;
-    delete state.findings;
-    delete state.error;
+    clearEarlierEnd(state);
     await persist(statePath, state);
     return state;
   }
@@ -314,6 +310,17 @@ export async function resumeOrStartRun({
   if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
   await persist(statePath, state);
   return state;
+}
+
+// A resumed run is running again: what its earlier end recorded must not be read as part of the next one.
+function clearEarlierEnd(state: SavedRun) {
+  delete state.finishedAt;
+  delete state.findings;
+  delete state.error;
+  delete state.reason;
+  delete state.reasonPhase;
+  delete state.reasonKind;
+  delete state.stopCode;
 }
 
 function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
