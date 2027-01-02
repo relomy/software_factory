@@ -12,7 +12,12 @@ import { describeSandcastleIgnore } from "./sandcastle-ignore.ts";
 import { blockerOf } from "./reason-kind.ts";
 import type { AutomaticRetry } from "./transient-fault.ts";
 import type { EndDetails } from "./run-outcome.ts";
-import { endedOnInvalidResult, readRunOutcome } from "./run-outcome-read.ts";
+import {
+  endedOnInvalidResult,
+  exitCodeOf,
+  readRunOutcome,
+} from "./run-outcome-read.ts";
+import type { RunOutcome } from "./run-outcome-read.ts";
 import { composeRunRecord } from "./run-record.ts";
 import { shellQuote } from "./shell-quote.ts";
 
@@ -68,6 +73,10 @@ export interface EndedRecord {
   sourceAssociation?: unknown;
   activityTarget?: unknown;
   publication?: { commit?: string; pullRequest?: unknown };
+  /** Either makes a `human-review` run exit 1; written by `finish` (`run-outcome.ts`) and `cleanUpRun`
+   * (`run-cleanup.ts`). */
+  publicationNeedsAttention?: boolean;
+  cleanupError?: string;
   /** The run's independent repository, which holds its task branch and worktree; absent from a legacy record. */
   runRepository?: { repositoryPath?: string; taskWorkspace?: string };
   correctionCycles?: unknown;
@@ -109,6 +118,7 @@ export function describeEndedRun({
   const evidence = (last?.evidence ?? []).flatMap((item) =>
     hasPath(item) ? [resolve(stateDirectory, item.path)] : [],
   );
+  const error = recordedCause(state, outcome, ended);
   const sandboxHooks = state.sandboxHooks ?? { outcome: "not-run" };
   const sandcastleIgnore = state.sandcastleIgnore ?? { outcome: "not-run" };
   const target = sandcastleBranchTarget(state, options);
@@ -124,11 +134,10 @@ export function describeEndedRun({
     ...(runId === undefined ? {} : { runId }),
     status: state.status,
     phase: state.failedPhase ?? last?.phase ?? null,
-    error:
-      state.error ??
-      (ended ? (state.reason ?? ended.invalidResult?.error) : null) ??
-      null,
-    note: unreadableReviewNote(state),
+    error,
+    note:
+      unreadableReviewNote(state) ??
+      (error === null ? missingCauseNote(outcome, state) : null),
     checkTimeout: describeCheckTimeout(state),
     // Each automatic retry of a transient fault inside the run (ADR 0009), empty for a run that had none.
     automaticRetries: (state.automaticRetries ?? []).map(
@@ -175,6 +184,102 @@ export function describeEndedRun({
     stateFile: resolve(stateDirectory, `${state.taskId}.json`),
     runRecord: composeRunRecord(state, runId === undefined ? {} : { runId }),
   };
+}
+
+// The cause `error` prints, only ever a recorded one. Exit 0 is success and prints no `reason`, except that an
+// unreadable review that exits 0 still names what was unreadable.
+function recordedCause(
+  state: EndedRecord,
+  outcome: RunOutcome,
+  ended: HistoryEntry | undefined,
+): string | null {
+  const showsReason = ended !== undefined || exitCodeOf(outcome) !== 0;
+  const reason = showsReason ? state.reason : undefined;
+  return state.error ?? reason ?? ended?.invalidResult?.error ?? null;
+}
+
+// What stands in for `error` on a non-success end that recorded no cause: a fixed sentence for its status and kind,
+// or for what made a `human-review` run exit 1, and null for any other record. A new status or kind fails typecheck
+// until it has its sentence.
+function missingCauseNote(
+  outcome: RunOutcome,
+  state: EndedRecord,
+): string | null {
+  switch (outcome.status) {
+    case "needs-human":
+      return needsHumanNote(outcome.reasonKind);
+    case "checks-failed":
+      return checksFailedNote(outcome.reasonKind);
+    case "failed":
+      return failedNote(outcome.faultKind);
+    case "human-review":
+      return unsuccessfulHandoffNote(state);
+    case "legacy":
+    case "running":
+    case "published":
+    case "unrecognized":
+      return null;
+  }
+}
+
+function unsuccessfulHandoffNote(state: EndedRecord): string | null {
+  if (state.cleanupError)
+    return "Cleanup was not confirmed: see `cleanupError` in the state file.";
+  if (state.publicationNeedsAttention)
+    return "The run's publication needs attention: see `report` and `publication` in the state file.";
+  return null;
+}
+
+type OutcomeOf<Status> = Extract<RunOutcome, { status: Status }>;
+
+function needsHumanNote(kind: OutcomeOf<"needs-human">["reasonKind"]): string {
+  switch (kind) {
+    case "question":
+      return "The run needs a decision: see `questions`.";
+    case "blocked":
+      return "The run could not proceed: see `blocker` and the run report.";
+    case "correction-exhausted":
+      return "The correction turns did not resolve the failure: see the run report.";
+    case "invalid-pr-text":
+      return "The pull request text was unusable: see the run report.";
+    case "invalid-pr-title":
+      return "The pull request title was rejected: see the run report.";
+    case "unresolved-findings":
+      return "Review findings are unresolved: see the run report.";
+    case "invalid-result":
+      return failedNote(kind);
+    case "before-reason-kinds":
+      return "The run needs a human: see `questions`, `blocker` and the run report.";
+  }
+}
+
+function checksFailedNote(
+  kind: OutcomeOf<"checks-failed">["reasonKind"],
+): string {
+  switch (kind) {
+    case "pre-existing":
+      return "Checks failed only on failures that were already there: see the run report.";
+    case "unknown-failures":
+      return "Checks failed with no retryable cause established: see the run report.";
+    case "correction-budget-spent":
+      return "Checks still failed after the correction budget was spent: see the run report.";
+    case "setup-on-starting-commit":
+      return "Setup failed on the starting commit: see the run report.";
+    case "before-reason-kinds":
+    case "unrecognized":
+      return "Checks did not pass: see the run report.";
+  }
+}
+
+function failedNote(kind: OutcomeOf<"failed">["faultKind"]): string {
+  switch (kind) {
+    case "invalid-result":
+      return "The model's result report was unusable: see the run report.";
+    case "invalid-pr-text":
+      return "The reviewer's pull request text was unusable: see the run report.";
+    case undefined:
+      return "The run failed: see the run report and `evidence`.";
+  }
 }
 
 // The issue-activity label outcome: whether it applied, why it was skipped, and the latest bounded transport

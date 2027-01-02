@@ -158,7 +158,7 @@ export async function resumeOrStartRun({
         priorOutcome: {
           status: state.status,
           phase: state.failedPhase ?? state.failedStage ?? state.currentPhase,
-          error: state.error,
+          ...earlierCause(state),
           findings: state.findings,
           finishedAt: state.finishedAt,
           writerIdentity: state.writerIdentity,
@@ -167,9 +167,7 @@ export async function resumeOrStartRun({
       });
       state.status = "running";
       state.currentPhase = "checks";
-      delete state.finishedAt;
-      delete state.findings;
-      delete state.error;
+      clearEarlierEnd(state);
       delete state.failedPhase;
       delete state.failedStage;
       delete state.publicationNeedsAttention;
@@ -241,19 +239,9 @@ export async function resumeOrStartRun({
     }
     state.status = "running";
     state.currentPhase = "checks";
-    state.events.push({
-      type: "resume",
-      operation: "checks",
-      intervention:
-        typeof intervention === "string" && intervention.length > 0
-          ? intervention
-          : null,
-      at: new Date().toISOString(),
-    });
+    recordChecksResume(state, intervention);
     reportRecoveries.add(state);
-    delete state.finishedAt;
-    delete state.findings;
-    delete state.error;
+    clearBeforeNewReview(state);
     await persist(statePath, state);
     return state;
   }
@@ -314,6 +302,48 @@ export async function resumeOrStartRun({
   if (retryMetadata) linkDiagnostics(state, diagnosticsRunId);
   await persist(statePath, state);
   return state;
+}
+
+function recordChecksResume(state: SavedRun, intervention: unknown) {
+  state.events.push({
+    type: "resume",
+    operation: "checks",
+    intervention:
+      typeof intervention === "string" && intervention.length > 0
+        ? intervention
+        : null,
+    priorOutcome: earlierCause(state),
+    at: new Date().toISOString(),
+  });
+}
+
+// Why the earlier end happened, kept in the resume event because the record's own fields are cleared.
+function earlierCause({
+  error,
+  reason,
+  reasonPhase,
+  reasonKind,
+  stopCode,
+}: SavedRun) {
+  return { error, reason, reasonPhase, reasonKind, stopCode };
+}
+
+// A resumed run is running again: what its earlier end recorded must not be read as part of the next one.
+function clearEarlierEnd(state: SavedRun) {
+  delete state.finishedAt;
+  delete state.findings;
+  delete state.error;
+  delete state.reason;
+  delete state.reasonPhase;
+  delete state.reasonKind;
+  delete state.stopCode;
+}
+
+// A checks resume reviews again, so the earlier unreadable review goes too. A publication resume keeps it: a
+// report-only recovery still reports it.
+function clearBeforeNewReview(state: SavedRun) {
+  clearEarlierEnd(state);
+  delete state.unreadableReview;
 }
 
 function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {
