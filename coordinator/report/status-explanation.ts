@@ -155,7 +155,9 @@ export function appendStatusExplanation(
       ...checkBeforeMergingList(state),
     );
   }
-  lines.push(...automaticRetryLines(state, outcome.status === "failed"));
+  // A run a signal stopped did not stop because of its retry.
+  const failed = outcome.status === "failed" && !state.stopSignal;
+  lines.push(...automaticRetryLines(state, failed));
 }
 
 // A run a signal stopped. Who or what sent it is not known, so no one is said to have cancelled the run.
@@ -193,8 +195,8 @@ function faultLines(kind: FaultKind, state: StatusExplanationState) {
   return [FACTORY_FAULT, "", ...detail];
 }
 
-// The wording of an automatic retry, which the run record keeps (ADR 0009): what was retried and, when the run ended
-// `failed`, that the one retry did not help. A cause outside the closed list reads as `unknown`.
+// The wording of an automatic retry, which the run record keeps (ADR 0009): what was retried and, when the run `failed`
+// for a reason other than a signal, that the one retry did not help. A cause outside the closed list reads as `unknown`.
 function automaticRetryLines(state: StatusExplanationState, failed: boolean) {
   return (state.automaticRetries ?? []).flatMap(({ phase, cause }) => [
     "",

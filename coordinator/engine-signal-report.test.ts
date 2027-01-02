@@ -391,6 +391,34 @@ test("a cancelled third run says the task cannot be requested again", () =>
     assert.equal(refusal(saved), "cap-reached");
   }));
 
+test("a signal after an automatic retry succeeded does not say the retry stopped the run", () =>
+  withEnvironment(async (environment) => {
+    let attempts = 0;
+    const { saved, body } = await signalled(
+      environment,
+      "SIGINT",
+      (phase, _context, stop) => {
+        if (phase !== "implementation") return stop();
+        attempts += 1;
+        if (attempts === 1)
+          throw Object.assign(new Error("fetch failed"), {
+            code: "ECONNRESET",
+          });
+        return implemented(editedHead);
+      },
+      {
+        inspectTaskWorkspace: async () => ({
+          head: environment.startingCommit,
+          dirty: false,
+        }),
+      },
+    );
+    assert.equal(attempts, 2, "the fault was retried");
+    assert.equal(saved.status, "failed");
+    assert.match(body, /A transient fault \(network\) .* retried/u);
+    assert.doesNotMatch(body, /The retry did not help/u);
+  }));
+
 test("a run that fails for another reason after a signal still reads as a technical failure", () =>
   withEnvironment(async (environment) => {
     await assert.rejects(
