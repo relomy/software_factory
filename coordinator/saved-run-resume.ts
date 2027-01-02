@@ -249,7 +249,7 @@ export async function resumeOrStartRun({
       at: new Date().toISOString(),
     });
     reportRecoveries.add(state);
-    clearEarlierEnd(state);
+    clearBeforeNewReview(state);
     await persist(statePath, state);
     return state;
   }
@@ -321,6 +321,13 @@ function clearEarlierEnd(state: SavedRun) {
   delete state.reasonPhase;
   delete state.reasonKind;
   delete state.stopCode;
+}
+
+// A checks resume reviews again, so the earlier unreadable review goes too. A publication resume keeps it: a
+// report-only recovery still reports it.
+function clearBeforeNewReview(state: SavedRun) {
+  clearEarlierEnd(state);
+  delete state.unreadableReview;
 }
 
 function resumeExecutionConfig(saved: { readinessOnly?: boolean } | undefined) {

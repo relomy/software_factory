@@ -23,6 +23,7 @@ import {
 import type { PhaseContext } from "./run-task-types.ts";
 import { END_STATUSES } from "./saved-status-fixture.ts";
 import { STOP_CODE_LIST } from "./stop-code.ts";
+import { invalidReview, reviewerHead } from "./unreadable-review-fixture.ts";
 
 const isEndedRecord = (value: unknown): value is EndedRecord =>
   isRecord(value) && typeof value.status === "string";
@@ -154,4 +155,66 @@ test("a resumed run that ends another way does not print the earlier end's reaso
   assert.match(summary.note, /questions/);
   assert.equal(resumed.reasonPhase, undefined);
   assert.equal(resumed.stopCode, undefined);
+});
+
+test("a resumed run with a readable review drops the earlier unreadable one", async (t) => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "factory-end-cause-"));
+  t.after(() => rm(stateDirectory, { recursive: true, force: true }));
+  const first = await runTask(
+    task,
+    {
+      async run(phase: string, context: PhaseContext) {
+        if (phase === "implementation") return implemented("3".repeat(40));
+        if (phase === "checks") return { result: "passed", head: context.head };
+        throw invalidReview(reviewerHead);
+      },
+    },
+    stateDirectory,
+    {
+      coordinatorIdentity,
+      async initializeRunRepository({
+        startingCommit,
+        record,
+      }: {
+        startingCommit: string;
+        record: (metadata: Record<string, unknown>) => Promise<unknown>;
+      }) {
+        await record({
+          repositoryPath: "/run/repository",
+          currentHead: startingCommit,
+          status: "initialized",
+        });
+      },
+    },
+  );
+  assert.equal(first.status, "failed");
+
+  const resumed = await runTask(
+    task,
+    {
+      async run(phase: string, context: PhaseContext) {
+        if (phase === "checks") return { result: "passed" };
+        return {
+          result: "reviewed",
+          reviewedHead: context.head,
+          findings: [],
+        };
+      },
+    },
+    stateDirectory,
+    {
+      resumeChecks: true,
+      coordinatorIdentity,
+      reopenRunRepository: () => ({ currentHead: reviewerHead }),
+    },
+  );
+
+  assert.equal(resumed.status, "human-review");
+  const summary = describeEndedRun({
+    state: resumed,
+    stateDirectory,
+    runId: "run-2",
+  });
+  assert.equal(summary.error, null);
+  assert.equal(summary.note, null);
 });

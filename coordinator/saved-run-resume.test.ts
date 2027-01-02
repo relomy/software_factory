@@ -95,6 +95,7 @@ test("a publication resume clears what the earlier end recorded", async (t) => {
         reasonPhase: "review",
         reasonKind: "invalid-pr-text",
         stopCode: "timeout",
+        unreadableReview: { error: "unreadable", comment: null },
       }),
     ),
     { mode: 0o600 },
@@ -116,4 +117,6 @@ test("a publication resume clears what the earlier end recorded", async (t) => {
   assert.equal(state.status, "running");
   for (const field of ["reason", "reasonPhase", "reasonKind", "stopCode"])
     assert.equal(Object.hasOwn(state, field), false, field);
+  // A report-only recovery reports the saved review, so publication resume keeps it.
+  assert.equal(Object.hasOwn(state, "unreadableReview"), true);
 });
