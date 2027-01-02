@@ -231,6 +231,28 @@ test("a signal after publication began, before review: requesting it again resum
     assert.equal(saved.publicationNeedsAttention, true);
   }));
 
+test("a signal after the draft pull request opens, before review: requesting it again resumes publication", () =>
+  withEnvironment(async (environment) => {
+    const { saved, body } = await signalled(
+      environment,
+      "SIGINT",
+      (phase, _context, stop) => {
+        if (phase === "implementation") return implemented(editedHead);
+        return phase === "checks" ? { result: "passed" } : stop();
+      },
+      {
+        publication: publication(() => {
+          process.emit("SIGINT");
+          return opened();
+        }),
+      },
+    );
+    assert.ok(isRecord(saved.publication));
+    assert.ok(isRecord(saved.publication.pullRequest));
+    assertCancelled(body, "SIGINT", ACTION.resume);
+    assert.equal(refusal(saved), "recover-publication");
+  }));
+
 test("a signal during review with a draft pull request open: request Review, as a plain request is refused", () =>
   withEnvironment(async (environment) => {
     const { saved, body } = await signalled(
