@@ -67,7 +67,7 @@ export function inertModelMarkdown(text: string): string {
 
 // The elements an HTML parser does not close when the list item or folded section around them ends.
 const ENCLOSING_TAG =
-  /<(?=\/?(?:applet|caption|marquee|object|table|template)(?:[\s/>]|$))/giu;
+  /<(?=\/?(?:applet|caption|marquee|object|select|table|template)(?:[\s/>]|$))/giu;
 
 // A finding's text in that comment. Sections follow it, so it also opens none of the elements that would keep them
 // inside.

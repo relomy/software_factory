@@ -395,7 +395,15 @@ test("a comment without a verdict escapes nothing more than before in its folded
 });
 
 test("a finding's text cannot open an element that keeps the sections after it inside", () => {
-  const tags = ["applet", "caption", "marquee", "object", "table", "template"];
+  const tags = [
+    "applet",
+    "caption",
+    "marquee",
+    "object",
+    "select",
+    "table",
+    "template",
+  ];
   const hostile = tags.map((tag) => `<${tag}> </${tag}>`).join(" ");
   const body = comment({
     reviewFindings: [
@@ -413,4 +421,18 @@ test("a finding's text cannot open an element that keeps the sections after it i
       2,
       `${tag}\n${body}`,
     );
+});
+
+test("a finding body that opens with a code fence starts on its own line", () => {
+  const body = comment({
+    reviewFindings: [
+      { ...finding, body: "```ts\nretry();\n```" },
+      { ...finding, confirmed: false, body: "~~~\nretry();\n~~~" },
+    ],
+  });
+  for (const lines of [
+    ["(src/cache.ts:12):", "  ```ts", "  retry();", "  ```"],
+    ["(src/cache.ts:12):", "  ~~~", "  retry();", "  ~~~"],
+  ])
+    assert.ok(body.includes(lines.join("\n")), body);
 });

@@ -42,9 +42,11 @@ const processFlagsSection = (lines: string[]) =>
   foldedSection("Review process flags", lines);
 
 // A finding's bullet when the verdict comes first. It keeps its lines and code blocks, indented under the bullet, so a
-// fence it leaves open ends with the bullet.
+// fence it leaves open ends with the bullet. A body that opens with a fence starts on its own line, where it is one.
 const findingItem = (line: string) =>
-  inertProse(inertFindingMarkdown(line))
+  inertProse(
+    inertFindingMarkdown(line.replace(/^([^\n]*?\):) (?=```|~~~)/u, "$1\n")),
+  )
     .replaceAll(/\r\n?/gu, "\n")
     .replaceAll(/\n(?=[^\n])/gu, "\n  ");
 
