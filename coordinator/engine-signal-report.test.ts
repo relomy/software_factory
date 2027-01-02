@@ -185,6 +185,33 @@ test("a signal that stops a correction from starting reads as cancelled", () =>
     assert.equal(saved.status, "checks-failed");
   }));
 
+test("a signal that stops a hook bypass correction reads as cancelled and keeps the evidence", () =>
+  withEnvironment(async (environment) => {
+    const { saved, body } = await signalled(
+      environment,
+      "SIGINT",
+      (phase) =>
+        phase === "implementation"
+          ? implemented(editedHead)
+          : { result: "passed" },
+      {
+        hookGate: async () => {
+          process.emit("SIGINT");
+          return {
+            detected: true,
+            evidence: ["commit-msg was skipped"],
+            hookChanges: [],
+          };
+        },
+      },
+    );
+    assertCancelled(body, "SIGINT", ACTION.newIssue);
+    assert.equal(refusal(saved), "not-retryable");
+    assert.equal(saved.status, "needs-human");
+    assert.equal(saved.reasonKind, "correction-exhausted");
+    assert.match(body, /Hook bypass evidence:\n- commit-msg was skipped/u);
+  }));
+
 test("a signal after publication began, before review: requesting it again resumes publication", () =>
   withEnvironment(async (environment) => {
     const abortAt: { stop?: () => never } = {};

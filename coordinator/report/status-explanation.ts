@@ -85,7 +85,13 @@ export function appendStatusExplanation(
     : [];
   const outcome = readRunOutcome(state);
   if (state.stopSignal) {
-    lines.push(...stoppedLines(state.stopSignal, outcome.status));
+    lines.push(
+      ...stoppedLines(state.stopSignal, outcome.status),
+      // The signal ended the run, so the bypass is reported beside it, not as why the run stopped.
+      ...(state.hookBypass?.detected
+        ? ["", ...hookBypassLines(state.hookBypass.evidence, BYPASS_FOUND)]
+        : []),
+    );
   } else if (outcome.status === "needs-human") {
     // A detected hook bypass is explained first, then the end's own reason. A saved record without a reason kind keeps
     // its old wording: the hook bypass alone, or else a question. The wording reads the saved kind itself, so a kind
@@ -255,9 +261,13 @@ function invalidPrTextLines(state: StatusExplanationState) {
   ];
 }
 
-function hookBypassLines(evidence: string[]) {
+const BYPASS_STOPPED_RUN =
+  "This run stopped on a contract violation: a hook bypass was detected.";
+const BYPASS_FOUND = "A hook bypass was also detected.";
+
+function hookBypassLines(evidence: string[], opening = BYPASS_STOPPED_RUN) {
   return [
-    "This run stopped on a contract violation: a hook bypass was detected. The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.",
+    `${opening} The repository's own commit hooks reject a commit the model made, so a safety check was skipped and a human must judge the result.`,
     "",
     "Hook bypass evidence:",
     ...evidence.map((item) => inertItem(item)),

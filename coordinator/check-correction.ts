@@ -102,6 +102,22 @@ function failedEndDetails(
   };
 }
 
+// The end of a head the hook gate rejected that gets no further correction. With a cycle left, a signal is why.
+function rejectedRangeEnd(
+  state: SavedRun,
+  signal: AbortSignal | undefined,
+): RunEnd {
+  return [
+    "needs-human",
+    {
+      reasonKind: "correction-exhausted",
+      ...(state.correctionCycles < MAX_CORRECTION_CYCLES
+        ? stopSignalDetails(signal?.reason)
+        : {}),
+    },
+  ];
+}
+
 export function makeCheckCorrection({
   phaseRunner,
   task,
@@ -251,10 +267,7 @@ export function makeCheckCorrection({
     const rejected = request ? null : await rangeRejected(checks);
     if (rejected) {
       request = rejected;
-      exhausted = (): RunEnd => [
-        "needs-human",
-        { reasonKind: "correction-exhausted" },
-      ];
+      exhausted = () => rejectedRangeEnd(state, signal);
     }
     if (!request) return undefined;
     if (state.correctionCycles >= MAX_CORRECTION_CYCLES || signal?.aborted)
