@@ -1,6 +1,6 @@
-// The ended-run report's paragraph that explains the end status: a hook bypass, a technical failure, a product
-// question, a blocker the model could not resolve, an unusable result, failed checks (with a red main or a failed setup) or a run ready for review (with what is left to check). Private
-// to `coordinator/report.ts`.
+// The ended-run report's paragraph that explains the end status: a run a signal stopped, a hook bypass, a technical
+// failure, a product question, a blocker the model could not resolve, an unusable result, failed checks (with a red
+// main or a failed setup) or a run ready for review (with what is left to check). Private to `coordinator/report.ts`.
 import { inertItem, inertProse, neutralizeMentions } from "../mentions.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, inertLine, neutralizeMarkers } from "../markers.ts";
