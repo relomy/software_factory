@@ -42,6 +42,17 @@ const ACTION = {
     "A new request would be refused. Open a new issue if the work is still wanted.",
 };
 
+// The saved run record and the report it holds.
+async function savedReport(stateDirectory: string) {
+  const saved = readJson(
+    await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
+  );
+  assert.ok(isRecord(saved) && isRecord(saved.report));
+  const { body } = saved.report;
+  assert.ok(typeof body === "string");
+  return { saved, body };
+}
+
 // Runs the task with the real signal handlers; `stop` sends the signal and throws what the run then sees.
 async function signalled(
   environment: Environment,
@@ -82,13 +93,7 @@ async function signalled(
   } finally {
     abort.dispose();
   }
-  const saved = readJson(
-    await readFile(join(stateDirectory, `${task.id}.json`), "utf8"),
-  );
-  assert.ok(isRecord(saved) && isRecord(saved.report));
-  const { body } = saved.report;
-  assert.ok(typeof body === "string");
-  return { saved, body };
+  return savedReport(stateDirectory);
 }
 
 function assertCancelled(body: string, signal: StopSignal, action: string) {
@@ -386,15 +391,6 @@ test("a run that fails for another reason after a signal still reads as a techni
         throw new Error("disk full");
       }),
     );
-    const saved = readJson(
-      await readFile(
-        join(environment.stateDirectory, `${task.id}.json`),
-        "utf8",
-      ),
-    );
-    assert.ok(isRecord(saved) && isRecord(saved.report));
-    assert.match(
-      String(saved.report.body),
-      /\*\*Outcome:\*\* ❌ Failed: a technical failure/u,
-    );
+    const { body } = await savedReport(environment.stateDirectory);
+    assert.match(body, /\*\*Outcome:\*\* ❌ Failed: a technical failure/u);
   }));
