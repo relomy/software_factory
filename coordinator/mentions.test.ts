@@ -245,3 +245,49 @@ test("the phase list makes a mention in a recorded phase error inert", async () 
     ),
   );
 });
+
+test("a fence opened on a list line is closed by its closer, so the prose after it is neutralized", () => {
+  for (const block of [
+    "1. ```sh\n   x\n   ```",
+    "10) ~~~\n    x\n    ~~~",
+    "- ```\n  x\n  ```",
+    "- a\n  - ```sh\n    x\n    ```",
+    "- - ```\n    x\n    ```",
+    "- ```\n  x\n     ```",
+  ])
+    assert.equal(
+      neutralizeMentions(`${block}\n\n@bob`),
+      `${block}\n\n@${ZW}bob`,
+      block,
+    );
+});
+
+test("a fence its list item ends before a closer leaves the prose after it neutralized", () => {
+  for (const block of [
+    "1. ```sh\n   x",
+    "10. ```\n    x",
+    "- a\n\n  ```\n  x",
+    // A nested item ends one level up, inside the outer item.
+    "- a\n  - ```\n    x",
+  ])
+    for (const indent of ["", "  "].slice(
+      0,
+      block.startsWith("- a\n  -") ? 2 : 1,
+    ))
+      assert.equal(
+        neutralizeMentions(`${block}\n\n${indent}@bob`),
+        `${block}\n\n${indent}@${ZW}bob`,
+        block,
+      );
+});
+
+test("a mention stays neutralized where a list line or an indented fence only looks like one", () => {
+  for (const text of [
+    // A list that starts at 2 does not interrupt a paragraph.
+    "a\n2. ```\n   @bob",
+    "  ```\n  x\n  ```\n\n  @bob",
+    "  ```\nx\n  ```\n\n  @bob",
+    "   ```\n   x\n```\n\n  @bob",
+  ])
+    assert.match(neutralizeMentions(text), new RegExp(`@${ZW}bob`), text);
+});

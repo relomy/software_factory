@@ -12,7 +12,10 @@ import { neutralizeMarkers } from "./markers.ts";
 
 const ZERO_WIDTH_SPACE = "\u200b";
 
-const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/u;
+// Group 1 is the column a fence's list item starts its content at; the first reading has none.
+const FENCE_OPEN = /^[ \t]*()(`{3,}|~{3,})/u;
+const LIST_FENCE_OPEN =
+  /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*)(`{3,}|~{3,})/u;
 
 // A token left as written, or an `@` that may be a mention.
 const TOKEN = new RegExp(
@@ -43,17 +46,18 @@ function neutralizeInProse(text: string) {
   );
 }
 
-/** Model-written prose with every `@` that could mention an account followed by a zero-width space. */
-export function neutralizeMentions(text: string): string {
-  if (!text.includes("@")) return text;
+function outsideFences(text: string, fenceOpen: RegExp): string {
   const out: string[] = [];
   let prose: string[] = [];
-  let fence: { char: string; length: number } | undefined;
+  let fence: { char: string; length: number; indent: number } | undefined;
   const flush = () => {
     if (prose.length) out.push(neutralizeInProse(prose.join("\n")));
     prose = [];
   };
   for (const line of text.split("\n")) {
+    // A line indented less than that has left the item, which ends the fence.
+    if (fence && line.trim() && line.search(/\S/u) < fence.indent)
+      fence = undefined;
     if (fence) {
       out.push(line);
       const trimmed = line.trim();
@@ -64,21 +68,29 @@ export function neutralizeMentions(text: string): string {
         fence = undefined;
       continue;
     }
-    const open = FENCE_OPEN.exec(line);
-    const run = open?.[1];
+    const open = fenceOpen.exec(line);
+    const run = open?.[2];
     if (
       run &&
       !(run.startsWith("`") && line.slice(open[0].length).includes("`"))
     ) {
       flush();
       out.push(line);
-      fence = { char: run[0] as string, length: run.length };
+      const indent = open[1]?.length ?? 0;
+      fence = { char: run.charAt(0), length: run.length, indent };
       continue;
     }
     prose.push(line);
   }
   flush();
   return out.join("\n");
+}
+
+/** Model-written prose with every `@` that could mention an account followed by a zero-width space. */
+export function neutralizeMentions(text: string): string {
+  if (!text.includes("@")) return text;
+  // Each reading finds prose the other takes for code, so a mention either one finds is made inert.
+  return outsideFences(outsideFences(text, FENCE_OPEN), LIST_FENCE_OPEN);
 }
 
 /** Model-written prose for a comment body: no factory marker, and no `@` that could mention an account. */
