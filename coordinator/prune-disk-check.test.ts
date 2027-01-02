@@ -5,10 +5,13 @@
 import "./test-git-env.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { closeSync, constants, openSync, readSync } from "node:fs";
 import { chmod, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { git } from "../scripts/test-support/scratch-git-repo.ts";
 import { inputsDirectoryOf } from "./run-storage-directory.ts";
 import {
@@ -91,11 +94,17 @@ function makeDuringGit(run: RunFixture, directories: string[]) {
   const fifo = join(run.runDirectory, "fifo");
   execFileSync("mkfifo", [fifo]);
   git(run.repository, "config", "include.path", fifo);
+  return startWriter(fifo, directories);
+}
+
+// The braces make the shell itself do the open that waits for a reader. Without them macOS `/bin/sh` forks a child to do
+// it, and that child outlives a killed shell.
+function startWriter(fifo: string, directories: string[]) {
   return spawn(
     "/bin/sh",
     [
       "-c",
-      'fifo=$1; shift; while [ -p "$fifo" ]; do mkdir -p "$@" > "$fifo"; done',
+      'fifo=$1; shift; while [ -p "$fifo" ]; do { mkdir -p "$@"; } > "$fifo"; done',
       "sh",
       fifo,
       ...directories,
@@ -103,6 +112,29 @@ function makeDuringGit(run: RunFixture, directories: string[]) {
     { stdio: "ignore" },
   );
 }
+
+async function stopWriter(writer: ChildProcess) {
+  const ended = once(writer, "exit");
+  writer.kill("SIGKILL");
+  await ended;
+}
+
+test("killing the writer that waits for a git call leaves nothing waiting on its fifo", () =>
+  withPruneState(async (state) => {
+    const fifo = join(state.stateDirectory, "fifo");
+    execFileSync("mkfifo", [fifo]);
+    const writer = startWriter(fifo, [join(state.stateDirectory, "made")]);
+    // Time to block in the open: nothing shows that it has without releasing it, short of `ps`.
+    await setTimeout(500);
+    await stopWriter(writer);
+    const reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      // End of file when nothing holds the fifo for writing; a survivor makes this throw EAGAIN.
+      assert.equal(readSync(reader, Buffer.alloc(1)), 0);
+    } finally {
+      closeSync(reader);
+    }
+  }));
 
 test("a cache made while prune selects runs stays, with the dependency directories of the task's other runs", () =>
   withPruneState(async (state) => {
@@ -130,9 +162,7 @@ test("a cache made while prune selects runs stays, with the dependency directori
       );
       assert.match(result.text, /runtime\/alpha skipped: nothing to remove/u);
     } finally {
-      const ended = once(writer, "exit");
-      writer.kill("SIGKILL");
-      await ended;
+      await stopWriter(writer);
     }
   }));
 
