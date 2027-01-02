@@ -96,12 +96,15 @@ async function signalled(
   return savedReport(stateDirectory);
 }
 
-function assertCancelled(body: string, signal: StopSignal, action: string) {
-  assert.match(
-    body,
-    /^\*\*Outcome:\*\* ⏹ Cancelled before it finished$/mu,
-    body,
-  );
+const CANCELLED = "⏹ Cancelled before it finished";
+
+function assertCancelled(
+  body: string,
+  signal: StopSignal,
+  action: string,
+  outcome = CANCELLED,
+) {
+  assert.ok(body.includes(`\n**Outcome:** ${outcome}\n`), body);
   assert.ok(body.includes(`\n**Your action:** ${action}\n`), body);
   assert.match(body, new RegExp(`received ${signal}`, "u"));
   assert.doesNotMatch(body, /technical failure|re-run once the cause/u);
@@ -238,7 +241,7 @@ test("a signal that stops a correction from starting reads as cancelled", () =>
     assert.equal(saved.status, "checks-failed");
   }));
 
-test("a signal that stops a hook bypass correction reads as cancelled and keeps the evidence", () =>
+test("a signal that stops a hook bypass correction keeps the bypass to judge, and says the run was cancelled", () =>
   withEnvironment(async (environment) => {
     const { saved, body } = await signalled(
       environment,
@@ -258,7 +261,12 @@ test("a signal that stops a hook bypass correction reads as cancelled and keeps 
         },
       },
     );
-    assertCancelled(body, "SIGINT", ACTION.newIssue);
+    assertCancelled(
+      body,
+      "SIGINT",
+      `Judge the commits the run made. ${ACTION.newIssue}`,
+      "⚠️ Needs you: a hook bypass was detected, and the run was cancelled before it finished",
+    );
     assert.equal(refusal(saved), "not-retryable");
     assert.equal(saved.status, "needs-human");
     assert.equal(saved.reasonKind, "correction-exhausted");

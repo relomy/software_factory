@@ -81,12 +81,16 @@ interface Ending {
 }
 
 // A run a signal stopped: nothing broke, so the action is only how to ask again, if the work is still wanted. A
-// refused request with a pull request open still has Review.
+// refused request with a pull request open still has Review. A hook bypass whose correction the signal cut short is
+// still there to judge, so it leads.
 function cancelled(state: HumanSummaryState): Ending {
-  return {
-    outcome: "⏹ Cancelled before it finished",
-    action: cancelledAction(state),
-  };
+  const action = cancelledAction(state);
+  if (state.status === "needs-human" && state.hookBypass?.detected)
+    return needsYou(
+      "a hook bypass was detected, and the run was cancelled before it finished",
+      `Judge the commits the run made. ${action}`,
+    );
+  return { outcome: "⏹ Cancelled before it finished", action };
 }
 
 function cancelledAction(state: HumanSummaryState) {
