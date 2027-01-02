@@ -216,6 +216,29 @@ test("the review comment embeds the published images; a publication failure is n
     });
     assert.match(bodies[1]!, /could not be published/u);
     assert.doesNotMatch(bodies[1]!, /!\[/u);
+
+    const review = reviewable(reviewed, { startingCommit: main });
+    await completeReview({
+      publication,
+      screenshots: shots,
+      screenshotsCommit: shotsAt,
+      ...review,
+      state: {
+        ...review.state,
+        pullRequestReview: {
+          targetBranch: "main",
+          mergeBase: main,
+          head: reviewed,
+        },
+        reviewPrReview: true,
+        reviewFindings: [],
+        reviewDetails: "I traced the screenshot path.",
+      },
+    });
+    assert.match(
+      String(bodies[2]),
+      /### Browser validation screenshots[\s\S]+<summary>Review evidence<\/summary>[\s\S]+I traced the screenshot path\.[\s\S]+<\/details>\s*$/u,
+    );
   }));
 
 const PLACEHOLDER =

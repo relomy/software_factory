@@ -46,7 +46,7 @@ A finding is `fixed` or `unresolved`. A `required` finding that is not `confirme
 
 ### The comment
 
-It shows the first turn's prose as the review's details (through `neutralizeMarkers`), then "Check before merging": the findings that hold, "Suspected, not confirmed" (the suspicions the settle turn left `blocked` or unanswered, with what stopped it), then "Minor"; fixed findings are listed separately with their commit, and the suspicions the settle turn ruled out are kept with their reason in a folded section, not under "Check before merging". A suspicion never holds the pull request unless the settle turn confirmed it as `required` and it stays unfixed. No audit, test-file or criteria flag is raised: this review was never asked for them. A review with nothing left says so.
+It shows the first turn's prose as the review's details (model-reported, unverified, through `inertProse`) and what the coordinator writes from the structured result: "Check before merging" lists the findings that hold, "Suspected, not confirmed" (the suspicions the settle turn left `blocked` or unanswered, with what stopped it) and "Minor"; fixed findings are listed separately with their commit, and the suspicions the settle turn ruled out are kept with their reason in a folded section, not under "Check before merging". A suspicion never holds the pull request unless the settle turn confirmed it as `required` and it stays unfixed. No audit, test-file or criteria flag is raised: this review was never asked for them. A review with nothing left says so.
 
 ## Consequences
 
