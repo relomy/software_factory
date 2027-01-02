@@ -220,11 +220,11 @@ It holds closed values only, each a number, a boolean or a string that matched a
 
 factory_ops reads text this repository writes and compares its own copy of these fixtures with `main`. A change to any of them needs a matching change to its readers in factory_ops:
 
-- `coordinator/fixtures/run-comment/*.txt`: the run comments.
+- `coordinator/fixtures/run-comment/*.txt`: the run comments, and in `review-comment-*.txt` the pull request review comment (`review-comment-body.ts`): its marker, "Handoff tier" line and "Check before merging" block.
 - `coordinator/fixtures/written-format/candidate-issue.txt`: a candidate issue, ending with the footer `Proposed by Explore run <run> from architecture review #<n>` (`explore/candidate-filing.ts`).
 - `coordinator/fixtures/written-format/stream-cut.jsonl`: an agent stream cut at its size limit, ending with the `CUT_MARKER` line (`sandcastle-runner/agent-stream-log.ts`).
 
-`coordinator/explore-candidate-filing.test.ts`, `coordinator/sandcastle-runner-agent-stream.test.ts` and `coordinator/run-comment.test.ts` fail when a writer's output no longer matches its fixture. `UPDATE_GOLDEN=1` rewrites them.
+`coordinator/explore-candidate-filing.test.ts`, `coordinator/sandcastle-runner-agent-stream.test.ts`, `coordinator/run-comment.test.ts` and `coordinator/review-comment-body-golden.test.ts` fail when a writer's output no longer matches its fixture. `UPDATE_GOLDEN=1` rewrites them.
 
 ## State directory and lease
 

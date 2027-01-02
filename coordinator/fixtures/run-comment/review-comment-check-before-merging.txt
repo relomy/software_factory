@@ -1,0 +1,25 @@
+<!-- software-factory-review:task-1 -->
+
+**Handoff tier: full-review** for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: the reviewer committed a change: 1 file, +3/-1 (`src/config.ts`)
+
+Final review of run `task-1` completed on commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; the factory's checks passed on that commit.
+
+Review details (model-reported, unverified)
+
+The change does what the issue asks.
+
+**Check before merging:**
+The pull request stays a draft: the review left a required finding unresolved.
+- Unresolved (required, spec): Override is ignored (src/config.ts:4): the fix needs a decision on precedence
+- Suspected, not confirmed (optional, spec): Override may be read twice (src/config.ts:4): The loader drops the override. Not fixed: Not confirmed by the review, so it was not fixed.
+- Minor (optional, spec): Default is repeated (src/config.ts:4): The loader drops the override. Not fixed: the two defaults differ on purpose
+
+**Fixed by the review:**
+- Loader name is stale (src/config.ts:4), commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+<details>
+<summary>Standards review: PASS</summary>
+
+Standards: PASS
+
+</details>

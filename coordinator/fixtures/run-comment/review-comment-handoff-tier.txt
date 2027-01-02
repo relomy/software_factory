@@ -1,0 +1,19 @@
+<!-- software-factory-review:task-1 -->
+
+**Handoff tier: fast-lane** for commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: the review verdict is readable; the reviewer committed nothing; no changed path is sensitive or binary; 4 changed lines, under the limit of 50
+
+Final review of run `task-1` completed on commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; the factory's checks passed on that commit.
+
+Review details (model-reported, unverified)
+
+The change does what the issue asks.
+
+**Check before merging:**
+Nothing left to check: the review found nothing it did not fix.
+
+<details>
+<summary>Standards review: PASS</summary>
+
+Standards: PASS
+
+</details>
