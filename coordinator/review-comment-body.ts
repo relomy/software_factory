@@ -4,11 +4,11 @@ import {
   formatReviewDetails,
   formatReviewSummary,
 } from "./run-report-summary.ts";
-import { inertDisclosureTags, inertLine } from "./markers.ts";
 import {
-  closeOpenFence,
-  neutralizeFootnoteDefinitions,
-} from "./run-comment.ts";
+  inertFindingMarkdown,
+  inertLine,
+  inertModelMarkdown,
+} from "./markers.ts";
 import {
   checkBeforeMergingParts,
   fixedFindingLines,
@@ -25,11 +25,6 @@ import {
 } from "./standards-review-comment.ts";
 import { runHandoff, type HandoffRun } from "./handoff-tier.ts";
 
-// A finding's line is the model's text: one line, its inline code kept, with no marker, wrapper tag, footnote
-// definition or mention.
-const findingLine = (line: string) =>
-  neutralizeFootnoteDefinitions(neutralizeMentions(inertLine(line)));
-
 // The lines are the model's text. One line each, and no `</details>` or `<summary` in them, so they cannot close the
 // section early or open another; the standards review's section follows this one.
 function foldedSection(title: string, lines: string[]) {
@@ -37,7 +32,7 @@ function foldedSection(title: string, lines: string[]) {
     "<details>",
     `<summary>${title} (${lines.length})</summary>`,
     "",
-    ...lines.map(findingLine),
+    ...lines.map((line) => neutralizeMentions(inertLine(line))),
     "",
     "</details>",
   ].join("\n");
@@ -46,10 +41,19 @@ function foldedSection(title: string, lines: string[]) {
 const processFlagsSection = (lines: string[]) =>
   foldedSection("Review process flags", lines);
 
-// A part of the write-up inside the collapsed section. It keeps its Markdown: only what could leave the section or the
-// part is made harmless. Before the mention pass, which reads a tag as not prose.
-const contained = (text: string) =>
-  closeOpenFence(neutralizeFootnoteDefinitions(inertDisclosureTags(text)));
+// A finding's bullet when the verdict comes first. It keeps its lines and code blocks, indented under the bullet, so a
+// fence it leaves open ends with the bullet.
+const findingItem = (line: string) =>
+  inertProse(inertFindingMarkdown(line))
+    .replaceAll(/\r\n?/gu, "\n")
+    .replaceAll(/\n(?=[^\n])/gu, "\n  ");
+
+// A part of the write-up as a quote, so a fence, `<pre>` or the like it leaves open ends with the part.
+const quoted = (part: string) =>
+  part
+    .split(/\r\n?|\n/u)
+    .map((line) => (line ? `> ${line}` : ">"))
+    .join("\n");
 
 function writeUpParts(
   { summary, details }: ReturnType<typeof readReview>,
@@ -92,7 +96,7 @@ function findingSections(
     : "The review left a required finding unresolved.";
   const { needsAction, processFlags, emptyLine } =
     checkBeforeMergingParts(saved);
-  const line = verdictFirst ? findingLine : inertProse;
+  const line = verdictFirst ? findingItem : inertProse;
   const check: string[] = [];
   if (needsAction.length || !verdictFirst)
     check.push(
@@ -118,7 +122,14 @@ function findingSections(
     : [];
   const ruledOutLines = saved.prReview ? ruledOutFindingLines(saved) : [];
   const ruledOut = ruledOutLines.length
-    ? [foldedSection("Ruled out by the settle turn", ruledOutLines)]
+    ? [
+        foldedSection(
+          "Ruled out by the settle turn",
+          verdictFirst
+            ? ruledOutLines.map(inertFindingMarkdown)
+            : ruledOutLines,
+        ),
+      ]
     : [];
   if (verdictFirst)
     return [
@@ -164,7 +175,8 @@ export function buildReviewCommentBody({
   unmetNote?: string;
   // What became of the description the review corrected (ADR 0019): the coordinator's own line, set by `completeReview`.
   descriptionNote?: string;
-  // The screenshots and the notice of inline comments that failed: above the collapsed write-up, which comes last.
+  // The screenshots and the notice of inline comments that failed. In a verdict-first comment they are above the
+  // collapsed write-up; in any other they end the comment.
   screenshotSection?: string;
   inlineNotice?: string;
 }) {
@@ -208,7 +220,8 @@ export function buildReviewCommentBody({
   const top = notes.length ? `${marker}\n\n${notes.join("\n\n")}` : marker;
   const checks = `Final review of run \`${task.id}\` completed on commit ${published.commit}; the factory's checks passed on that commit.`;
   if (verdictFirst) {
-    const parts = writeUpParts(saved, contained);
+    // The text is made inert before the mention pass, which leaves an HTML tag as written.
+    const parts = writeUpParts(saved, inertModelMarkdown).map(quoted);
     const sections = [
       top,
       ...review,

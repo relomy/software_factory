@@ -155,7 +155,7 @@ test("a confirmed required finding left unresolved ends needs-human with the pul
   assert.deepEqual(events, ["comment"]);
   assert.equal(state.publication.pullRequest.draft, true);
   assert.match(
-    comments.join(),
+    String(comments[0]),
     /\*\*1 required fix left before merging\.\*\*/u,
   );
   assert.match(comments[0]!, /The pull request stays a draft/);
@@ -331,11 +331,11 @@ test("a fixed required finding does not hold, is pushed after the checks pass, a
   assert.match(comments[0]!, /Dedup is missing \(src\/a\.ts:12\), commit /);
   assert.doesNotMatch(comments[0]!, /corrected the pull request body/);
   assert.match(
-    comments.join(),
+    String(comments[0]),
     /\*\*No merge blockers found\. The review fixed 1 problem\.\*\*/u,
   );
   assert.doesNotMatch(
-    comments.join(),
+    String(comments[0]),
     /Check before merging|Nothing left to check/u,
   );
 });

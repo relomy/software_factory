@@ -424,6 +424,11 @@ test("the report counts the open review items and counts process flags separatel
       published: { commit: base.currentHead },
       task: { id: base.taskId },
     });
+    // A pull request review leaves out an empty list.
+    assert.equal(
+      comment.includes("**Check before merging:**"),
+      !("reviewPrReview" in review),
+    );
     const open =
       comment.split("**Check before merging:**")[1]?.split("<details>")[0] ??
       "";

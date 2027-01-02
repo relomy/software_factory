@@ -141,7 +141,7 @@ test("ordinary review evidence keeps its headings and links as Markdown", () => 
   });
   assert.match(
     body,
-    /<summary>Review evidence<\/summary>\n\nReview details \(model-reported, unverified\)\n\n### Retry flow\n\nSee the \[notes\]\(docs\/retry_notes\.md\) for `retryWrite`\.\n\n<\/details>\s*$/u,
+    /<summary>Review evidence<\/summary>\n\n> Review details \(model-reported, unverified\)\n>\n> ### Retry flow\n>\n> See the \[notes\]\(docs\/retry_notes\.md\) for `retryWrite`\.\n\n<\/details>\s*$/u,
   );
 });
 
@@ -173,21 +173,24 @@ test("review evidence keeps Markdown around an open fence, wrapper tags, and a f
       "",
       "~~~~bash",
       "echo retry",
-    ].join("\n"),
+    ].join("\r\n"),
   });
   assert.match(
     body,
-    /<summary>Review evidence<\/summary>\n\nReview details \(model-reported, unverified\)\n\n### Retry flow/u,
+    /<summary>Review evidence<\/summary>\n\n> Review details \(model-reported, unverified\)\n>\n> ### Retry flow/u,
   );
   assert.match(
     body,
-    /- Pass a `Result<Row>` to the worker\.\n  - Reuse the request key\./u,
+    /> - Pass a `Result<Row>` to the worker\.\n> {3}- Reuse the request key\./u,
   );
-  assert.match(body, /\n```ts\nconst result: Result<Row> = retry\(\);\n```\n/u);
+  assert.match(
+    body,
+    /\n> ```ts\n> const result: Result<Row> = retry\(\);\n> ```\n/u,
+  );
   assert.doesNotMatch(body, /<details open>/u);
   assert.equal(body.match(/<\/details>/gu)?.length, 1);
   assert.doesNotMatch(body, /<!-- software-factory-review:other -->/u);
-  assert.match(body, /\n~~~~bash\necho retry\n~~~~\n\n<\/details>\s*$/u);
+  assert.match(body, /\n> ~~~~bash\n> echo retry\n\n<\/details>\n$/u);
 });
 
 test("review evidence makes footnote definitions inert and leaves references and regexes as written", () => {
@@ -210,57 +213,46 @@ test("review evidence makes footnote definitions inert and leaves references and
     ].join("\n"),
   });
   assert.match(body, /preserves the key\.\[\^retry\]\n/u);
-  assert.match(body, /\n\\\[\^retry\]: A note/u);
-  assert.match(body, /\n> \\\[\^quoted\]: /u);
-  assert.match(body, /\n- \\\[\^listed\]: /u);
+  assert.match(body, /\n> \\\[\^retry\]: A note/u);
+  assert.match(body, /\n> > \\\[\^quoted\]: /u);
+  assert.match(body, /\n> - \\\[\^listed\]: /u);
   assert.match(body, /Match `\[\^\\s\]\+` here\./u);
   assert.match(body, /const re = \/\[\^\\s\]\+\/u;/u);
 });
 
-test("a finding keeps its inline code and stays on one line", () => {
+test("an open or fixed finding keeps its lines under its bullet", () => {
   const body = comment({
     reviewFindings: [
       {
         ...finding,
         title: "`loader.ts` drops `Result<Row>`",
-        body: "Keep it.\r<details open>\n[^n]: note",
+        body: "Keep it:\r\n\r\n```ts\nconst a = 1;\n```\r<details open>\n[^n]: note\n```text\nnever closed",
       },
+      { ...finding, disposition: "fixed", title: "Fixed\n</details>\n~~~" },
     ],
   });
-  assert.match(
+  assert.ok(
+    body.includes(
+      [
+        "- Unresolved (required, spec): `loader.ts` drops `Result<Row>` (src/cache.ts:12): Keep it:",
+        "",
+        "  ```ts",
+        "  const a = 1;",
+        "  ```",
+        "  <\\details open>",
+        "  \\[^n]: note",
+        "  ```text",
+        "  never closed",
+        "",
+        "**Fixed by the review:**",
+        "- Fixed",
+        "  <\\/details>",
+        "  ~~~ (src/cache.ts:12)",
+        "",
+        "Final review of run",
+      ].join("\n"),
+    ),
     body,
-    /\n- Unresolved \(required, spec\): `loader\.ts` drops `Result<Row>` \(src\/cache\.ts:12\): Keep it\. <\\details open> \[\^n\]: note\n/u,
-  );
-});
-
-test("open and fixed findings occupy two inert lines before checks and evidence", () => {
-  const body = comment({
-    reviewFindings: [
-      { ...finding, body: "Open finding\r```ts\n</details>\nStill open" },
-      {
-        ...finding,
-        disposition: "fixed",
-        title: "Fixed finding\n~~~\r<details open>",
-      },
-    ],
-  });
-  const open = String(body.split("Final review of run")[0]);
-  const lines = open
-    .split(/\r\n?|\n/u)
-    .filter((line) =>
-      /Open finding|Still open|Fixed finding|```|~~~|<\/?details/u.test(line),
-    );
-  assert.equal(lines.length, 2);
-  assert.match(
-    String(lines[0]),
-    /^- Unresolved[^\n]+Open finding[^\n]+Still open$/u,
-  );
-  assert.match(String(lines[1]), /^- Fixed finding /u);
-  assert.doesNotMatch(open, /<\/?details/u);
-  assert.doesNotMatch(open, /^ {0,3}(```|~~~)/mu);
-  assert.match(
-    body,
-    /Final review of run[^\n]+\n\n<details>\n<summary>Review evidence<\/summary>/u,
   );
 });
 
@@ -273,14 +265,98 @@ test("an empty diff keeps its own message even after the review saves an empty f
   assert.doesNotMatch(body, /No merge blockers found|Review evidence/u);
 });
 
-test("a fence one part of the write-up leaves open does not swallow the next part or the closing tag", () => {
+test("a fence on a list-marker line gets no stray fence, and an open one ends with its part", () => {
+  const balanced = "1. ```sh\n   npm test\n   ```\n\nDone.";
   const body = comment({
     reviewFindings: [],
-    reviewSummary: "```text\nunfinished",
-    reviewDetails: "1. Run it:\n\n   ```sh\n   npm test",
+    reviewSummary: balanced,
+    reviewDetails: "- ```sh\n  npm test\n\n<pre>\nleft open",
   });
-  assert.match(body, /\nunfinished\n```\n\nReview details/u);
-  assert.match(body, /\n {3}npm test\n {3}```\n\n<\/details>\s*$/u);
+  assert.ok(
+    body.endsWith(
+      [
+        "> Review summary (model-reported, unverified)",
+        ">",
+        "> 1. ```sh",
+        ">    npm test",
+        ">    ```",
+        ">",
+        "> Done.",
+        "",
+        "> Review details (model-reported, unverified)",
+        ">",
+        "> - ```sh",
+        ">   npm test",
+        ">",
+        "> <pre>",
+        "> left open",
+        "",
+        "</details>",
+        "",
+      ].join("\n"),
+    ),
+    body,
+  );
+});
+
+test("an opener that would hide the text after it is escaped once, in the write-up and in a finding", () => {
+  const hostile = "<?php\n<!DOCTYPE x\n<![CDATA[ y\n<!-- z";
+  const shown = ["<\\?php", "<\\!DOCTYPE x", "<\\![CDATA[ y", "<\\!-- z"];
+  const body = comment({
+    reviewSummary: hostile,
+    reviewDetails: hostile,
+    reviewFindings: [
+      { ...finding, body: hostile },
+      {
+        ...finding,
+        confirmed: false,
+        settle: { status: "ruled-out", reason: hostile },
+      },
+    ],
+  });
+  assert.doesNotMatch(body.slice(marker.length), /<[?!]|<\\\\/u);
+  for (const text of shown)
+    assert.equal(body.split(text).length - 1, 4, `${text}\n${body}`);
+});
+
+test("only a details or summary tag is escaped, not a type or component named like one", () => {
+  const code =
+    "`Promise<Summary>` `Array<DetailsRow>` `<SummaryCard />` Box<Details>";
+  const tags = "<summary>x</summary> a<details open> b</DETAILS > <details/>";
+  const body = comment({
+    reviewDetails: `${code}\n${tags}`,
+    reviewFindings: [{ ...finding, body: `${code}\n${tags}` }],
+  });
+  assert.equal(body.split(code).length - 1, 2, body);
+  assert.equal(
+    body.split(
+      "<\\summary>x<\\/summary> a<\\details open> b<\\/DETAILS > <\\details/>",
+    ).length - 1,
+    2,
+    body,
+  );
+});
+
+test("a link reference definition is shown as text and cannot link other parts of the comment", () => {
+  const definitions =
+    "[P1]: text\n> [spec]: https://example.com/a\n- [two\nlines]: /b\n\nSee [spec] and [notes](a.md).";
+  const body = comment({
+    reviewDetails: definitions,
+    reviewFindings: [
+      { ...finding, body: definitions },
+      { ...finding, disposition: "fixed", title: "[spec]: /c" },
+    ],
+  });
+  for (const line of [
+    "> \\[P1]: text",
+    "> > \\[spec]: https://example.com/a",
+    "> - \\[two",
+    "> See [spec] and [notes](a.md).",
+    "\n  > \\[spec]: https://example.com/a",
+    "\n  - \\[two",
+    "\n- \\[spec]: /c",
+  ])
+    assert.ok(body.includes(line), `${line}\n${body}`);
 });
 
 test("the write-up and the findings mention no account, also through a broken wrapper tag", () => {
@@ -299,4 +375,42 @@ test("the comment of an Implement run's review, which saves the same findings, k
     /Review details \(model-reported, unverified\)[\s\S]+\*\*Check before merging:\*\*\nNothing left to check/u,
   );
   assert.doesNotMatch(body, /No merge blockers found|Review evidence/u);
+});
+
+test("a comment without a verdict escapes nothing more than before in its folded sections", () => {
+  const ruledOut = {
+    ...finding,
+    title: "[^a]: <SummaryCard> <?x",
+    confirmed: false,
+    settle: { status: "ruled-out" as const, reason: "[b]: c" },
+  };
+  const body = comment({
+    reviewFindings: [ruledOut],
+    pullRequestReview: null,
+  });
+  assert.ok(
+    body.includes("\n- [^a]: <\\SummaryCard> <?x (src/cache.ts:12): [b]: c\n"),
+    body,
+  );
+});
+
+test("a finding's text cannot open an element that keeps the sections after it inside", () => {
+  const tags = ["applet", "caption", "marquee", "object", "table", "template"];
+  const hostile = tags.map((tag) => `<${tag}> </${tag}>`).join(" ");
+  const body = comment({
+    reviewFindings: [
+      { ...finding, body: hostile },
+      {
+        ...finding,
+        confirmed: false,
+        settle: { status: "ruled-out", reason: hostile },
+      },
+    ],
+  });
+  for (const tag of tags)
+    assert.equal(
+      body.split(`<\\${tag}> <\\/${tag}>`).length - 1,
+      2,
+      `${tag}\n${body}`,
+    );
 });
