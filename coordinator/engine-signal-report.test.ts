@@ -269,6 +269,54 @@ test("a signal during review with a draft pull request open: request Review, as 
     assert.equal(saved.status, "failed");
   }));
 
+test("a signal during the final checks' baseline re-run posts no failure notice on the pull request", () =>
+  withEnvironment(async (environment) => {
+    const writers = publication(opened);
+    const notices: string[] = [];
+    let headChecks = 0;
+    const { saved, body } = await signalled(
+      environment,
+      "SIGTERM",
+      (phase, context, stop) => {
+        if (phase === "implementation") return implemented(editedHead);
+        if (phase === "review")
+          return {
+            result: "reviewed",
+            reviewedHead: editedHead,
+            head: "c".repeat(40),
+            summary: "Fixed a thing",
+            findings: [],
+            choices: [],
+            criteria: [],
+            prBody: "New body",
+            prSummary: "```\na -> b\n```",
+            prEvidence: "- **Before:** x\n- **After:** y",
+            prMergeDanger: "**Door:** two-way\n\n**Blast Radius:** reports",
+          };
+        if (context.baseline) return stop();
+        headChecks += 1;
+        return headChecks === 1
+          ? { result: "passed" }
+          : { result: "failed", findings: ["check-01: broken"] };
+      },
+      {
+        publication: {
+          ...writers,
+          tracker: {
+            ...writers.tracker,
+            postReviewComment: async (request: { body: string }) => {
+              notices.push(request.body);
+              return { id: 1 };
+            },
+          },
+        },
+      },
+    );
+    assert.equal(saved.failedStage, "final-checks");
+    assertCancelled(body, "SIGTERM", ACTION.review);
+    assert.deepEqual(notices, []);
+  }));
+
 test("a cancelled third run says the task cannot be requested again", () =>
   withEnvironment(async (environment) => {
     const stopped: Phase = (_phase, _context, stop) => stop();
