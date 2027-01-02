@@ -2,6 +2,7 @@
 // failure, a product question, a blocker the model could not resolve, an unusable result, failed checks (with a red
 // main or a failed setup) or a run ready for review (with what is left to check). Private to `coordinator/report.ts`.
 import { inertItem, inertProse, neutralizeMentions } from "../mentions.ts";
+import { STOP_SIGNAL_SENDERS } from "../run-abort.ts";
 import { readReview, type SavedReviewState } from "../saved-review.ts";
 import { fenceFor, inertLine, neutralizeMarkers } from "../markers.ts";
 import { errorExcerpt } from "../error-output.ts";
@@ -160,7 +161,7 @@ export function appendStatusExplanation(
 // A run a signal stopped. Who or what sent it is not known, so no one is said to have cancelled the run.
 function stoppedLines(signal: string, status: string) {
   return [
-    `The run received ${signal} and stopped before it finished. A cancelled Actions run, a host shutdown or a runner restart can send that signal.`,
+    `The run received ${signal} and stopped before it finished. ${STOP_SIGNAL_SENDERS}`,
     ...(status === "checks-failed"
       ? [
           "",

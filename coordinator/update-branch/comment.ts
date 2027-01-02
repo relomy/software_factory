@@ -1,5 +1,6 @@
 // The comment `update-branch` leaves on the pull request: what happened, and for a resolved conflict the files and the
 // resolution. Private to `coordinator/update-branch.ts`.
+import { STOP_SIGNAL_SENDERS } from "../run-abort.ts";
 import { neutralizeMentions } from "../mentions.ts";
 
 export const UPDATE_BRANCH_MARKER_PREFIX = "software-factory-update-branch:";
@@ -76,7 +77,7 @@ function body(end: UpdateBranchEnd) {
         return [
           "Cancelled before it finished. Nothing was pushed, so the branch is as it was.",
           "",
-          `The run received ${end.cancelled}. A cancelled Actions run, a host shutdown or a runner restart can send that signal.`,
+          `The run received ${end.cancelled}. ${STOP_SIGNAL_SENDERS}`,
           "",
           "Apply `agent:update-branch` again if it is still wanted.",
         ].join("\n");

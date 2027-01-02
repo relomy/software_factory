@@ -37,6 +37,10 @@ export function claimProcessExit() {
 
 export type StopSignal = "SIGINT" | "SIGTERM";
 
+/** What a stopped run's comment says can send the signal: who sent it is not known. */
+export const STOP_SIGNAL_SENDERS =
+  "A cancelled Actions run, a host shutdown or a runner restart can send that signal.";
+
 // How many `cause` links `stopSignalOf` follows, so a cyclic chain ends.
 const CAUSE_DEPTH_LIMIT = 5;
 
