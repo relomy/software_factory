@@ -319,22 +319,77 @@ test("an opener that would hide the text after it is escaped once, in the write-
     assert.equal(body.split(text).length - 1, 4, `${text}\n${body}`);
 });
 
-test("only a details or summary tag is escaped, not a type or component named like one", () => {
-  const code =
-    "`Promise<Summary>` `Array<DetailsRow>` `<SummaryCard />` Box<Details>";
-  const tags = "<summary>x</summary> a<details open> b</DETAILS > <details/>";
+test("a details or summary tag is escaped in prose, a glued one too, and a type in code is not", () => {
+  const code = "`Promise<Summary>` `Array<DetailsRow>` `</details>`";
+  const types = "<SummaryCard /> Result<Row>";
+  const tags =
+    "<summary>x</summary> a<details open> b</DETAILS > <details/> Box<Details>";
   const body = comment({
-    reviewDetails: `${code}\n${tags}`,
-    reviewFindings: [{ ...finding, body: `${code}\n${tags}` }],
+    reviewDetails: `${code} ${types}\n${tags}`,
+    reviewFindings: [{ ...finding, body: `${code} ${types}\n${tags}` }],
   });
-  assert.equal(body.split(code).length - 1, 2, body);
+  assert.equal(body.split(`${code} ${types}`).length - 1, 2, body);
   assert.equal(
     body.split(
-      "<\\summary>x<\\/summary> a<\\details open> b<\\/DETAILS > <\\details/>",
+      "<\\summary>x<\\/summary> a<\\details open> b<\\/DETAILS > <\\details/> Box<\\Details>",
     ).length - 1,
     2,
     body,
   );
+});
+
+test("code keeps its text in the write-up, a finding and a ruled-out finding", () => {
+  const span =
+    "Use `List<object>`, `<\\d+>`, `<?php` and `Map<string | null, <table>>`.";
+  const fenced = [
+    "```html",
+    "<!DOCTYPE html>",
+    "<?php",
+    "<table><details>",
+    "[key: string]: number",
+    "```",
+  ];
+  const text = [span, "", ...fenced].join("\n");
+  const body = comment({
+    reviewDetails: text,
+    reviewFindings: [
+      { ...finding, body: text },
+      {
+        ...finding,
+        confirmed: false,
+        settle: { status: "ruled-out", reason: text },
+      },
+    ],
+  });
+  const quoted = [`> ${span}`, ">", ...fenced.map((line) => `> ${line}`)];
+  assert.ok(body.includes(quoted.join("\n")), body);
+  assert.ok(body.includes(fenced.map((line) => `  ${line}`).join("\n")), body);
+  // Flattened to one line, the fence is a code span.
+  assert.ok(body.includes(`${span} ${fenced.join(" ")}`), body);
+});
+
+test("text that only looks like code is still made inert", () => {
+  const hostile = [
+    // A list item ends the fence, and a lone backtick in one paragraph does not open a span in the next.
+    "- ```\n  x\n<details>\n```",
+    "a `\n\n<details> `",
+    // A backtick in a tag's attribute opens no code span.
+    '<a title="`"> <details> `',
+    // The tab closes the fence only once the text is quoted or indented.
+    "```\na\n\t```\n<details>",
+    // A list that cannot interrupt a paragraph opens no fence.
+    "a\n2. ```\n<details>",
+    "| ` | <details> ` |\n|---|---|",
+    // A tag alone on its line ends a table, which it would not a paragraph.
+    '| a |\n|---|\n<a t="`">\n`<details>`',
+  ];
+  for (const text of hostile) {
+    const body = comment({
+      reviewDetails: text,
+      reviewFindings: [{ ...finding, body: text }],
+    });
+    assert.equal(body.match(/<details>/gu)?.length, 1, `${text}\n${body}`);
+  }
 });
 
 test("a link reference definition is shown as text and cannot link other parts of the comment", () => {
